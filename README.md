@@ -77,7 +77,7 @@ Details: [episode format](docs/EPISODE_FORMAT.md).
 
 ## Supported
 
-See [compatibility](docs/COMPATIBILITY.md) for what has actually been tested.
+Tested so far: **Claude Code on macOS**. Codex and Antigravity follow the same instructions but have not been tried. Details and CI results: [compatibility](docs/COMPATIBILITY.md).
 
 ## Troubleshooting
 
@@ -98,6 +98,7 @@ See [compatibility](docs/COMPATIBILITY.md) for what has actually been tested.
 - Sources are recorded and checked for completeness; whether they support a claim is the agent's and your responsibility.
 - Publishing is manual. There is no analytics or scheduling.
 - Duplicate detection compares words, so it misses synonyms; the agent should also read your history.
+- The optional voice add-on carries upstream security advisories with no compatible fix; see [security](SECURITY.md).
 - Alpha: the file format may change.
 
 ## Licensing

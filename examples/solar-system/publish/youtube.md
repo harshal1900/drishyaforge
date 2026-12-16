@@ -1,6 +1,6 @@
 ## Title
 
-The Solar System Explained in One Minute
+The Solar System Explained in Under a Minute
 
 ## Description
 
@@ -13,11 +13,9 @@ In this video you learn:
 - How far Earth is from the Sun, and how old it all is
 
 Chapters:
-0:00 Our solar system
-0:07 The Sun
+0:00 The Sun
 0:17 The eight planets
-0:29 More than planets
-0:38 Our home
+0:30 What else is out there
 
 Sources:
 - NASA Science, Solar System Exploration: https://science.nasa.gov/solar-system/

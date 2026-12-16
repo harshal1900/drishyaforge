@@ -6,7 +6,9 @@ import {execSync} from 'node:child_process';
 import {node, root} from './lib/studio.mjs';
 
 const flags = process.argv.slice(2);
-const sh = (command) => { console.log(`> ${command}`); execSync(command, {cwd: root, stdio: 'inherit'}); };
+// Skips an unused GPU download on Linux, and with it the archive library that has open advisories.
+const env = {...process.env, ONNXRUNTIME_NODE_INSTALL_CUDA: 'skip'};
+const sh = (command) => { console.log(`> ${command}`); execSync(command, {cwd: root, stdio: 'inherit', env}); };
 sh('npm ci');
 if (!flags.includes('--no-voice')) sh('npm ci --prefix tts');
 if (flags.includes('--capture')) { sh('npm ci --prefix capture'); sh('npm exec --prefix capture -- playwright install chromium'); }
