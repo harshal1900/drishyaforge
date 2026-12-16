@@ -1,0 +1,152 @@
+// Records narration for an episode, using config/voice.json plus the episode's own "voice" settings.
+// Usage: node tts/narrate.mjs <episode.json> <project.json>
+// Each episode and take has its own folder, public/episodes/<episode>/<take>/, so videos never overwrite each other.
+import {createHash} from 'node:crypto';
+import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
+
+const path = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url));
+const base = JSON.parse(readFileSync(path('config/voice.json'), 'utf8'));
+const project = process.argv[3] ? JSON.parse(readFileSync(process.argv[3], 'utf8')) : {};
+const config = {...base, ...project.voice, pronunciations: {...base.pronunciations, ...project.voice?.pronunciations}};
+// engine "none" makes a captions-only video: no speech, subtitle timing estimated from the text length.
+const silent = config.engine === 'none';
+if (!silent && (project.language ?? 'en').slice(0, 2) !== 'en') throw new Error('The bundled voice speaks English only. For other languages set "voice": {"engine": "none"} in project.json.');
+if (!silent && config.engine !== 'kokoro') throw new Error(`Unsupported voice engine: ${config.engine}`);
+if (!process.argv[2]) throw new Error('Give the episode.json file');
+const spec = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+if (!/^[\w-]+$/.test(spec.episode) || !/^[\w-]+$/.test(spec.take)) throw new Error('Spec needs a simple "episode" and "take" name');
+
+// Spelling fixes apply to the spoken audio only; subtitles keep the original text.
+const spoken = (text) =>
+  Object.entries(config.pronunciations).reduce((t, [from, to]) => t.replace(new RegExp(`\\b${from}\\b`, 'g'), to), text);
+
+const trim = (a) => {
+  let s = 0, e = a.length - 1;
+  while (s < e && Math.abs(a[s]) < 0.005) s++;
+  while (e > s && Math.abs(a[e]) < 0.005) e--;
+  return a.slice(Math.max(0, s - 480), Math.min(a.length, e + 960));
+};
+
+// Short subtitle phrases, timed by their share of the sentence's characters.
+const phrases = (sentence, max = 52) => {
+  if (sentence.length <= max) return [sentence];
+  const words = sentence.split(' ');
+  let best = 1, score = Infinity;
+  for (let i = 1; i < words.length; i++) {
+    const left = words.slice(0, i).join(' ').length;
+    const s = Math.abs(left - sentence.length / 2) - (/[,:;]$/.test(words[i - 1]) ? 14 : 0);
+    if (s < score) (score = s), (best = i);
+  }
+  return [words.slice(0, best), words.slice(best)].flatMap((w) => phrases(w.join(' '), max));
+};
+
+// Moves an estimated subtitle boundary to the nearest real pause in the recorded sentence.
+const pauses = (audio, rate) => {
+  const found = [], step = Math.round(rate * 0.01);
+  let quiet = 0;
+  for (let i = 0; i + step <= audio.length; i += step) {
+    let sum = 0;
+    for (let j = i; j < i + step; j++) sum += audio[j] * audio[j];
+    if (Math.sqrt(sum / step) < 0.012) quiet++;
+    else {
+      if (quiet >= 6) found.push({end: i / rate, length: (quiet * step) / rate});
+      quiet = 0;
+    }
+  }
+  return found;
+};
+
+const dir = `public/episodes/${spec.episode}/${spec.take}`;
+mkdirSync(path(dir), {recursive: true});
+const previous = existsSync(path(`${dir}/narration.json`)) ? JSON.parse(readFileSync(path(`${dir}/narration.json`), 'utf8')) : {scenes: {}};
+const known = new Map(Object.values(previous.scenes).flat().map((t) => [t.file, t]));
+
+// Stands in for speech when there is no voice: silence of a comfortable reading length.
+const quietTake = (text) => {
+  const rate = 24000;
+  const audio = new Float32Array(Math.round(rate * Math.max(1.5, [...text].length / 14)));
+  return {sampling_rate: rate, audio, save: async function (file) { writeWav(file, this.audio, rate); }};
+};
+const writeWav = (file, samples, rate) => {
+  const buf = Buffer.alloc(44 + samples.length * 2);
+  buf.write('RIFF', 0); buf.writeUInt32LE(36 + samples.length * 2, 4); buf.write('WAVEfmt ', 8);
+  buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(1, 22);
+  buf.writeUInt32LE(rate, 24); buf.writeUInt32LE(rate * 2, 28); buf.writeUInt16LE(2, 32); buf.writeUInt16LE(16, 34);
+  buf.write('data', 36); buf.writeUInt32LE(samples.length * 2, 40);
+  samples.forEach((x, i) => buf.writeInt16LE(Math.round(Math.max(-1, Math.min(1, x)) * 32767), 44 + i * 2));
+  writeFileSync(file, buf);
+};
+
+let tts;
+const load = async () => {
+  if (silent) return {generate: async (text) => quietTake(text)};
+  const {env} = await import('@huggingface/transformers');
+  const {KokoroTTS} = await import('kokoro-js');
+  env.cacheDir = path('tts/models/');
+  const model = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {dtype: 'fp32', device: 'cpu'});
+  if (!(config.voice in model.voices)) throw new Error(`Unknown voice: ${config.voice}`);
+  return model;
+};
+
+const scenes = {};
+for (const scene of spec.scenes) {
+  scenes[scene.id] = [];
+  for (const [n, say] of (scene.say ?? []).entries()) {
+    // The file name covers the text and voice settings, so unchanged lines are not recorded again.
+    const key = createHash('sha1').update(JSON.stringify([spoken(say), config])).digest('hex').slice(0, 8);
+    const file = `${scene.id}-${n + 1}-${key}.wav`;
+    if (known.has(file) && existsSync(path(`${dir}/${file}`))) {
+      scenes[scene.id].push({...known.get(file), say});
+      continue;
+    }
+    tts ??= await load();
+    const originals = say.split(/(?<=[.?!।])\s+|(?<=[。？！])/);
+    const chunks = [], cues = [];
+    let result, at = 0;
+    for (const [i, sentence] of spoken(say).split(/(?<=[.?!।])\s+|(?<=[。？！])/).entries()) {
+      result = await tts.generate(sentence, {voice: config.voice, speed: config.speed});
+      if (i) {
+        const pause = new Float32Array(Math.round(result.sampling_rate * config.sentencePauseSeconds));
+        chunks.push(pause);
+        at += pause.length / result.sampling_rate;
+      }
+      const audio = silent ? result.audio : trim(result.audio);
+      chunks.push(audio);
+      const seconds = audio.length / result.sampling_rate;
+      const parts = phrases(originals[i]);
+      const total = parts.join('').length;
+      const quiet = pauses(audio, result.sampling_rate);
+      const begin = at;
+      let share = 0, start = 0, measured = i > 0 || cues.length === 0;
+      for (const [k, text] of parts.entries()) {
+        share += text.length;
+        let end = (seconds * share) / total, found = false;
+        if (k < parts.length - 1) {
+          const near = quiet.filter((q) => q.end > start + 0.4 && Math.abs(q.end - end) < 0.8).sort((a, b) => Math.abs(a.end - end) - a.length - (Math.abs(b.end - end) - b.length))[0];
+          if (near) (end = near.end - 0.03), (found = true);
+        }
+        cues.push({text, start: +(begin + start).toFixed(3), end: +(begin + end).toFixed(3), measured});
+        start = end;
+        measured = found;
+      }
+      at = begin + seconds;
+    }
+    for (const [i, cue] of cues.entries()) cue.end = cues[i + 1]?.start ?? +(cue.end + 0.3).toFixed(3);
+    const all = new Float32Array(chunks.reduce((s, c) => s + c.length, 0));
+    chunks.reduce((pos, c) => (all.set(c, pos), pos + c.length), 0);
+    let sum = 0, count = 0, peak = 0;
+    for (const x of all) {
+      peak = Math.max(peak, Math.abs(x));
+      if (Math.abs(x) > 0.01) { sum += x * x; count++; }
+    }
+    const gain = silent ? 0 : Math.min(10 ** (config.loudnessDb / 20) / Math.sqrt(sum / count), 0.97 / peak);
+    const seconds = all.length / result.sampling_rate;
+    result.audio = all.map((x) => x * gain);
+    await result.save(path(`${dir}/${file}`));
+    scenes[scene.id].push({say, file, seconds, cues});
+    console.log('recorded', scene.id, n + 1, seconds.toFixed(2), 's');
+  }
+}
+writeFileSync(path(`${dir}/narration.json`), JSON.stringify({voice: config.voice, scenes}, null, 2) + '\n');
+console.log('narration ready:', dir);

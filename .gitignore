@@ -1,0 +1,11 @@
+node_modules/
+tts/models/
+out/
+public/
+.DS_Store
+.env*
+
+# Your own work stays on your machine
+/episodes/
+/history/
+/preferences/

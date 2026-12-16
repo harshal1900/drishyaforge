@@ -1,0 +1,8 @@
+{
+  "engine": "kokoro",
+  "voice": "am_puck",
+  "speed": 1,
+  "sentencePauseSeconds": 0.3,
+  "loudnessDb": -19,
+  "pronunciations": {}
+}

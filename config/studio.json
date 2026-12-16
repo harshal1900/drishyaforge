@@ -1,0 +1,21 @@
+{
+  "brand": {"series": "Made with DrishyaForge"},
+  "output": {
+    "fps": 30,
+    "defaultFormat": "portrait",
+    "formats": {"landscape": {"width": 1920, "height": 1080}, "portrait": {"width": 1080, "height": 1350}}
+  },
+  "colors": {
+    "background": "#05070f", "backgroundTop": "#0b1024", "surface": "#10162a", "surfaceHigh": "#18203a",
+    "line": "rgba(148,170,255,0.18)", "text": "#f4f7ff", "muted": "#98a3c4",
+    "blue": "#5b8cff", "cyan": "#4de1ff", "green": "#4ade80", "amber": "#fbbf24", "violet": "#a78bfa", "red": "#fb7185"
+  },
+  "typography": {
+    "heading": "'Avenir Next', 'Helvetica Neue', Arial, sans-serif",
+    "body": "'Avenir Next', 'Helvetica Neue', Arial, sans-serif",
+    "code": "Menlo, 'SF Mono', monospace",
+    "title": 92, "subtitle": 46, "bodySize": 36, "codeSize": 32, "minSize": 26
+  },
+  "animation": {"enterFrames": 18, "transitionFrames": 12, "leadSeconds": 0.4, "gapSeconds": 0.45, "tailSeconds": 1.4},
+  "audio": {"music": true, "musicVolume": 0.5, "musicDuckedVolume": 0.22, "sfxVolume": 0.5}
+}

@@ -1,0 +1,33 @@
+{
+  "name": "drishyaforge",
+  "version": "0.1.0-alpha",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {"node": ">=22.18"},
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "doctor": "node scripts/doctor.mjs",
+    "new": "node scripts/new-episode.mjs",
+    "history": "node scripts/history.mjs",
+    "validate": "node scripts/validate.mjs",
+    "video": "node scripts/video.mjs",
+    "thumbnails": "node scripts/thumbnails.mjs",
+    "stills": "node scripts/stills.mjs",
+    "capture": "node capture/capture.mjs",
+    "studio": "remotion studio src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "remotion": "4.0.550",
+    "@remotion/cli": "4.0.550",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "@types/react": "19.3.4"
+  },
+  "overrides": {"semver@7.5.3": "7.8.6"}
+}
