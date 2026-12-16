@@ -1,0 +1,229 @@
+{
+ "episode": "solar-system",
+ "take": "v1",
+ "scenes": [
+  {
+   "id": "intro",
+   "template": "story",
+   "say": [
+    "Look up. What is out there?",
+    "Our solar system: one star, eight planets, and a whole lot more."
+   ],
+   "props": {
+    "beats": [
+     {
+      "at": [
+       0,
+       0
+      ],
+      "heading": "Our **solar system**",
+      "view": "headline",
+      "big": "1 star\n8 planets",
+      "sub": "and a whole lot more"
+     }
+    ]
+   }
+  },
+  {
+   "id": "sun",
+   "template": "story",
+   "say": [
+    "At the center sits the Sun.",
+    "It holds 99.8 percent of all the mass in the solar system.",
+    "It would take more than 330,000 Earths to match it."
+   ],
+   "props": {
+    "beats": [
+     {
+      "at": "the Sun",
+      "heading": "The **Sun**",
+      "view": "headline",
+      "big": "99.8%",
+      "sub": "of the solar system's mass"
+     },
+     {
+      "at": "330,000 Earths",
+      "heading": "A **huge** star",
+      "view": "headline",
+      "big": "330,000",
+      "sub": "Earths to match the Sun's mass"
+     }
+    ]
+   }
+  },
+  {
+   "id": "planets",
+   "template": "story",
+   "say": [
+    "Eight planets orbit the Sun.",
+    "In order: Mercury, Venus, Earth and Mars.",
+    "Then Jupiter, Saturn, Uranus and Neptune.",
+    "The four giants all have rings.",
+    "Jupiter is the biggest, about eleven times wider than Earth."
+   ],
+   "props": {
+    "beats": [
+     {
+      "at": [
+       0,
+       0
+      ],
+      "heading": "Planets **orbit** the Sun",
+      "badge": "Simplified, not to scale",
+      "view": "app",
+      "size": {
+       "width": 1200,
+       "height": 1100
+      },
+      "shots": [
+       {
+        "file": "episodes/solar-system/assets/orbits.svg",
+        "width": 1200,
+        "height": 1100
+       }
+      ]
+     },
+     {
+      "at": "In order",
+      "heading": "Eight **planets**",
+      "view": "tree",
+      "rows": [
+       {
+        "depth": 0,
+        "label": "Mercury",
+        "accent": "amber"
+       },
+       {
+        "depth": 0,
+        "label": "Venus",
+        "accent": "amber"
+       },
+       {
+        "depth": 0,
+        "label": "Earth",
+        "accent": "blue"
+       },
+       {
+        "depth": 0,
+        "label": "Mars",
+        "accent": "red"
+       },
+       {
+        "depth": 0,
+        "label": "Jupiter",
+        "accent": "violet"
+       },
+       {
+        "depth": 0,
+        "label": "Saturn",
+        "accent": "violet"
+       },
+       {
+        "depth": 0,
+        "label": "Uranus",
+        "accent": "cyan"
+       },
+       {
+        "depth": 0,
+        "label": "Neptune",
+        "accent": "cyan"
+       }
+      ],
+      "note": {
+       "at": "all have rings",
+       "text": "The four giants have rings"
+      }
+     },
+     {
+      "at": "Jupiter is the biggest",
+      "view": "headline",
+      "heading": "The **biggest**",
+      "big": "11\u00d7",
+      "sub": "Jupiter is about eleven times\nwider than Earth"
+     }
+    ]
+   }
+  },
+  {
+   "id": "beyond",
+   "template": "story",
+   "say": [
+    "Between Mars and Jupiter lies the asteroid belt.",
+    "There are also five named dwarf planets, hundreds of moons, and about four thousand comets."
+   ],
+   "props": {
+    "beats": [
+     {
+      "at": [
+       0,
+       0
+      ],
+      "heading": "**More** than planets",
+      "view": "tree",
+      "rows": [
+       {
+        "depth": 0,
+        "label": "Asteroid belt",
+        "detail": "between Mars and Jupiter",
+        "accent": "amber"
+       },
+       {
+        "depth": 0,
+        "label": "5 dwarf planets",
+        "detail": "officially named",
+        "accent": "violet"
+       },
+       {
+        "depth": 0,
+        "label": "Hundreds of moons",
+        "accent": "cyan"
+       },
+       {
+        "depth": 0,
+        "label": "About 4,000 comets",
+        "accent": "green"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "home",
+   "template": "story",
+   "say": [
+    "Earth sits about 93 million miles from the Sun.",
+    "And it all began forming about 4.6 billion years ago."
+   ],
+   "props": {
+    "beats": [
+     {
+      "at": [
+       0,
+       0
+      ],
+      "heading": "Our **home**",
+      "view": "headline",
+      "big": "93 million\nmiles",
+      "sub": "from Earth to the Sun",
+      "small": {
+       "at": "4.6 billion",
+       "text": "Formed about 4.6 billion years ago"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "id": "end",
+   "template": "closing",
+   "say": [
+    "One Sun. Eight planets. One home."
+   ],
+   "props": {
+    "headline": "One Sun. Eight planets.",
+    "takeaway": "Earth is one small part of a huge family."
+   }
+  }
+ ]
+}

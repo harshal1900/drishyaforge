@@ -1,0 +1,10 @@
+{
+  "title": "The Solar System in 60 Seconds",
+  "subject": "The solar system",
+  "keywords": ["solar system", "planets", "Sun", "asteroid belt", "dwarf planets"],
+  "audience": "curious beginners",
+  "language": "en",
+  "duration": {"targetSeconds": 60},
+  "platforms": ["youtube", "linkedin"],
+  "voice": {"voice": "am_puck", "speed": 1, "pronunciations": {}}
+}

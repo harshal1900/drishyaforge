@@ -1,0 +1,38 @@
+{
+ "sources": [
+  {
+   "title": "Solar System Exploration",
+   "publisher": "NASA Science",
+   "url": "https://science.nasa.gov/solar-system/",
+   "accessed": "2026-12-16",
+   "claims": [
+    "The solar system includes the Sun, eight planets, five officially named dwarf planets, hundreds of moons, and thousands of asteroids and comets.",
+    "About 4,000 comets are in our solar system.",
+    "The four giant planets have rings.",
+    "The asteroid belt lies between Mars and Jupiter; planets run Mercury, Venus, Earth, Mars, Jupiter, Saturn, Uranus, Neptune."
+   ]
+  },
+  {
+   "title": "Sun: Facts",
+   "publisher": "NASA Science",
+   "url": "https://science.nasa.gov/sun/facts/",
+   "accessed": "2026-12-16",
+   "claims": [
+    "The Sun accounts for 99.8% of the solar system's mass.",
+    "More than 330,000 Earths match the Sun's mass.",
+    "The Sun is about 93 million miles (150 million km) from Earth.",
+    "The Sun formed about 4.6 billion years ago (the page also says 4.5 elsewhere)."
+   ]
+  },
+  {
+   "title": "Jupiter: Facts",
+   "publisher": "NASA Science",
+   "url": "https://science.nasa.gov/jupiter/jupiter-facts/",
+   "accessed": "2026-12-16",
+   "claims": [
+    "Jupiter is the largest planet in the solar system.",
+    "Jupiter is 11 times wider than Earth."
+   ]
+  }
+ ]
+}

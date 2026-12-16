@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1100" width="1200" height="1100">
+<rect width="1200" height="1100" fill="#10162a"/>
+<g fill="none" stroke="#ffffff" stroke-opacity="0.22" stroke-width="3"><ellipse cx="600" cy="520" rx="115" ry="105"/><ellipse cx="600" cy="520" rx="167" ry="152"/><ellipse cx="600" cy="520" rx="219" ry="199"/><ellipse cx="600" cy="520" rx="271" ry="246"/><ellipse cx="600" cy="520" rx="323" ry="293"/><ellipse cx="600" cy="520" rx="375" ry="340"/><ellipse cx="600" cy="520" rx="427" ry="387"/><ellipse cx="600" cy="520" rx="479" ry="434"/></g>
+<circle cx="600" cy="520" r="64" fill="#ffc933"/>
+<g font-family="Helvetica,Arial,sans-serif" font-size="40" font-weight="bold" text-anchor="middle" fill="#ffffff" stroke="#10162a" stroke-width="10" paint-order="stroke">
+<text x="600" y="534" fill="#0b1020" stroke="none">Sun</text>
+<circle cx="708" cy="556" r="11" fill="#b8a99a"/><text x="708" y="607">Mercury</text>
+<circle cx="455" cy="596" r="15" fill="#e8b86b"/><text x="455" y="651">Venus</text>
+<circle cx="525" cy="333" r="16" fill="#4f9dff"/><text x="525" y="389">Earth</text>
+<circle cx="846" cy="416" r="13" fill="#e0603c"/><text x="846" y="469">Mars</text>
+<circle cx="296" cy="420" r="38" fill="#d9a066"/><text x="296" y="498">Jupiter</text>
+<circle cx="815" cy="799" r="31" fill="#e6cf91"/><ellipse cx="815" cy="799" rx="56" ry="14" fill="none" stroke="#e6cf91" stroke-width="5"/><text x="815" y="870">Saturn</text>
+<circle cx="355" cy="837" r="23" fill="#7fe0e6"/><text x="355" y="900">Uranus</text>
+<circle cx="840" cy="144" r="23" fill="#6b86ff"/><text x="840" y="207">Neptune</text>
+</g></svg>

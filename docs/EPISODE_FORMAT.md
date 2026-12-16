@@ -83,3 +83,7 @@ Text in a box that does not fit stops the render with a "Layout check" message: 
 ## publish/*.md
 
 `youtube.md` uses `## Title`, `## Description`, `## Tags`, `## Pinned comment`. `linkedin.md` uses `## Post`, `## First comment`.
+
+## Pictures
+
+Draw SVG files large and simple: text at least 1/30 of the width, shapes that survive a 4:5 frame (a squarish picture fits both formats). Use background `#10162a` to match the card. Check the frames.
