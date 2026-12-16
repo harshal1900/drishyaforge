@@ -77,7 +77,7 @@ Details: [episode format](docs/EPISODE_FORMAT.md).
 
 ## Supported
 
-Tested so far: **Claude Code on macOS**. Codex and Antigravity follow the same instructions but have not been tried. Details and CI results: [compatibility](docs/COMPATIBILITY.md).
+The engine passes its example on macOS, Linux and Windows. The agent workflow has been tested with **Claude Code on macOS**. Codex and Antigravity follow the same instructions but have not been tried. Details and CI results: [compatibility](docs/COMPATIBILITY.md).
 
 ## Troubleshooting
 

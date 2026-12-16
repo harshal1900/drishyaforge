@@ -12,10 +12,14 @@ What has actually been run, as of v0.1.0-alpha.
 
 ## Operating systems
 
-| System | Status |
+The full example (setup, voice, both formats, thumbnails, checks) passed on each of these.
+
+| System | Where |
 | --- | --- |
-| macOS 15 (Intel) | Tested: fresh clone, setup, voice, render in both formats, thumbnails, checks |
-| Linux, Windows, macOS (Apple silicon) | See the [CI runs](https://github.com/harshal1900/drishyaforge/actions) for the current result. Not tried on real desktop machines. |
+| macOS 15, Intel | a real computer, from a fresh clone |
+| Ubuntu, Windows Server, macOS (Apple silicon) | [GitHub Actions](https://github.com/harshal1900/drishyaforge/actions), Node 24 |
+
+The CI videos were checked automatically but not watched: Linux and Windows use fallback fonts, so look at your own output. No agent has been tried on Linux or Windows.
 
 ## Features not covered by the example
 

@@ -6,7 +6,7 @@ Supported: the latest release only. This is alpha software.
 
 ## Known advisories (checked 2026-12-16)
 
-The engine (`npm audit` at the root) and the capture add-on report none. The optional voice add-on (`tts/`) reports two high-severity advisories inherited from `kokoro-js` 1.2.1, its newest release, with no compatible fix:
+The engine (`npm audit` at the root) and the capture add-on report none. The optional voice add-on (`tts/`) reports four high-severity entries in `npm audit`, all caused by two packages inherited through `kokoro-js` 1.2.1 (its newest release), with no compatible fix:
 
 | Package | Why it is there | Exposure here |
 | --- | --- | --- |
