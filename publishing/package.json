@@ -1,0 +1,12 @@
+{
+  "name": "drishyaforge-publishing",
+  "version": "0.2.0-dev",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {"node": ">=22.18"},
+  "scripts": {
+    "test": "node --no-warnings=ExperimentalWarning --test test/*.test.mjs",
+    "demo": "node --no-warnings=ExperimentalWarning demo.mjs"
+  }
+}

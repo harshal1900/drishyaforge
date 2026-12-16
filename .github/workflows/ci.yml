@@ -21,6 +21,8 @@ jobs:
       - run: npm run video -- examples/solar-system
       - run: npm run thumbnails -- examples/solar-system
       - run: npm run validate -- examples/solar-system --publish
+      - run: npm --prefix publishing test
+      - run: npm --prefix publishing run demo
       - run: npm audit
       - uses: actions/upload-artifact@v4
         if: always()
