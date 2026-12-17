@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "demos": [
+    {
+      "id": "slow-seed-4x5",
+      "title": "The Slow Seed",
+      "genre": "2D character story",
+      "durationSeconds": 34.77,
+      "aspect": "4:5",
+      "width": 1080,
+      "height": 1350,
+      "engineSha": "a8bfcde956c845ca9ff7a4992886e54fbad3079a",
+      "status": "candidate",
+      "video": "demos/slow-seed/slow-seed-4x5.mp4",
+      "poster": "demos/slow-seed/slow-seed-4x5-poster.jpg",
+      "captions": "demos/slow-seed/slow-seed-4x5.en.vtt",
+      "captionsBurnedIn": true,
+      "source": "https://github.com/harshal1900/drishyaforge/tree/a8bfcde956c845ca9ff7a4992886e54fbad3079a/examples/slow-seed",
+      "provenance": "Rendered from a clean checkout of the engine SHA with: npm run video -- examples/slow-seed portrait; re-encoded for web with FFmpeg (H.264, AAC, faststart).",
+      "audio": "Synthetic voices (Kokoro-82M: af_heart, am_puck). No music, no sound effects.",
+      "checks": "Automated resolution, length, loudness, silence and clipping checks passed on the render. Sampled frames reviewed.",
+      "limitations": [
+        "Engine is a candidate; independent acceptance is pending.",
+        "No human picture or sound sign-off.",
+        "Simple 2D rigs with limited animation; scenes do not fade out.",
+        "Captions are burned in, so show the VTT track off by default."
+      ]
+    }
+  ]
+}
