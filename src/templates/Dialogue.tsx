@@ -42,7 +42,7 @@ export const Dialogue = ({background = 'plain', title, order}: DialogueProps) =>
       <div style={{position: 'absolute', left: 0, right: 0, top: horizon, bottom: 0, background: set.ground}} />
       <div style={{position: 'absolute', left: 0, right: 0, top: horizon + height * 0.07, bottom: 0, background: set.soil}} />
       {title && <Heading text={title} />}
-      {sprout !== undefined && <Sprout size={sprout} x={width / 2} y={horizon + height * 0.072} scale={width / 1080} />}
+      {sprout !== undefined && <Sprout size={sprout} x={width / 2} y={horizon + height * 0.072} scale={Math.min(width, height) / 1080} />}
       {ids.map((id, i) => {
         const active = speaking === id;
         const since = take && active ? spring({frame: frame - take.at, fps, config: {damping: 200}, durationInFrames: 10}) : 0;

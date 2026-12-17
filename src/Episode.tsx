@@ -5,7 +5,7 @@ import {clamp, SceneContext} from './studio/motion';
 import {Subtitles} from './studio/Subtitles';
 import {Pill} from './studio/Text';
 import {animation, audio, brand, colors, output, type, useLayout} from './studio/theme';
-import {buildTimeline, momentFrame, type Moment, type Spec, type TimedScene} from './studio/timeline';
+import {buildTimeline, momentFrame, type Moment, type Part, type Spec, type TimedScene} from './studio/timeline';
 import {MESSAGE_FRAMES, type Beat} from './story/types';
 import {Story} from './story/Story';
 import {Finale} from './templates/Finale';
@@ -30,6 +30,8 @@ export type EpisodeProps = Spec & {
   style?: {colors?: Record<string, string>; typography?: Record<string, string | number>};
  /** Added by scripts/lib/creative.mjs when the episode uses a profile or a cast. */
   video?: Video; cast?: Cast;
+  /** Added by scripts/chunks.mjs, which renders one scene at a time. */
+  part?: Part;
   timed?: TimedScene[]; stem?: 'narration' | 'music' | 'effects'};
 
 export const episodeMetadata: CalculateMetadataFunction<EpisodeProps> = async ({props}) => {
@@ -37,18 +39,19 @@ export const episodeMetadata: CalculateMetadataFunction<EpisodeProps> = async ({
   const narration = spoken
     ? await fetch(staticFile(`episodes/${props.episode}/${props.take}/narration.json`)).then((r) => r.json())
     : {voice: '', scenes: {}};
-  const {scenes, frames} = buildTimeline(props, narration, output.fps, {...animation, ...props.video?.pacing});
+  const {scenes, frames} = buildTimeline(props, narration, output.fps, {...animation, ...props.video?.pacing}, props.part);
   return {durationInFrames: frames, props: {...props, timed: scenes}};
 };
 
-const Scene = ({scene}: {scene: TimedScene}) => {
+const Scene = ({scene, part}: {scene: TimedScene; part?: Part}) => {
   const frame = useCurrentFrame();
   const t = animation.transitionFrames;
   const {video} = useContext(VideoContext);
   const kind = video?.transition ?? 'zoom';
-  const enter = scene.from === 0 || kind === 'cut' ? 1 : interpolate(frame, [0, t], [0, 1], clamp);
+  const enter = (scene.from === 0 && (part?.first ?? true)) || kind === 'cut' ? 1 : interpolate(frame, [0, t], [0, 1], clamp);
   const leave = kind === 'cut' ? 0 : interpolate(frame, [scene.length - t, scene.length], [0, 1], clamp);
   const {durationInFrames} = useVideoConfig();
+  // Note: inside a Sequence this duration is the scene's own, so no scene fades out. Changing it would alter existing videos.
   const last = scene.from + scene.length >= durationInFrames;
   const Visual = templates[scene.template];
   if (!Visual) throw new Error(`Unknown template "${scene.template}". Available: ${Object.keys(templates).join(', ')}`);
@@ -78,7 +81,7 @@ const Badge = ({text}: {text: string}) => {
   return <div style={{position: 'absolute', right: margin, top: 34}}><Pill accent="amber">{text}</Pill></div>;
 };
 
-export const Episode = ({timed = [], episode, take, stem, style, video, cast}: EpisodeProps) => {
+export const Episode = ({timed = [], episode, take, stem, style, video, cast, part}: EpisodeProps) => {
   // One render shows one episode, so its look can simply replace the defaults.
   Object.assign(colors, video?.style.colors, style?.colors);
   Object.assign(type, video?.style.typography, style?.typography);
@@ -98,10 +101,10 @@ export const Episode = ({timed = [], episode, take, stem, style, video, cast}: E
       {!portrait && <div style={{position: 'absolute', left: margin, top: 42, fontSize: type.minSize, fontWeight: 600, color: colors.muted, letterSpacing: 1}}>{brand.series}</div>}
       {timed.map((scene) => (
         <Sequence key={scene.id} from={scene.from} durationInFrames={scene.length}>
-          <Scene scene={scene} />
+          <Scene scene={scene} part={part} />
         </Sequence>
       ))}
-      <div style={{position: 'absolute', left: 0, bottom: 0, height: 7, width: (width * frame) / durationInFrames, background: `linear-gradient(90deg, ${colors.blue}, ${colors.cyan})`}} />
+      {!part && <div style={{position: 'absolute', left: 0, bottom: 0, height: 7, width: (width * frame) / durationInFrames, background: `linear-gradient(90deg, ${colors.blue}, ${colors.cyan})`}} />}
       {narrated && plays('narration') && timed.map((s) => s.lines.map((l) => (
         <Sequence key={l.file} from={s.from + l.at}>
           <Audio src={staticFile(`episodes/${episode}/${take}/${l.file}`)} />

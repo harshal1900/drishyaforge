@@ -120,3 +120,12 @@ test('captions-only videos are labelled on screen', () => {
   const meta = metadata(r, {format: 'portrait', width: 1080, height: 1350, fps: 30, frames: 30, voiceUsed: 'none'});
   assert.deepEqual(meta.speakers.map((s) => s.voice), [null, null]);
 });
+
+test('a scene rendered alone lasts exactly as long as inside the whole video', () => {
+  const r = resolve(story());
+  const narration = {scenes: Object.fromEntries(r.spec.scenes.map((s) => [s.id, s.say.map((say) => ({say, file: 'x.wav', seconds: 2.13, cues: []}))]))};
+  const whole = buildTimeline(r.spec, narration, 30, r.video.pacing);
+  const alone = r.spec.scenes.map((s, i) => buildTimeline({...r.spec, scenes: [s]}, narration, 30, r.video.pacing, {first: i === 0, last: i === r.spec.scenes.length - 1}));
+  assert.deepEqual(alone.map((t) => t.frames), whole.scenes.map((s) => s.length));
+  assert.deepEqual(alone.map((t) => t.scenes[0].lines[0].at), whole.scenes.map((s) => s.lines[0].at));
+});

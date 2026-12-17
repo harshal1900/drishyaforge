@@ -10,7 +10,10 @@ export type Narration = {voice: string; scenes: Record<string, Take[]>};
 export type TimedScene = SceneSpec & {from: number; length: number; lines: (Take & {at: number; frames: number})[]};
 type Timing = {leadSeconds: number; gapSeconds: number; tailSeconds: number};
 
-export const buildTimeline = (spec: Spec, narration: Narration, fps: number, timing: Timing) => {
+/** Set when one scene is rendered on its own: whether it opens or closes the whole video. */
+export type Part = {first: boolean; last: boolean};
+
+export const buildTimeline = (spec: Spec, narration: Narration, fps: number, timing: Timing, part?: Part) => {
   let from = 0;
   const scenes: TimedScene[] = spec.scenes.map((scene, i) => {
     const takes = narration.scenes[scene.id] ?? [];
@@ -18,13 +21,13 @@ export const buildTimeline = (spec: Spec, narration: Narration, fps: number, tim
     if ((scene.say ?? []).join('|') !== said) {
       throw new Error(`Narration for scene "${scene.id}" is out of date. Run: npm run narrate -- <spec file>`);
     }
-    let t = (i === 0 ? timing.leadSeconds : timing.gapSeconds / 2) + (scene.delaySeconds ?? 0);
+    let t = (i === 0 && (part?.first ?? true) ? timing.leadSeconds : timing.gapSeconds / 2) + (scene.delaySeconds ?? 0);
     const lines = takes.map((take) => {
       const at = Math.round(t * fps);
       t += take.seconds + timing.gapSeconds;
       return {...take, at, frames: Math.round(take.seconds * fps)};
     });
-    const last = i === spec.scenes.length - 1;
+    const last = i === spec.scenes.length - 1 && (part?.last ?? true);
     const seconds = lines.length ? t - timing.gapSeconds / 2 + (last ? timing.tailSeconds : 0) + (scene.holdSeconds ?? 0) : (scene.seconds ?? 4);
     const length = Math.round(seconds * fps);
     const timed = {...scene, from, length, lines};

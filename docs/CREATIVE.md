@@ -35,7 +35,7 @@ characters/<id>.json ─┘                                       ▼
 | Palette, typography | any colours and installed fonts | Keep backgrounds dark: older scenes assume light text |
 | Background | grid, plain | |
 | Pacing | lead, gap and tail seconds | |
-| Transition | zoom, fade, slide, cut | Between scenes |
+| Transition | zoom, fade, slide, cut | Entrance only: scenes fade, slide or zoom in, not out |
 | Captions | on/off, top/bottom, size, speaker names | English timing is partly estimated |
 | Voice | any English Kokoro voice, per speaker, with speed | Other languages: captions only (`"engine": "none"`) |
 | Music | off (default), generated `calm` or `playful`, or your file | Your file needs a licence record |
