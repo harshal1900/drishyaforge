@@ -1,0 +1,12 @@
+{
+ "name": "Pip",
+ "body": "kid",
+ "voice": "af_heart",
+ "speed": 1,
+ "colors": {
+  "main": "#ff9f68",
+  "accent": "#ffd166",
+  "skin": "#c98a63",
+  "hair": "#3b2a2a"
+ }
+}

@@ -1,0 +1,53 @@
+{
+ "name": "character-story",
+ "genre": "character-story",
+ "description": "A short original story told by drawn characters.",
+ "audience": "children and families",
+ "duration": {
+  "targetSeconds": 38,
+  "minSeconds": 30,
+  "maxSeconds": 45
+ },
+ "formats": [
+  "portrait"
+ ],
+ "language": "en",
+ "voice": {
+  "voice": "am_puck",
+  "speed": 1
+ },
+ "style": {
+  "background": "plain",
+  "colors": {},
+  "typography": {
+   "heading": "'Avenir Next', Arial, sans-serif"
+  }
+ },
+ "pacing": {
+  "leadSeconds": 0.6,
+  "gapSeconds": 0.4,
+  "tailSeconds": 1.6
+ },
+ "transition": "fade",
+ "captions": {
+  "enabled": true,
+  "position": "bottom",
+  "size": 44,
+  "speakerNames": true
+ },
+ "audio": {
+  "music": {
+   "enabled": false,
+   "track": "playful",
+   "volume": 0.4,
+   "duckedVolume": 0.16,
+   "fadeInSeconds": 0.7,
+   "fadeOutSeconds": 1.4
+  },
+  "effects": {
+   "enabled": false,
+   "volume": 0.4
+  }
+ },
+ "fiction": true
+}

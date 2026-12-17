@@ -14,6 +14,7 @@
     "video": "node scripts/video.mjs",
     "thumbnails": "node scripts/thumbnails.mjs",
     "stills": "node scripts/stills.mjs",
+    "preview": "node scripts/preview.mjs",
     "capture": "node capture/capture.mjs",
     "studio": "remotion studio src/index.ts",
     "typecheck": "tsc --noEmit",

@@ -11,6 +11,10 @@ export const useLayout = () => {
   const margin = portrait ? 56 : 90;
   const top = portrait ? 130 : 120;
   // The bottom band is reserved for subtitles.
-  const bottom = portrait ? height - 200 : height - 150;
-  return {width, height, portrait, margin, top, bottom, inner: width - margin * 2};
+  // Full-screen phone video (9:16): apps put their own text and buttons over the bottom fifth and the right edge.
+  const tall = height / width > 1.6;
+  const captionBottom = tall ? Math.round(height * 0.2) : 0;
+  const captionSide = tall ? 140 : margin;
+  const bottom = tall ? height - captionBottom - 140 : portrait ? height - 200 : height - 150;
+  return {width, height, portrait, margin, top, bottom, inner: width - margin * 2, tall, captionBottom, captionSide};
 };

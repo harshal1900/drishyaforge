@@ -4,9 +4,10 @@
 import {existsSync, readFileSync} from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {config, formatsFor, loadEpisode, readJson} from './lib/studio.mjs';
+import {sceneTypes} from '../src/registry.ts';
+import {resolve} from './lib/creative.mjs';
+import {config, loadEpisode, readJson} from './lib/studio.mjs';
 
-const templates = ['hook', 'exchange', 'compare', 'code', 'architecture', 'closing', 'appdemo', 'recording', 'story', 'finale'];
 const views = ['app', 'code', 'map', 'compare', 'tree', 'headline', 'transform', 'video'];
 
 export const sections = (text) => Object.fromEntries(text.split(/^## /m).slice(1).map((part) => [part.split('\n')[0].trim(), part.slice(part.indexOf('\n') + 1).trim()]));
@@ -14,25 +15,32 @@ export const sections = (text) => Object.fromEntries(text.split(/^## /m).slice(1
 export const validate = (folder, {publish = false} = {}) => {
   const {dir, project, spec} = loadEpisode(folder);
   const problems = [];
+  let resolved = {plain: true, project, spec, video: null, formats: []};
+  try {
+    resolved = resolve({project, spec});
+    problems.push(...resolved.problems.filter((p) => !p.startsWith('unknown template')));
+  } catch (error) { problems.push(error.message); }
   const need = (ok, message) => ok || problems.push(message);
-  for (const key of ['title', 'subject', 'audience', 'language']) need(project[key], `project.json: "${key}" is missing`);
+  // A profile may supply the audience and language.
+  for (const key of ['title', 'subject', 'audience', 'language']) need(resolved.project[key], `project.json: "${key}" is missing`);
   need(spec.scenes?.length, 'episode.json: there are no scenes');
   const ids = new Set();
   for (const s of spec.scenes ?? []) {
     need(s.id && !ids.has(s.id), `scene "${s.id}": each scene needs its own id`);
     ids.add(s.id);
-    need(templates.includes(s.template), `scene "${s.id}": unknown template "${s.template}" (${templates.join(', ')})`);
+    need(sceneTypes[s.template], `scene "${s.id}": unknown template "${s.template}" (${Object.keys(sceneTypes).join(', ')})`);
     for (const beat of s.template === 'story' ? (s.props?.beats ?? []) : []) need(views.includes(beat.view), `scene "${s.id}": unknown view "${beat.view}" (${views.join(', ')})`);
   }
   // Kokoro speaks roughly 2.6 words a second at speed 1.
-  const spoken = (spec.scenes ?? []).flatMap((s) => s.say ?? []).join(' ').split(/\s+/).filter(Boolean).length;
+  const spoken = (spec.scenes ?? []).flatMap((s) => s.say ?? s.dialogue?.map((l) => l.say) ?? []).join(' ').split(/\s+/).filter(Boolean).length;
   const estimate = Math.round(spoken / 2.6 + (spec.scenes?.length ?? 0));
-  const target = project.duration?.targetSeconds;
+  const target = resolved.project.duration?.targetSeconds;
   if (target && /^en/.test(project.language)) need(Math.abs(estimate - target) <= target * 0.25, `script is about ${estimate} s (${spoken} words) but the target is ${target} s`);
 
   const file = path.join(dir, 'sources.json');
   const sources = existsSync(file) ? readJson(file).sources : [];
-  need(sources.length, 'sources.json: no sources listed');
+  // Invented stories have no facts to source.
+  need(sources.length || resolved.video?.fiction, 'sources.json: no sources listed');
   for (const s of sources) {
     need(/^https:\/\//.test(s.url ?? ''), `source "${s.title}": needs an https address`);
     need(/^\d{4}-\d{2}-\d{2}$/.test(s.accessed ?? ''), `source "${s.title}": needs the date it was read (accessed)`);
@@ -48,7 +56,7 @@ export const validate = (folder, {publish = false} = {}) => {
       const found = read(name);
       for (const [heading, limit] of Object.entries(limits)) need(found[heading] && found[heading].length <= limit, `${name}: "${heading}" must be filled in, at most ${limit} characters`);
     }
-    for (const format of formatsFor(project)) {
+    for (const format of resolved.formats) {
       const {width, height} = config().output.formats[format];
       need(existsSync(path.join(dir, 'out', 'thumbnails', `thumbnail-a-${width}x${height}.png`)), `thumbnail ${width}x${height} has not been rendered`);
     }

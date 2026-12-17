@@ -4,6 +4,7 @@ import {CodeEditor} from '../studio/CodeEditor';
 import {Cursor} from '../studio/Cursor';
 import {Message, Node, Wire} from '../studio/Diagram';
 import {useCue, useEnter, useProgress, rise} from '../studio/motion';
+import {PACKET_FRAMES} from '../studio/soundtrack';
 import {Pill, Title} from '../studio/Text';
 import {colors, useLayout} from '../studio/theme';
 
@@ -25,7 +26,6 @@ export type AppDemoProps = {
   flow: {at: Moment; label: string; from: 'app' | 'remote'; accent: string}[];
   panels: {at: Moment; file: string; code: string; highlight: number[]; accent: string}[];
 };
-export const PACKET_FRAMES = 30;
 
 const frameStyle: React.CSSProperties = {borderRadius: 24, overflow: 'hidden', border: `1.5px solid ${colors.line}`, boxShadow: '0 40px 90px rgba(0,0,0,0.55)'};
 

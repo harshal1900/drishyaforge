@@ -1,5 +1,7 @@
 # Episode format
 
+Profiles, character dialogue and music options are described in [CREATIVE.md](CREATIVE.md); what comes next is in [ROADMAP.md](ROADMAP.md).
+
 A folder with these files. `examples/` holds a complete one.
 
 ```
