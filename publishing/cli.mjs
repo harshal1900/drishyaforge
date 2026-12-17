@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Commands for preparing and watching publication. There is deliberately no command that approves anything.
-import {createInterface} from 'node:readline';
+import {ask} from './src/prompt.mjs';
 import {draftManifest, manifestPath, saveManifest} from './src/manifest.mjs';
 import {existsSync} from 'node:fs';
 import {createApp} from './src/app.mjs';
@@ -20,13 +20,6 @@ const HELP = `node publishing/cli.mjs <command>
   pause                     stop all sending (resume from the review page)
   check-audit               check that the history has not been edited`;
 
-const askHidden = (question) => new Promise((resolve) => {
-  const rl = createInterface({input: process.stdin, output: process.stdout, terminal: true});
-  rl.question(question, (answer) => { rl.close(); process.stdout.write('\n'); resolve(answer); });
-  rl._writeToOutput = () => {};
-  process.stdout.write(question);
-});
-
 try {
   if (command === 'draft') {
     if (existsSync(manifestPath(argument))) throw new Refused('publish.json already exists; it was left alone.');
@@ -45,8 +38,8 @@ try {
       console.log(`Review page (mock mode, this computer only): ${url}`);
     } else if (command === 'set-passphrase') {
       if (!process.stdin.isTTY) throw new Refused('Run this yourself in a terminal. It will not read a passphrase from a script.');
-      const first = await askHidden('New passphrase (12 characters or more): ');
-      if (first !== await askHidden('Type it again: ')) throw new Refused('The two did not match.');
+      const first = await ask('New passphrase (12 characters or more): ', {hidden: true});
+      if (first !== await ask('Type it again: ', {hidden: true})) throw new Refused('The two did not match.');
       setPassphrase(app.store, first);
       console.log('Passphrase saved.');
     } else if (command === 'status') {

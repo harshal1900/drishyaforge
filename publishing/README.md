@@ -39,7 +39,7 @@ node publishing/cli.mjs serve
 - The protection is against mistakes, other websites and strangers. A program running under your own user account, including a coding agent with file access, could edit the local database.
 - The audit log shows edited or removed entries, not entries cut off the end.
 - Data is kept in `~/.drishyaforge/publishing` (change with `DRISHYAFORGE_PUBLISH_HOME`). Copies of submitted videos are not yet deleted automatically.
-- There is no working YouTube, LinkedIn, Gmail or WhatsApp connection, and no cloud code. Unconnected YouTube and Gmail adapters are described in [LIVE.md](LIVE.md). LinkedIn posting stays manual because its API terms restrict automated posting.
+- There is no working YouTube, LinkedIn, Gmail or WhatsApp connection, and no cloud code. An off-by-default first private YouTube upload, never yet run against Google, is described in [LIVE.md](LIVE.md). LinkedIn posting stays manual because its API terms restrict automated posting.
 
 ## Adding a platform
 

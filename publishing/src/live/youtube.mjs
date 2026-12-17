@@ -1,6 +1,7 @@
 // YouTube Data API v3 adapter. Request formats follow the official pages read on 2026-12-17.
 // It has only ever run against a fake transport. See publishing/LIVE.md for what is still unconfirmed.
-import {AuthError, PermanentError, TransientError, UnknownOutcome} from '../adapters/errors.mjs';
+import {AuthError, Interrupted, PermanentError, TransientError, UnknownOutcome} from '../adapters/errors.mjs';
+import {Refused} from '../util.mjs';
 import {gated, json} from './gate.mjs';
 
 const API = 'https://youtube.googleapis.com/youtube/v3';
@@ -26,17 +27,20 @@ export const failure = (res, safe) => {
 export const createYouTubeAdapter = ({transport, gate, accessToken, chunkSize = CHUNK}) => {
   const send = gated(gate, transport);
   const call = async ({safe, ok = [200], headers = {}, ...request}) => {
-    const authorization = `Bearer ${await accessToken()}`;
     let res;
-    try { res = await send({...request, headers: {...headers, authorization}}); }
-    catch (error) {
-      if (error.name === 'Refused') throw error;
-      throw safe ? new TransientError('Connection to YouTube failed') : new UnknownOutcome('No answer from YouTube');
+    for (const renew of [false, true]) {
+      const authorization = `Bearer ${await accessToken(renew)}`;
+      try { res = await send({...request, headers: {...headers, authorization}}); }
+      catch (error) {
+        if (error instanceof Refused) throw new Interrupted(error.message); // stopped before it was sent
+        throw safe ? new TransientError('Connection to YouTube failed') : new UnknownOutcome('No answer from YouTube');
+      }
+      if (res.status !== 401) break; // 401 means it was rejected, so one repeat with a new access token is harmless
     }
     if (!ok.includes(res.status)) throw failure(res, safe);
     return res;
   };
-  const jsonBody = (value) => ({headers: {'content-type': 'application/json; charset=UTF-8'}, body: JSON.stringify(value)});
+  const jsonBody = (value, extra = {}) => ({headers: {'content-type': 'application/json; charset=UTF-8', ...extra}, body: JSON.stringify(value)});
 
   const videoId = (ctx) => {
     const id = ctx.job.data.videoId;
@@ -45,8 +49,9 @@ export const createYouTubeAdapter = ({transport, gate, accessToken, chunkSize = 
   };
 
   const created = (res) => {
-    const id = json(res.body).id;
+    const {id, status} = json(res.body);
     if (!/^[\w-]{5,64}$/.test(id ?? '')) throw new UnknownOutcome('YouTube accepted the upload but sent no video id');
+    if (status?.privacyStatus && status.privacyStatus !== 'private') throw new UnknownOutcome(`YouTube reports video ${id} as ${status.privacyStatus}, not private. Check it now.`);
     return {videoId: id, uploadUrl: null, finalSent: false};
   };
 
@@ -69,11 +74,11 @@ export const createYouTubeAdapter = ({transport, gate, accessToken, chunkSize = 
       } else offset = stored(res);
     }
     if (!url) {
-      const res = await call({method: 'POST', url: `${UPLOAD}/videos?uploadType=resumable&part=snippet,status`, safe: true,
+      const res = await call({method: 'POST', url: `${UPLOAD}/videos?uploadType=resumable&part=snippet,status&notifySubscribers=false`, safe: true,
         ...jsonBody({
           snippet: {title: config.title, description: config.description, tags: config.tags},
           status: {privacyStatus: 'private', selfDeclaredMadeForKids: manifest.disclosures.madeForKids, containsSyntheticMedia: manifest.disclosures.syntheticMedia},
-        }),
+        }, {'x-upload-content-length': String(size), 'x-upload-content-type': 'video/mp4'}),
       });
       url = res.headers.location;
       if (!/^https:\/\/[a-z0-9.-]+\.googleapis\.com\//.test(url ?? '')) throw new PermanentError('YouTube did not give a safe upload address');

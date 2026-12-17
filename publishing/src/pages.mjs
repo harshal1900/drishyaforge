@@ -11,7 +11,9 @@ button{font:inherit;padding:10px 16px;margin:8px 8px 0 0;border-radius:8px;borde
 button.go{background:#175e37;border-color:#175e37;color:#fff}button.stop{border-color:#b3261e;color:#b3261e}
 code{font-size:.85em;word-break:break-all}.muted{color:#666;font-size:.9rem}table{width:100%;border-collapse:collapse;font-size:.85rem}td{border-top:1px solid #eee;padding:4px;vertical-align:top;word-break:break-word}`;
 
-export const layout = (title, body) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${CSS}</style></head><body><div class="banner">MOCK MODE: nothing is sent to YouTube, LinkedIn or email.</div><main>${body}</main></body></html>`;
+export const MOCK_BANNER = 'MOCK MODE: nothing is sent to YouTube, LinkedIn or email.';
+export const LIVE_BANNER = 'LIVE, FIRST-UPLOAD MODE: approving allows one PRIVATE YouTube upload. Captions and comments are not sent.';
+export const layout = (title, body) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${CSS}</style></head><body><div class="banner">${MOCK_BANNER}</div><main>${body}</main></body></html>`;
 
 const hidden = (csrf, version) => `<input type="hidden" name="csrf" value="${esc(csrf)}">${version ? `<input type="hidden" name="version" value="${esc(version)}">` : ''}`;
 const form = (action, csrf, inner, version) => `<form method="post" action="${esc(action)}">${hidden(csrf, version)}${inner}</form>`;

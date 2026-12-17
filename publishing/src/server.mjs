@@ -4,7 +4,7 @@ import {createServer} from 'node:http';
 import {randomBytes, scryptSync, timingSafeEqual} from 'node:crypto';
 import path from 'node:path';
 import {assetList, loadManifest} from './manifest.mjs';
-import {episodePage, layout, listPage, loginPage, esc} from './pages.mjs';
+import {LIVE_BANNER, MOCK_BANNER, episodePage, layout, listPage, loginPage, esc} from './pages.mjs';
 import {pipeline} from 'node:stream';
 import {Refused, redact, sha256, token} from './util.mjs';
 
@@ -39,7 +39,7 @@ export const startServer = async ({app, port = 4310, tick = 3000}) => {
       'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; media-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
       ...headers,
     });
-    res.end(html);
+    res.end(app.mode === 'live-private' ? String(html).replace(MOCK_BANNER, LIVE_BANNER) : html);
   };
   const redirect = (res, to, headers = {}) => { res.writeHead(303, {location: to, ...headers}); res.end(); };
   const session = (req) => {

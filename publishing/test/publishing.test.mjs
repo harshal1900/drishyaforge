@@ -216,14 +216,16 @@ test('the history detects edits', async () => {
   assert.equal(t.app.store.verifyAudit(), false);
 });
 
-test('the application has no live mode and no code that reaches the internet', () => {
+test('mock mode refuses live, and only the two marked files can reach outside', () => {
   process.env.DRISHYAFORGE_PUBLISH_MODE = 'live';
   try { assert.throws(() => createApp({home: path.join(tmpdir(), 'unused')}), /Only mock mode exists/); }
   finally { delete process.env.DRISHYAFORGE_PUBLISH_MODE; }
   const src = fileURLToPath(new URL('../src', import.meta.url));
   for (const file of readdirSync(src, {recursive: true}).filter((f) => f.endsWith('.mjs'))) {
     const code = readFileSync(path.join(src, file), 'utf8');
-    assert.doesNotMatch(code, /\bfetch\(|node:(https|net|tls|dgram|child_process)|https?\.request|WebSocket|from 'node:http'.*\brequest\b/, file);
+    const where = file.split(path.sep).join('/');
+    if (where !== 'live/transport.mjs') assert.doesNotMatch(code, /\bfetch\b|node:(https|net|tls|dgram)|https?\.request|WebSocket|from 'node:http'.*\brequest\b/, file);
+    if (where !== 'live/tokens.mjs') assert.doesNotMatch(code, /child_process/, file);
   }
 });
 

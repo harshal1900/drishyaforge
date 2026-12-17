@@ -8,7 +8,7 @@ const HOUR = 3600_000;
 export const APPROVAL_HOURS = 72;
 export const LINK_HOURS = 48;
 
-export const createService = (store, {notifiers = {}, baseUrl = () => 'http://127.0.0.1:4310'} = {}) => {
+export const createService = (store, {notifiers = {}, baseUrl = () => 'http://127.0.0.1:4310', policy} = {}) => {
   const {get, all, run, tx, audit, now} = store;
 
   const episode = (id) => get('SELECT * FROM episodes WHERE id = ?', id) ?? refuse(`Unknown episode: ${id}`);
@@ -126,6 +126,7 @@ export const createService = (store, {notifiers = {}, baseUrl = () => 'http://12
     if (missing.length) refuse(`Answer these first: ${missing.join(', ')}`);
     const chosen = PLATFORMS.filter((p) => platforms.includes(p) && manifest.platforms[p]?.enabled);
     if (!chosen.length) refuse('Choose at least one platform.');
+    policy?.(manifest, chosen);
     const resume = [];
     for (const p of chosen) {
       const at = manifest.platforms[p].scheduleAt;

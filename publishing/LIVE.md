@@ -1,33 +1,47 @@
-# Live YouTube and Gmail adapters (not usable yet)
+# Live YouTube: first private upload (activation code, never run against Google)
 
-`src/live/` holds adapters for YouTube, Gmail and Google sign-in. They have **only run against fake transports**. The application does not load them, there is no network transport, and `createApp` still refuses any mode except mock.
+Off by default. It has only run against stand-ins, so treat every request format as unproven.
 
-## Switches
-A live adapter refuses to start, and refuses each request, unless both are true:
-1. `DRISHYAFORGE_PUBLISH_MODE=live`
-2. `live.json` in the private data folder contains `{"youtube": true}` or `{"gmail": true}`
+## What it can do
+Sign in with the single permission `youtube.upload`, upload **one private video and its thumbnail**, and revoke the sign-in. The network layer refuses anything else: public or scheduled videos, comments, captions, edits and deletions. Gmail has an adapter but no activation.
 
-## What is missing before real use
-| Missing | Why it was not built |
-|---|---|
-| A Google Cloud project, OAuth client and consent screen | Needs the owner's account and acceptance of Google's terms |
-| Secure storage for the refresh token (for example macOS Keychain) | Cannot be checked without a real token |
-| Loopback listener for the sign-in redirect | Same |
-| A network transport that does not follow redirects (308 means "continue the upload") | Left out so no real request can happen |
-| Wiring into `createApp`, and a live wording for the review page | Activation should be a reviewed change |
+## Safeguards
+- Two switches: `DRISHYAFORGE_PUBLISH_MODE=live` and `{"youtube": true}` in `live.json`.
+- Separate data folder (`~/.drishyaforge/publishing/live`): mock approvals never count.
+- Approval on the live review page, then a typed confirmation in a terminal. The review page cannot upload.
+- Approval, pause and switches are checked before every request.
+- The sign-in token is kept in the macOS Keychain and passed on standard input. Programs running as your user may still be able to read it. Other systems are not supported.
 
-## Unconfirmed, to check with a private test video
-- Upload type parameters for `thumbnails.set` (`uploadType=media`) and `captions.insert` (`uploadType=multipart`); the reference pages do not state them.
-- That `videos.update` without `publishAt` removes a schedule. The adapter reads the video back and reports failure if it did not.
-- Whether a comment can be posted on a private or just-published video. Pinning is not in the documented API, so it stays manual.
-- The exact error reasons for quota and upload limits.
-- Whether YouTube restricts uploads from unaudited projects to private for this project (the policy changed in 2026).
-- Whether an OAuth app in personal or testing use must be re-authorised every 7 days.
+## Setup, when approved
+1. In Google Cloud (no billing account): create a project and enable **YouTube Data API v3**.
+2. Set up the consent screen as External, status **Testing**, with your account as a test user and the `youtube.upload` scope. In Testing, the sign-in expires after **7 days**.
+3. Create an OAuth client of type **Desktop app**, download its JSON and save it as `~/.drishyaforge/publishing/live/google-client.json`.
+4. Create `~/.drishyaforge/publishing/live/live.json` containing `{"youtube": true}`.
 
-Paid promotion is not sent through the API: such a video is refused and must be uploaded by hand.
+Console menu names are not quoted here because they were not checked.
+
+## Commands (run yourself, from the repository folder)
+```bash
+export DRISHYAFORGE_PUBLISH_MODE=live
+node publishing/live.mjs dry-run examples/solar-system     # works with no setup
+node publishing/live.mjs set-passphrase
+node publishing/live.mjs submit examples/solar-system
+node publishing/live.mjs serve                             # approve: YouTube only, private, no schedule
+node publishing/live.mjs connect                           # in a second terminal
+node publishing/live.mjs upload solar-system
+node publishing/live.mjs disconnect                        # when finished
+```
+
+If a run is interrupted, run `upload` again after a minute (after 15 minutes if the program was killed). It asks YouTube what it already has. `outcome unknown` means: check YouTube Studio, then answer on the review page. Delete the test video yourself in YouTube Studio.
+
+## Unconfirmed until a real upload
+- That Google accepts these requests, including `uploadType=media` on `thumbnails.set`.
+- Whether the channel may set custom thumbnails (needs a verified channel).
+- That the video stays private and `notifySubscribers=false` is honoured.
+- Error reasons for quota and upload limits, and any limit on unaudited projects.
+- Captions, comments, scheduling (`videos.update`) and Gmail are not part of activation.
 
 ## Sources (read 2026-12-17)
+- https://developers.google.com/identity/protocols/oauth2 and /oauth2/native-app
 - https://developers.google.com/youtube/v3/guides/using_resumable_upload_protocol
-- https://developers.google.com/youtube/v3/docs/videos, /videos/insert, /videos/update, /thumbnails/set, /captions/insert, /commentThreads/insert, /errors
-- https://developers.google.com/identity/protocols/oauth2/native-app
-- https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/send
+- https://developers.google.com/youtube/v3/docs/videos/insert and /thumbnails/set

@@ -132,10 +132,11 @@ export const createPublisher = (service, adapters) => {
   };
 
   /** Processes everything that is due. Safe to call from two places at once: each job is claimed atomically. */
-  const runDue = async () => {
+  const runDue = async (only) => {
     if (service.paused()) return;
     await recover();
     for (const row of store.all("SELECT episode, platform, state FROM jobs WHERE state IN ('queued','retry','waiting') AND next_at <= ?", now())) {
+      if (only && row.episode !== only) continue;
       const claim = run("UPDATE jobs SET state='running', lease=?, owner=? WHERE episode=? AND platform=? AND state=?", now() + LEASE, token(), row.episode, row.platform, row.state);
       if (claim.changes !== 1) continue;
       await work(load(row.episode, row.platform));

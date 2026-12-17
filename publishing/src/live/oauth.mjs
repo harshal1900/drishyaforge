@@ -36,12 +36,12 @@ export const exchangeCode = (send, {clientId, clientSecret, code, verifier, redi
 /** Returns access tokens, refreshing a minute before they run out. Tokens stay in memory. */
 export const tokenSource = (send, {clientId, clientSecret, refreshToken, now = Date.now}) => {
   let cached;
-  return async () => {
-    if (cached && now() < cached.until) return cached.value;
+  return async (renew = false) => {
+    if (!renew && cached && now() < cached.until) return cached.value;
     const token = await refreshToken();
     if (!token) throw new AuthError('Not signed in to Google');
     const data = await tokenCall(send, {client_id: clientId, ...(clientSecret ? {client_secret: clientSecret} : {}), grant_type: 'refresh_token', refresh_token: token});
-    cached = {value: data.access_token, until: now() + (Number(data.expires_in) - 60) * 1000};
+    cached = {value: data.access_token, until: now() + (Number(data.expires_in || 0) - 60) * 1000};
     return cached.value;
   };
 };

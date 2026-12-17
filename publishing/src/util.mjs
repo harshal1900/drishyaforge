@@ -18,8 +18,8 @@ export const dataHome = () => path.resolve(process.env.DRISHYAFORGE_PUBLISH_HOME
 /** Removes sign-in secrets and upload addresses before anything is logged or shown. */
 export const redact = (text) => String(text)
   .replace(/(Bearer\s+)[\w.~+/=-]+/gi, '$1[hidden]')
-  .replace(/((?:access|refresh|id)_token|client_secret|upload_id|code)(["']?\s*[=:]\s*["']?)[\w.~+/=-]+/gi, '$1$2[hidden]')
-  .replace(/\bya29\.[\w.-]+|\b1\/\/[\w-]{20,}/g, '[hidden]');
+  .replace(/((?:access|refresh|id)_token|client_secret|code_verifier|upload_id|code)(["']?\s*[=:]\s*["']?)[\w.~+/=-]+/gi, '$1$2[hidden]')
+  .replace(/\bya29\.[\w.-]+|\b1\/\/[\w-]{20,}|\bGOCSPX-[\w-]+/g, '[hidden]');
 
 export class Refused extends Error {}
 export const refuse = (message) => { throw new Refused(message); };
