@@ -35,7 +35,9 @@ check('has sound', !!sound, sound?.codec_name ?? 'none');
 // A captions-only video has quiet background music and no speech, so speech loudness does not apply.
 if ((project.voice?.engine ?? readJson('config/voice.json').engine) !== 'none') {
   check('loudness (-24 to -13 LUFS)', +loud.input_i > -24 && +loud.input_i < -13, `${loud.input_i} LUFS`);
-  check('no long silences', !log.includes('silence_start'), log.includes('silence_start') ? 'found' : 'none over 1.5 s');
+  // The pause a video ends on is deliberate (profiles allow up to 2 s after the last line), so it does not count.
+  const gaps = [...log.matchAll(/silence_end: ([\d.]+) \| silence_duration: ([\d.]+)/g)].filter((m) => !(seconds - m[1] < 0.2 && +m[2] <= 2.6));
+  check('no long silences', !gaps.length, gaps.length ? `found at ${gaps.map((m) => (m[1] - m[2]).toFixed(1)).join(', ')} s` : 'none over 1.5 s before the ending');
 }
 check('no clipping', +loud.input_tp <= 0, `true peak ${loud.input_tp} dB`);
 process.exit(failed ? 1 : 0);
