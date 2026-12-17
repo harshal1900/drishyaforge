@@ -1,10 +1,11 @@
 // Renders an episode one scene at a time, keeping finished scenes, then joins them without re-encoding the picture.
 // Usage: node scripts/chunks.mjs <episode folder> [format] [--prepare] [--music=…]
-// Run it again after a stop or an edit: only scenes whose inputs changed are rendered. Sound is made in one pass.
+// Run it again after a stop or an edit: only scenes whose inputs changed are rendered. The sound is mixed straight from its files.
 import {createHash} from 'node:crypto';
 import {existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import path from 'node:path';
+import {mix} from './lib/mix.mjs';
 import {options, prepare} from './lib/prepare.mjs';
 import {at, config, node, readJson, remotion} from './lib/studio.mjs';
 
@@ -31,16 +32,18 @@ const engine = hashOf([at('src'), at('config'), at('package-lock.json'), at(`pub
 const out = path.join(dir, 'out', 'chunks');
 mkdirSync(out, {recursive: true});
 const fromCli = createRequire(createRequire(import.meta.url).resolve('@remotion/cli/package.json'));
-let renderer, serveUrl;
-const render = async (props, file, more) => {
+let renderer, serveUrl, browser;
+// The bundle and one browser are started for the first scene that needs them, then shared.
+const render = async (props, file) => {
   if (!renderer) {
     renderer = fromCli('@remotion/renderer');
     serveUrl = await fromCli('@remotion/bundler').bundle({entryPoint: at('src/index.ts'), publicDir: at('public')});
+    browser = await renderer.openBrowser('chrome', {logLevel: 'error'});
   }
-  const composition = await renderer.selectComposition({serveUrl, id: `Episode-${format}`, inputProps: props});
+  const composition = await renderer.selectComposition({serveUrl, id: `Episode-${format}`, inputProps: props, puppeteerInstance: browser});
   // Written under another name first, so a stopped run never leaves a half file that looks finished.
   const partial = file.replace(/(\.\w+)$/, '.partial$1');
-  await renderer.renderMedia({serveUrl, composition, inputProps: props, outputLocation: partial, logLevel: 'error', ...more});
+  await renderer.renderMedia({serveUrl, composition, inputProps: props, outputLocation: partial, logLevel: 'error', puppeteerInstance: browser, codec: 'h264', muted: true});
   renameSync(partial, file);
 };
 
@@ -53,16 +56,17 @@ for (const [i, scene] of input.scenes.entries()) {
   const file = path.join(out, `${key}.mp4`);
   const reused = existsSync(file);
   const from = clock();
-  if (!reused) await render(props, file, {codec: 'h264', muted: true});
+  if (!reused) await render(props, file);
   scenes.push({id: scene.id, key, file, reused, renderSeconds: reused ? 0 : seconds(from)});
   console.log(reused ? 'reused  ' : 'rendered', scene.id);
 }
 times.scenes = seconds(mark);
 
+await browser?.close({silent: true});
+
 mark = clock();
-const sound = path.join(out, `sound-${hashOf([at('public/shared/audio')], [engine, input, narration])}.wav`);
-const soundReused = existsSync(sound);
-if (!soundReused) await render(input, sound, {codec: 'wav'});
+const sound = path.join(out, 'sound.wav');
+mix(input, timeline().scenes, timeline().frames, sound);
 times.sound = seconds(mark);
 
 mark = clock();
@@ -74,6 +78,6 @@ node(['scripts/srt.mjs', specFile, video.replace(/mp4$/, 'srt')]);
 times.assemble = seconds(mark);
 
 const {fps} = config().output;
-const state = {episode: spec.episode, format, voice: voiceUsed, frames: timeline().scenes.map((s) => s.length), seconds: timeline().frames / fps, times, soundReused, scenes: scenes.map(({file, ...s}) => s)};
+const state = {episode: spec.episode, format, voice: voiceUsed, frames: timeline().scenes.map((s) => s.length), seconds: timeline().frames / fps, times, scenes: scenes.map(({file, ...s}) => s)};
 writeFileSync(path.join(out, 'state.json'), JSON.stringify(state, null, 2) + '\n');
 console.log(`joined: ${video} (${scenes.filter((s) => s.reused).length} of ${scenes.length} scenes reused)`, JSON.stringify(times));

@@ -44,18 +44,36 @@ Temporary disk grew faster than length between 1 and 5 minutes and the cause was
 
 Not checked: how anything sounds or looks to a person; sound compared sample by sample; a stop during narration, sound or joining; a full 9:16 or 16:9 render; Linux or Windows.
 
-## Findings
+## Rebuild-speed changes (5-minute case, one run)
 
-1. **The sound pass dominates small edits:** 220 of 278 s. It re-plays the whole video in the browser to mix audio.
-2. **Cold rendering by scene is 47% slower than one pass at 5 minutes:** the browser restarts its setup for every scene, and the sound is a second pass.
-3. **Narration is not resumable:** its index is written only at the end, so a stop re-records everything (read from the code, not tested).
-4. **Any engine change discards every cached scene**, and old cache files are never removed.
-5. **Scenes fade in but never fade out.** This was already so in the released engine; fixing it changes existing videos.
-6. In 9:16, captions sit at the very bottom, where phone apps usually put their own buttons.
+The sound is now mixed straight from its files, one browser is shared by all scenes, and each narration line is saved as soon as it is recorded. The tables above are from before these changes.
 
-## Recommended next step
+| | Before | After |
+| --- | --- | --- |
+| One line changed | 278 s | **80 s** (target: under 90 s) |
+| – prepare / scene / sound / join | 4 / 24 / 220 / 31 s | 5 / 27 / 4 / 45 s |
+| By scene, nothing cached (narration excluded) | 1004 s | 745 s |
+| Peak memory, nothing cached | 1.9 GB | 1.7 GB |
+| Peak temporary disk | 1.4 GB | 0.1 GB |
 
-Mix the sound directly from the narration, music and effect files instead of a browser pass (finding 1), keep one browser open across scenes (2), and save the narration index after each line (3). Then repeat the 5-minute run; if a one-line change takes under 90 s, try 15 minutes.
+Checks on the new output:
+
+- Pictures against the earlier single render: same 9,063 frames, every frame within 3.8 of 255.
+- Sound against that render's sound: the difference is 36 dB below the signal; the worst second, in the closing fade, 21 dB below.
+- Automatic checks passed after the one-line edit, which rendered 1 of 39 scenes and changed only its caption.
+- Narration killed after 5 lines and restarted recorded only the other 16.
+- The older solar-system example gives identical sampled frames and audio.
+- One 9:16 scene sample: captions sit above the bottom fifth and clear the right edge.
+
+The 80 s leaves a 10 s margin on one run, on this machine. Joining is now the largest part and varied from 31 to 45 s.
+
+## Open findings
+
+1. **Music ducking drifts after the first loop (present in the released engine).** The volume curve restarts every time the music loops (16 s for the calm track, 8 s for the playful one), so later dips do not follow the speech and the fade-in repeats. The direct mix copies this on purpose; fixing it changes how existing videos sound.
+2. **Scenes fade in but never fade out**, also already in the released engine.
+3. In 9:16, captions now cover the soil mound where the example's seedling grows. The phone-app margins are conventional values, not checked on a device or against platform rules.
+4. Any engine change discards every cached scene, and old cache files are never removed.
+5. The single-pass render still mixes sound in the browser.
 
 ## Effort
 

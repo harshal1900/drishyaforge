@@ -9,7 +9,7 @@ export const Subtitles = () => {
   const {video, cast} = useContext(VideoContext);
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
-  const {portrait, width, margin, height} = useLayout();
+  const {portrait, width, height, tall, captionBottom, captionSide} = useLayout();
   const line = [...scene.lines].reverse().find((l) => frame >= l.at);
   if (!line) return null;
   const t = (frame - line.at) / fps;
@@ -19,7 +19,7 @@ export const Subtitles = () => {
   const who = (scene as any).dialogue?.[scene.lines.indexOf(line)]?.who;
   const speaker = captions?.speakerNames && who ? cast?.[who] : undefined;
   return (
-    <div style={{position: 'absolute', left: margin, width: width - margin * 2, ...(captions?.position === 'top' ? {top: 40} : speaker ? {bottom: 34} : {top: height - (portrait ? 180 : 130)}), display: 'flex', justifyContent: 'center'}}>
+    <div style={{position: 'absolute', zIndex: 10, left: captionSide, width: width - captionSide * 2, ...(captions?.position === 'top' ? {top: tall ? 220 : 40} : tall ? {bottom: captionBottom} : speaker ? {bottom: 34} : {top: height - (portrait ? 180 : 130)}), display: 'flex', justifyContent: 'center'}}>
       <div style={{maxWidth: '100%', textAlign: 'center', fontSize: captions?.size ?? type.subtitle, fontWeight: 600, lineHeight: 1.3, padding: '12px 30px', borderRadius: 18, background: 'rgba(2,4,10,0.82)'}}>
         {speaker && <span style={{color: speaker.colors.accent, marginRight: 12}}>{speaker.name}:</span>}
         {cue.text}

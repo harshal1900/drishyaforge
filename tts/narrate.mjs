@@ -2,7 +2,7 @@
 // Usage: node tts/narrate.mjs <episode.json> <project.json>
 // Each episode and take has its own folder, public/episodes/<episode>/<take>/, so videos never overwrite each other.
 import {createHash} from 'node:crypto';
-import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {withSpokenLines} from '../src/studio/dialogue.ts';
 
@@ -62,6 +62,12 @@ const dir = `public/episodes/${spec.episode}/${spec.take}`;
 mkdirSync(path(dir), {recursive: true});
 const previous = existsSync(path(`${dir}/narration.json`)) ? JSON.parse(readFileSync(path(`${dir}/narration.json`), 'utf8')) : {scenes: {}};
 const known = new Map(Object.values(previous.scenes).flat().map((t) => [t.file, t]));
+// Every finished line is noted at once, so a stopped run carries on from there.
+const checkpoint = path(`${dir}/checkpoint.json`);
+const done = existsSync(checkpoint) ? JSON.parse(readFileSync(checkpoint, 'utf8')) : {};
+for (const t of Object.values(done)) known.set(t.file, t);
+// Written under another name first, so a stop never leaves half a file.
+const writeSafely = (file, text) => (writeFileSync(`${file}.partial`, text), renameSync(`${file}.partial`, file));
 
 // Stands in for speech when there is no voice: silence of a comfortable reading length.
 const quietTake = (text) => {
@@ -155,10 +161,14 @@ for (const scene of spec.scenes) {
     const gain = silent ? 0 : Math.min(10 ** (config.loudnessDb / 20) / Math.sqrt(sum / count), 0.97 / peak);
     const seconds = all.length / result.sampling_rate;
     result.audio = all.map((x) => x * gain);
-    await result.save(path(`${dir}/${file}`));
+    await result.save(path(`${dir}/partial-${file}`));
+    renameSync(path(`${dir}/partial-${file}`), path(`${dir}/${file}`));
     scenes[scene.id].push({say, file, seconds, cues, ...(scene.dialogue ? mouthLevels(result.audio, result.sampling_rate, say) : {})});
+    done[file] = scenes[scene.id].at(-1);
+    writeSafely(checkpoint, JSON.stringify(done));
     console.log('recorded', scene.id, n + 1, seconds.toFixed(2), 's');
   }
 }
-writeFileSync(path(`${dir}/narration.json`), JSON.stringify({voice: config.voice, scenes}, null, 2) + '\n');
+writeSafely(path(`${dir}/narration.json`), JSON.stringify({voice: config.voice, scenes}, null, 2) + '\n');
+rmSync(checkpoint, {force: true});
 console.log('narration ready:', dir);

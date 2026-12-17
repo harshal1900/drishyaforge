@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
-import {mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
-import {tmpdir} from 'node:os';
+import {execFileSync} from 'node:child_process';
+import {existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import os, {tmpdir} from 'node:os';
+import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import {test} from 'node:test';
 import {metadata, profileNames, resolve} from '../scripts/lib/creative.mjs';
@@ -128,4 +130,27 @@ test('a scene rendered alone lasts exactly as long as inside the whole video', (
   const alone = r.spec.scenes.map((s, i) => buildTimeline({...r.spec, scenes: [s]}, narration, 30, r.video.pacing, {first: i === 0, last: i === r.spec.scenes.length - 1}));
   assert.deepEqual(alone.map((t) => t.frames), whole.scenes.map((s) => s.length));
   assert.deepEqual(alone.map((t) => t.scenes[0].lines[0].at), whole.scenes.map((s) => s.lines[0].at));
+});
+
+test('narration resumes from its checkpoint without recording finished lines again', () => {
+  const name = `checkpoint-test-${process.pid}`;
+  const dir = fileURLToPath(new URL(`../public/episodes/${name}/v1`, import.meta.url));
+  const tmp = mkdtempSync(path.join(os.tmpdir(), 'df-'));
+  const spec = path.join(tmp, 'episode.json'), project = path.join(tmp, 'project.json');
+  writeFileSync(spec, JSON.stringify({episode: name, take: 'v1', scenes: [{id: 'a', template: 'closing', say: ['One line.', 'Another line.'], props: {}}]}));
+  writeFileSync(project, JSON.stringify({voice: {engine: 'none'}}));
+  const run = () => execFileSync(process.execPath, [fileURLToPath(new URL('../tts/narrate.mjs', import.meta.url)), spec, project], {encoding: 'utf8'});
+  try {
+    run();
+    const takes = JSON.parse(readFileSync(path.join(dir, 'narration.json'), 'utf8')).scenes.a;
+    // As after a stop: the first line is checkpointed, the full index was never written.
+    writeFileSync(path.join(dir, 'checkpoint.json'), JSON.stringify({[takes[0].file]: takes[0]}));
+    rmSync(path.join(dir, 'narration.json'));
+    const again = run();
+    assert.equal(again.match(/^recorded/gm).length, 1);
+    assert.equal(existsSync(path.join(dir, 'checkpoint.json')), false);
+  } finally {
+    rmSync(path.dirname(dir), {recursive: true, force: true});
+    rmSync(tmp, {recursive: true, force: true});
+  }
 });

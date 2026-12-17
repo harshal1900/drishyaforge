@@ -5,17 +5,18 @@ import {clamp, SceneContext} from './studio/motion';
 import {Subtitles} from './studio/Subtitles';
 import {Pill} from './studio/Text';
 import {animation, audio, brand, colors, output, type, useLayout} from './studio/theme';
-import {buildTimeline, momentFrame, type Moment, type Part, type Spec, type TimedScene} from './studio/timeline';
-import {MESSAGE_FRAMES, type Beat} from './story/types';
+import {buildTimeline, momentFrame, type Part, type Spec, type TimedScene} from './studio/timeline';
+import type {Beat} from './story/types';
 import {Story} from './story/Story';
 import {Finale} from './templates/Finale';
-import {AppDemo, PACKET_FRAMES, Recording} from './templates/AppDemo';
+import {AppDemo, Recording} from './templates/AppDemo';
 import {Exchange} from './templates/Exchange';
 import {Architecture, Closing, CodeWalkthrough, Compare} from './templates/Generic';
 import {Hook} from './templates/Hook';
 import {Dialogue} from './templates/Dialogue';
 import type {Cast} from './studio/dialogue';
-import {musicFile, musicVolume, type Video} from './studio/profile';
+import {musicVolume, type Video} from './studio/profile';
+import {soundtrack} from './studio/soundtrack';
 import {VideoContext} from './studio/video';
 
 // Every scene of every video picks one of these templates by name.
@@ -85,15 +86,11 @@ export const Episode = ({timed = [], episode, take, stem, style, video, cast, pa
   // One render shows one episode, so its look can simply replace the defaults.
   Object.assign(colors, video?.style.colors, style?.colors);
   Object.assign(type, video?.style.typography, style?.typography);
-  // Without a profile the sound is what it always was: music on, effects on.
-  const music = video?.audio.music ?? {enabled: audio.music, track: 'calm', volume: audio.musicVolume, duckedVolume: audio.musicDuckedVolume, fadeInSeconds: 20 / output.fps, fadeOutSeconds: 40 / output.fps};
-  const effects = video?.audio.effects ?? {enabled: true, volume: audio.sfxVolume};
   const plays = (layer: EpisodeProps['stem']) => !stem || stem === layer;
   const frame = useCurrentFrame();
   const {durationInFrames, fps} = useVideoConfig();
   const {margin, portrait, width} = useLayout();
-  const speaking = timed.flatMap((s) => s.lines.map((l) => [s.from + l.at, s.from + l.at + l.frames]));
-  const narrated = speaking.length > 0;
+  const {sounds, speaking} = soundtrack({episode, take, video, timed}, {music: audio.music, musicVolume: audio.musicVolume, duckedVolume: audio.musicDuckedVolume, effectsVolume: audio.sfxVolume}, fps);
   return (
     <VideoContext.Provider value={{video, cast}}>
     <AbsoluteFill style={{color: colors.text, fontFamily: type.body, background: colors.background}}>
@@ -105,60 +102,10 @@ export const Episode = ({timed = [], episode, take, stem, style, video, cast, pa
         </Sequence>
       ))}
       {!part && <div style={{position: 'absolute', left: 0, bottom: 0, height: 7, width: (width * frame) / durationInFrames, background: `linear-gradient(90deg, ${colors.blue}, ${colors.cyan})`}} />}
-      {narrated && plays('narration') && timed.map((s) => s.lines.map((l) => (
-        <Sequence key={l.file} from={s.from + l.at}>
-          <Audio src={staticFile(`episodes/${episode}/${take}/${l.file}`)} />
-        </Sequence>
-      )))}
-      {narrated && plays('music') && music.enabled && <Audio src={staticFile(musicFile(episode, music.track))} volume={(f) => musicVolume(f, speaking, durationInFrames, fps, music)} loop />}
-      {narrated && plays('effects') && effects.enabled && timed.slice(1).map((s) => (
-        <Sequence key={s.id} from={Math.max(0, s.from - fps * 0.2)}>
-          <Audio src={staticFile('shared/audio/whoosh.wav')} volume={effects.volume} />
-        </Sequence>
-      ))}
-      {narrated && plays('effects') && effects.enabled && timed.flatMap((s) => soundsFor(s, fps).map(([at, file], i) => (
-        <Sequence key={`${s.id}-${i}`} from={s.from + at}>
-          <Audio src={staticFile(`shared/audio/${file}.wav`)} volume={effects.volume} />
-        </Sequence>
-      )))}
+      {sounds.filter((s) => plays(s.layer)).map((s) => s.music
+        ? <Audio key={s.key} src={staticFile(s.src)} volume={(f) => musicVolume(f, speaking, durationInFrames, fps, s.music!)} loop />
+        : <Sequence key={s.key} from={s.from}><Audio src={staticFile(s.src)} volume={s.volume} /></Sequence>)}
     </AbsoluteFill>
     </VideoContext.Provider>
   );
-};
-
-// Sound effects that belong to a template's animation moments.
-const soundsFor = (scene: TimedScene, fps: number): [number, string][] => {
-  const at = (m: Moment) => momentFrame(scene, m, fps);
-  if (scene.template === 'story') {
-    // Effects only for things that happen on screen: messages leaving and arriving, taps, and payoffs.
-    return (scene.props.beats as Beat[]).flatMap((beat, i): [number, string][] => {
-      const start = i === 0 ? 0 : at(beat.at);
-      if (beat.view === 'map') {
-        return (beat.messages ?? []).flatMap((m): [number, string][] => {
-          const sent = Math.max(start + 8, at(m.at));
-          return [[sent, 'send'], [sent + MESSAGE_FRAMES, 'pop']];
-        });
-      }
-      if (beat.view === 'app') {
-        return [...(beat.click ? [[at(beat.click.at), 'pop'] as [number, string]] : []), ...(beat.stamp ? [[at(beat.stamp.at), 'chime'] as [number, string]] : []), ...beat.shots.slice(1).filter((s) => s.chip).map((s): [number, string] => [at(s.at!), 'pop'])];
-      }
-      return beat.view === 'transform' ? [[at(beat.cues.output), 'chime']] : [];
-    });
-  }
-  if (scene.template === 'finale') return [[at(scene.props.turn), 'whoosh'], [at(scene.props.press), 'chime']];
-  const cue = ([line, fraction]: [number, number]) => {
-    const l = scene.lines[line];
-    return Math.round(l.at + l.frames * fraction);
-  };
-  if (scene.template === 'hook') return [[cue([0, scene.props.turn]), 'pop'], [cue([0, scene.props.turn]) + 56, 'pop']];
-  if (scene.template === 'exchange') {
-    const m = scene.props.moments;
-    return [[cue(m.send), 'send'], [cue(m.send) + 34, 'pop'], [cue(m.reply), 'send'], [cue(m.reply) + 34, 'chime']];
-  }
-  if (scene.template === 'appdemo') {
-    const {flow, click} = scene.props;
-    const sends = flow.flatMap((f: any): [number, string][] => [[cue(f.at), 'send'], [cue(f.at) + PACKET_FRAMES, f.from === 'app' ? 'pop' : 'chime']]);
-    return click ? [...sends, [cue(click.at), 'pop']] : sends;
-  }
-  return [];
 };

@@ -15,13 +15,13 @@ Not implemented: cinematic or generative video, acting, accurate lip-sync, sound
 
 ## Resource estimates
 
-Measured at 1 and 5 minutes, and estimated beyond, in [BENCHMARK.md](BENCHMARK.md).
+Measured at 1 and 5 minutes, and estimated beyond, in [LONGFORM_BENCHMARK.md](LONGFORM_BENCHMARK.md).
 
 ## Next, in priority order
 
 | # | Step | Done when |
 | --- | --- | --- |
-| 1 | **Faster rebuilds**: direct sound mix, one browser for all scenes, narration saved per line | A one-line change in 5 minutes takes under 90 s |
+| 1 | **Audio polish**: fix music ducking across loops; then a 15-minute run | Music stays lowered under all speech |
 | 2 | **Chapter manifest and project state** | A project lists chapters and scenes with status; one command continues where it stopped, in any session |
 | 3 | **Per-scene render with a content-addressed cache**, then join without re-encoding | Changing one line re-renders one scene; frames and sound at joins are checked |
 | 4 | **Continuity bible**: cast, voices, sets, terms, timeline in one checked file | A renamed character or changed voice is reported before rendering |
