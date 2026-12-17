@@ -4,7 +4,7 @@
 
 ```
 profiles/<name>.json ─┐
-project.json          ├─ scripts/lib/creative.mjs ─▶ out/resolved/{episode,project}.json
+project.json          ├─ scripts/lib/creative.mjs ─▶ outputs/<id>/resolved/
 episode.json          │        (validate, merge)              │
 characters/<id>.json ─┘                                       ▼
                      tts/narrate.mjs (a voice per speaker) ─▶ narration.json (timings, mouth levels)

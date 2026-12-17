@@ -1,9 +1,10 @@
 // Mixes a video's soundtrack straight from its sound files, in seconds instead of replaying the video in a browser.
 // It follows what the renderer does: the same cues, volume per frame, and a music curve that restarts with each loop.
 import {readFileSync, renameSync, writeFileSync} from 'node:fs';
+import path from 'node:path';
 import {musicVolume} from '../../src/studio/profile.ts';
 import {soundtrack} from '../../src/studio/soundtrack.ts';
-import {at, config, remotion} from './studio.mjs';
+import {config, publicDir, remotion} from './studio.mjs';
 
 const RATE = 48000;
 
@@ -56,7 +57,7 @@ export const mix = (props, timed, frames, out) => {
   const cache = new Map();
   const load = (src) => {
     if (!cache.has(src)) {
-      const file = at(`public/${src}`);
+      const file = path.join(publicDir(), src);
       let wav = readWav(readFileSync(file));
       if (!wav) {
         // Your own music may be mp3 or m4a: let the bundled ffmpeg decode it first.

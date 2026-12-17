@@ -6,6 +6,8 @@ public/
 .env*
 
 # Your own work stays on your machine
+/workspace/
+drishyaforge.local.json
 /episodes/
 /history/
 /preferences/

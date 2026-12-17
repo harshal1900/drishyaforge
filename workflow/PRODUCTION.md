@@ -4,13 +4,16 @@ One workflow for every agent and topic. Do the routine steps without asking. Sto
 
 If the person says "just make it" or you are running unattended, do not stop: take sensible choices and list them in the final summary.
 
+
+Your work is in the ignored workspace (default `workspace/`, see docs/WORKSPACE.md): `episodes/<id>/`, `history/` and `preferences/` below mean folders inside it, and finished files are in `outputs/<id>/`.
+
 ## 0. Prepare
 - `npm run doctor`.
 - Read `preferences/preferences.md` and `preferences/lessons.md` if present (start them from `docs/templates/`).
 
 ## 1. Topic
 - `npm run history -- check "<topic>"`. If something similar exists, tell them and agree a different angle.
-- `npm run new -- <short-id> "<subject>"` creates `episodes/<short-id>/`.
+- `npm run new -- <short-id> "<subject>"` creates `workspace/episodes/<short-id>/`.
 - Fill in `project.json`: audience, language, target length, platforms, style. Infer what they did not say.
 
 ## 2. Research
@@ -35,7 +38,7 @@ If the person says "just make it" or you are running unattended, do not stop: ta
 
 ## 6. Quality check and correct
 - Fix every FAIL and layout error, then render again.
-- Extract frames from each format (`npm run stills -- <video.mp4> episodes/<id>/out/frames 2 10 20 …`, at least one per view) and look at them: overlap, clipping, small text, wrong facts, empty space.
+- Extract frames from each format (`npm run stills -- <video.mp4> outputs/<id>/frames 2 10 20 …`, at least one per view) and look at them: overlap, clipping, small text, wrong facts, empty space.
 - Check the script against `sources.json` once more.
 
 **Checkpoint 2:** give them the video files and ask them to watch with sound. Apply their changes.

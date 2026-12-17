@@ -3,9 +3,9 @@ import {execFileSync, spawnSync} from 'node:child_process';
 import {existsSync, readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import path from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {resolvePath, root} from './workspace.mjs';
 
-export const root = fileURLToPath(new URL('../../', import.meta.url));
+export {outputDir, publicDir, resolvePath, root, ws} from './workspace.mjs';
 export const at = (p) => path.resolve(root, p);
 export const readJson = (p) => JSON.parse(readFileSync(path.resolve(root, p), 'utf8'));
 export const config = () => readJson('config/studio.json');
@@ -19,7 +19,7 @@ export const node = (args) => execFileSync(process.execPath, args, {cwd: root, s
 // An episode is a folder holding project.json and episode.json.
 export const loadEpisode = (folder) => {
   if (!folder) throw new Error('Give the episode folder, e.g. episodes/my-video or examples/solar-system');
-  const dir = path.resolve(folder);
+  const dir = resolvePath(folder);
   for (const file of ['project.json', 'episode.json']) if (!existsSync(path.join(dir, file))) throw new Error(`${folder} has no ${file}`);
   const project = readJson(path.join(dir, 'project.json'));
   const spec = readJson(path.join(dir, 'episode.json'));

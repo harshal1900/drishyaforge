@@ -44,7 +44,7 @@ export function message(value, policy = {}) {
 }
 
 export function inspect(file, data) {
-  const privatePath = /(^|\/)(episodes|history|preferences|deliverables|out|captures|\.env[^/]*|\.npmrc|\.ssh|id_rsa|credentials[^/]*|settings\.local\.json|publish\.json|df-guard\.json)(\/|$)|^(content|public)\/|\.(pem|key|p12|zip)$/i;
+  const privatePath = /(^|\/)(workspace|episodes|history|preferences|deliverables|drishyaforge\.local\.json|out|captures|\.env[^/]*|\.npmrc|\.ssh|id_rsa|credentials[^/]*|settings\.local\.json|publish\.json|df-guard\.json)(\/|$)|^(content|public)\/|\.(pem|key|p12|zip)$/i;
   requireSafe(!privatePath.test(file), 'Private path');
   const example = /^examples\/[a-z0-9_-]+\/assets\//i.test(file);
   const bytes = Buffer.from(data);
@@ -54,6 +54,13 @@ export function inspect(file, data) {
     ['webp','52494646'], ['wav','52494646'], ['mp4','66747970'], ['webm','1a45dfa3'],
     ['mp3','494433']
   ]);
+  // The project's own approved logo files.
+  if (/^assets\/(png|favicon)\/[\w@-]+\.(png|ico)$/i.test(file)) {
+    const header = Buffer.from(ext === 'ico' ? '00000100' : '89504e470d0a1a0a', 'hex');
+    requireSafe(bytes.subarray(0, header.length).equals(header), 'Invalid media header');
+    requireSafe(!secretPattern.test(bytes.toString('latin1')), 'Possible embedded secret');
+    return;
+  }
   if (example && signatures.has(ext)) {
     const start = ext === 'mp4' ? 4 : 0;
     const header = Buffer.from(signatures.get(ext), 'hex');

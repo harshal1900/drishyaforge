@@ -4,7 +4,7 @@ import path from 'node:path';
 import {sceneProblems} from '../../src/registry.ts';
 import {dialogueProblems, withSpokenLines} from '../../src/studio/dialogue.ts';
 import {merge, videoProblems} from '../../src/studio/profile.ts';
-import {at, config, formatsFor, readJson} from './studio.mjs';
+import {at, config, formatsFor, outputDir, readJson} from './studio.mjs';
 
 export const profileNames = () => readdirSync(at('profiles')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5));
 const named = (folder, id) => {
@@ -41,8 +41,8 @@ export const resolve = ({project, spec}, {music} = {}) => {
   };
 };
 
-export const writeResolved = (dir, resolved) => {
-  const folder = path.join(dir, 'out', 'resolved');
+export const writeResolved = (resolved) => {
+  const folder = path.join(outputDir(resolved.spec.episode), 'resolved');
   mkdirSync(folder, {recursive: true});
   const files = {specFile: path.join(folder, 'episode.json'), projectFile: path.join(folder, 'project.json')};
   writeFileSync(files.specFile, JSON.stringify(resolved.spec, null, 1) + '\n');

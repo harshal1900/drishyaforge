@@ -4,7 +4,7 @@ import path from 'node:path';
 import {sceneProblems} from '../../src/registry.ts';
 import {buildTimeline} from '../../src/studio/timeline.ts';
 import {resolve, writeResolved} from './creative.mjs';
-import {at, config, loadEpisode, node, readJson} from './studio.mjs';
+import {config, loadEpisode, node, publicDir, readJson} from './studio.mjs';
 
 export const prepare = (folder, {only, music} = {}) => {
   const episode = loadEpisode(folder);
@@ -14,11 +14,11 @@ export const prepare = (folder, {only, music} = {}) => {
   for (const f of formats) if (!config().output.formats[f]) throw new Error(`Unknown format "${f}"`);
   const problems = [...new Set([...resolved.problems, ...(resolved.plain ? [] : sceneProblems((spec.scenes ?? []).map((s) => s.template), formats))])];
   if (problems.length) throw new Error(problems.join('\n'));
-  const files = resolved.plain ? {specFile: episode.specFile, projectFile: path.join(dir, 'project.json')} : writeResolved(dir, resolved);
+  const files = resolved.plain ? {specFile: episode.specFile, projectFile: path.join(dir, 'project.json')} : writeResolved(resolved);
 
-  // Pictures, sounds of your own and captured screens live with the episode; the renderer reads them from public/.
+  // Pictures, sounds of your own and captured screens live with the episode; the renderer reads them from the workspace cache.
   for (const sub of ['assets', 'captures']) {
-    if (existsSync(path.join(dir, sub))) cpSync(path.join(dir, sub), at(`public/episodes/${spec.episode}/${sub}`), {recursive: true});
+    if (existsSync(path.join(dir, sub))) cpSync(path.join(dir, sub), path.join(publicDir(), 'episodes', spec.episode, sub), {recursive: true});
   }
   const track = resolved.video?.audio.music;
   if (track?.enabled && track.track.startsWith('file:') && !existsSync(path.join(dir, track.track.slice(5)))) throw new Error(`Music file not found: ${track.track.slice(5)}`);
@@ -27,7 +27,7 @@ export const prepare = (folder, {only, music} = {}) => {
 
   const voiceUsed = resolved.project.voice?.engine ?? readJson('config/voice.json').engine;
   const timeline = () => {
-    const narration = JSON.parse(readFileSync(at(`public/episodes/${spec.episode}/${spec.take}/narration.json`), 'utf8'));
+    const narration = JSON.parse(readFileSync(path.join(publicDir(), 'episodes', spec.episode, spec.take, 'narration.json'), 'utf8'));
     return buildTimeline(resolved.spec, narration, config().output.fps, {...config().animation, ...resolved.video?.pacing});
   };
   return {...episode, resolved, formats, voiceUsed, timeline, ...files};

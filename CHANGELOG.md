@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Your episodes, outputs, history, preferences and cache now live in one ignored `workspace/` folder (configurable); the engine writes nothing else into the repository.
+- Project logo files and local agent tools (guides, skills, commit checks).
+
 - Publishing add-on in development: manifest, version-bound approval, local review page, simulated YouTube and email, manual LinkedIn handoff. No real publishing.
 - Publishing review fixes: safer approval, cancellation, recovery and file checks, with regression tests.
 - Unconnected, disabled-by-default YouTube and Gmail adapters, tested only against fake transports.

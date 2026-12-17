@@ -1,7 +1,7 @@
 // Says whether this computer is ready to make videos.
 import {existsSync, statfsSync} from 'node:fs';
 import os from 'node:os';
-import {at, remotionResult, root} from './lib/studio.mjs';
+import {at, remotionResult, root, ws} from './lib/studio.mjs';
 
 let failed = 0;
 const report = (name, ok, detail, optional = false) => {
@@ -15,6 +15,8 @@ if (existsSync(at('node_modules/@remotion/cli'))) report('FFmpeg (bundled)', rem
 report('local voice', existsSync(at('tts/node_modules/kokoro-js')), existsSync(at('tts/node_modules/kokoro-js')) ? 'installed' : 'run: npm run setup', true);
 report('voice model', existsSync(at('tts/models')), existsSync(at('tts/models')) ? 'downloaded' : 'about 330 MB, downloads on the first video', true);
 report('browser capture', existsSync(at('capture/node_modules/playwright')), 'optional: npm run setup -- --capture', true);
+report('workspace', true, ws());
+for (const old of ['episodes', 'history', 'preferences', 'public']) if (existsSync(at(old))) report(`old ${old}/ folder`, false, 'no longer read: move its contents into the workspace', true);
 const free = statfsSync(root);
 const gb = (free.bavail * free.bsize) / 1e9;
 report('free disk space', gb > 3, `${gb.toFixed(1)} GB`);

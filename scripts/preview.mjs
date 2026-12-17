@@ -6,21 +6,21 @@ import {mkdirSync, readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import path from 'node:path';
 import {options, prepare} from './lib/prepare.mjs';
-import {at, config} from './lib/studio.mjs';
+import {at, config, outputDir, publicDir} from './lib/studio.mjs';
 
 const {plain: [folder, only], flags} = options(process.argv.slice(2));
-const {dir, spec, formats, timeline, specFile} = prepare(folder, {only, music: flags.music});
+const {spec, formats, timeline, specFile} = prepare(folder, {only, music: flags.music});
 const format = formats[0];
 // The renderer comes with the Remotion command line, so nothing extra is installed.
 const fromCli = createRequire(createRequire(import.meta.url).resolve('@remotion/cli/package.json'));
 const {bundle} = fromCli('@remotion/bundler');
 const {renderMedia, renderStill, selectComposition} = fromCli('@remotion/renderer');
 
-const serveUrl = await bundle({entryPoint: at('src/index.ts'), publicDir: at('public')});
+const serveUrl = await bundle({entryPoint: at('src/index.ts'), publicDir: publicDir()});
 const inputProps = JSON.parse(readFileSync(specFile, 'utf8'));
 const composition = await selectComposition({serveUrl, id: `Episode-${format}`, inputProps});
 const {scenes} = timeline();
-const out = path.join(dir, 'out', 'preview');
+const out = path.join(outputDir(spec.episode), 'preview');
 mkdirSync(out, {recursive: true});
 
 if (flags.scene) {

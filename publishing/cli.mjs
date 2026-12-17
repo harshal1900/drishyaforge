@@ -6,8 +6,10 @@ import {existsSync} from 'node:fs';
 import {createApp} from './src/app.mjs';
 import {setPassphrase, startServer} from './src/server.mjs';
 import {Refused} from './src/util.mjs';
+import {resolvePath} from '../scripts/lib/workspace.mjs';
 
-const [command, argument] = process.argv.slice(2);
+const [command, typed] = process.argv.slice(2);
+const argument = ['draft', 'submit'].includes(command) && typed ? resolvePath(typed) : typed;
 const PORT = Number(process.env.DRISHYAFORGE_PUBLISH_PORT || 4310);
 const HELP = `node publishing/cli.mjs <command>
   draft <episode folder>    write publish/publish.json from the episode's files

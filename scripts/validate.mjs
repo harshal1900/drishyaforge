@@ -6,7 +6,7 @@ import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {sceneTypes} from '../src/registry.ts';
 import {resolve} from './lib/creative.mjs';
-import {config, loadEpisode, readJson} from './lib/studio.mjs';
+import {config, loadEpisode, outputDir, readJson} from './lib/studio.mjs';
 
 const views = ['app', 'code', 'map', 'compare', 'tree', 'headline', 'transform', 'video'];
 
@@ -58,7 +58,7 @@ export const validate = (folder, {publish = false} = {}) => {
     }
     for (const format of resolved.formats) {
       const {width, height} = config().output.formats[format];
-      need(existsSync(path.join(dir, 'out', 'thumbnails', `thumbnail-a-${width}x${height}.png`)), `thumbnail ${width}x${height} has not been rendered`);
+      need(existsSync(path.join(outputDir(spec.episode), 'thumbnails', `thumbnail-a-${width}x${height}.png`)), `thumbnail ${width}x${height} has not been rendered`);
     }
   }
   return {problems, words: spoken, estimate, sources};

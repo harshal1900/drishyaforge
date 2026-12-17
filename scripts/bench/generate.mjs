@@ -1,7 +1,7 @@
 // Writes a SYNTHETIC episode of roughly the asked length for timing tests. The words are filler, not facts.
-// Usage: node scripts/bench/generate.mjs <minutes>   → episodes/bench-<minutes>min (git-ignored)
+// Usage: node scripts/bench/generate.mjs <minutes>   → <workspace>/episodes/bench-<minutes>min
 import {mkdirSync, writeFileSync} from 'node:fs';
-import {at} from '../lib/studio.mjs';
+import {ws} from '../lib/studio.mjs';
 
 const minutes = Number(process.argv[2]);
 if (!(minutes > 0 && minutes <= 10)) throw new Error('Give a length in minutes (up to 10)');
@@ -38,7 +38,7 @@ for (let n = 1; estimate < minutes * 60 - 6; n++) {
 }
 scenes.push({id: 'end', template: 'closing', badge: 'Synthetic benchmark', say: ['That is the end of this timing sample.'], props: {headline: 'End of **sample**', takeaway: 'Synthetic content made only to measure rendering.'}});
 
-const dir = at(`episodes/${id}`);
+const dir = ws(`episodes/${id}`);
 mkdirSync(dir, {recursive: true});
 const write = (name, value) => writeFileSync(`${dir}/${name}`, JSON.stringify(value, null, 1) + '\n');
 write('project.json', {title: `Synthetic ${minutes}-minute benchmark`, subject: 'render timing', keywords: ['benchmark'], profile: 'explainer', platforms: ['linkedin'],

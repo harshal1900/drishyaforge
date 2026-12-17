@@ -2,9 +2,17 @@
 import {existsSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {canonical, fileHash, refuse, sha256} from './util.mjs';
+import {outputDir} from '../../scripts/lib/workspace.mjs';
 
 export const PLATFORMS = ['youtube', 'linkedin'];
 export const manifestPath = (folder) => path.join(folder, 'publish', 'publish.json');
+
+/** Where an episode's `out/…` files are: the workspace's outputs, else out/ beside the episode. */
+export const outputsOf = (folder) => {
+  const file = path.join(folder, 'episode.json');
+  const id = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).episode : null;
+  return /^[\w-]+$/.test(id ?? '') && existsSync(outputDir(id)) ? outputDir(id) : path.join(folder, 'out');
+};
 
 const sections = (file) => {
   const out = {};
@@ -20,8 +28,9 @@ const sections = (file) => {
 export const draftManifest = (folder) => {
   const read = (name, fallback) => (existsSync(path.join(folder, name)) ? JSON.parse(readFileSync(path.join(folder, name), 'utf8')) : fallback);
   const project = read('project.json', {});
-  const out = existsSync(path.join(folder, 'out')) ? readdirSync(path.join(folder, 'out')) : [];
-  const thumbDir = path.join(folder, 'out', 'thumbnails');
+  const outputs = outputsOf(folder);
+  const out = existsSync(outputs) ? readdirSync(outputs) : [];
+  const thumbDir = path.join(outputs, 'thumbnails');
   const thumbnails = existsSync(thumbDir) ? readdirSync(thumbDir).filter((f) => /\.(png|jpe?g)$/i.test(f)).sort().map((f) => `out/thumbnails/${f}`) : [];
   const pick = (format, ext) => { const f = out.find((n) => n.endsWith(`-${format}.${ext}`)); return f ? `out/${f}` : null; };
   const yt = sections(path.join(folder, 'publish', 'youtube.md'));
@@ -69,9 +78,10 @@ const zoned = (t) => /(Z|[+-]\d\d:?\d\d)$/.test(t) && !Number.isNaN(Date.parse(t
 /** Resolves an asset and refuses anything that leads outside the episode folder. */
 export const assetPath = (folder, relative) => {
   if (!plain(relative)) refuse(`File is outside the episode folder or has an unsafe name: ${relative}`);
-  const file = path.resolve(folder, relative);
+  const [base, rest] = relative.startsWith('out/') ? [outputsOf(folder), relative.slice(4)] : [folder, relative];
+  const file = path.resolve(base, rest);
   if (!existsSync(file) || !statSync(file).isFile()) refuse(`Missing file: ${relative}`);
-  const inside = path.relative(realpathSync(folder), realpathSync(file));
+  const inside = path.relative(realpathSync(base), realpathSync(file));
   if (inside.startsWith('..') || path.isAbsolute(inside)) refuse(`File is outside the episode folder: ${relative}`);
   return file;
 };

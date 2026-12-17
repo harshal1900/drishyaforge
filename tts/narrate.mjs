@@ -1,12 +1,13 @@
 // Records narration for an episode, using config/voice.json plus the episode's own "voice" settings.
 // Usage: node tts/narrate.mjs <episode.json> <project.json>
-// Each episode and take has its own folder, public/episodes/<episode>/<take>/, so videos never overwrite each other.
+// Each episode and take has its own folder, <workspace>/cache/public/episodes/<episode>/<take>/, so videos never overwrite each other.
 import {createHash} from 'node:crypto';
 import {existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
-import {fileURLToPath} from 'node:url';
+import {resolve} from 'node:path';
+import {publicDir, root} from '../scripts/lib/workspace.mjs';
 import {withSpokenLines} from '../src/studio/dialogue.ts';
 
-const path = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url));
+const path = (p) => resolve(root, p);
 const base = JSON.parse(readFileSync(path('config/voice.json'), 'utf8'));
 const project = process.argv[3] ? JSON.parse(readFileSync(process.argv[3], 'utf8')) : {};
 const config = {...base, ...project.voice, pronunciations: {...base.pronunciations, ...project.voice?.pronunciations}};
@@ -58,7 +59,7 @@ const pauses = (audio, rate) => {
   return found;
 };
 
-const dir = `public/episodes/${spec.episode}/${spec.take}`;
+const dir = `${publicDir()}/episodes/${spec.episode}/${spec.take}`;
 mkdirSync(path(dir), {recursive: true});
 const previous = existsSync(path(`${dir}/narration.json`)) ? JSON.parse(readFileSync(path(`${dir}/narration.json`), 'utf8')) : {scenes: {}};
 const known = new Map(Object.values(previous.scenes).flat().map((t) => [t.file, t]));

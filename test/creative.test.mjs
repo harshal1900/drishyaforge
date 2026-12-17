@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {publicDir} from '../scripts/lib/workspace.mjs';
 import {execFileSync} from 'node:child_process';
 import {existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import os, {tmpdir} from 'node:os';
@@ -134,7 +135,7 @@ test('a scene rendered alone lasts exactly as long as inside the whole video', (
 
 test('narration resumes from its checkpoint without recording finished lines again', () => {
   const name = `checkpoint-test-${process.pid}`;
-  const dir = fileURLToPath(new URL(`../public/episodes/${name}/v1`, import.meta.url));
+  const dir = `${publicDir()}/episodes/${name}/v1`;
   const tmp = mkdtempSync(path.join(os.tmpdir(), 'df-'));
   const spec = path.join(tmp, 'episode.json'), project = path.join(tmp, 'project.json');
   writeFileSync(spec, JSON.stringify({episode: name, take: 'v1', scenes: [{id: 'a', template: 'closing', say: ['One line.', 'Another line.'], props: {}}]}));

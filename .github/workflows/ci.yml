@@ -26,4 +26,4 @@ jobs:
       - run: npm audit
       - uses: actions/upload-artifact@v4
         if: always()
-        with: {name: "example-${{ matrix.os }}", path: examples/solar-system/out/, retention-days: 7}
+        with: {name: "example-${{ matrix.os }}", path: workspace/outputs/solar-system/, retention-days: 7}

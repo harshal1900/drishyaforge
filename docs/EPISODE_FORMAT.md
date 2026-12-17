@@ -11,7 +11,7 @@ sources.json       where the facts come from
 thumbnails.json    cover images
 assets/            your pictures (optional)
 publish/           youtube.md, linkedin.md
-out/               results (created for you)
+(results go to outputs/<id>/ in the workspace)
 ```
 
 ## project.json
@@ -55,7 +55,7 @@ Each beat: `{"at": moment, "heading": "Short **highlighted** text", "view": …}
 | `transform` | see `src/story/types.ts` | a value changed by a function |
 | `video` | `file`, `width`, `height`, `startAt` | a recording |
 
-`file` is relative to `public/`: `episodes/<id>/assets/picture.svg`. A `box` is `{x, y, w, h}` as fractions of the picture.
+`file` is relative to the workspace media cache: `episodes/<id>/assets/picture.svg`. A `box` is `{x, y, w, h}` as fractions of the picture.
 
 ### Other templates
 

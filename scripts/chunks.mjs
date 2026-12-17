@@ -7,29 +7,30 @@ import {createRequire} from 'node:module';
 import path from 'node:path';
 import {mix} from './lib/mix.mjs';
 import {options, prepare} from './lib/prepare.mjs';
-import {at, config, node, readJson, remotion} from './lib/studio.mjs';
+import {at, config, node, outputDir, publicDir, readJson, remotion} from './lib/studio.mjs';
 
 const {plain: [folder, only], flags} = options(process.argv.slice(2));
 const clock = () => Date.now();
 const seconds = (from) => +((clock() - from) / 1000).toFixed(1);
 let mark = clock();
-const {dir, spec, formats, timeline, specFile, voiceUsed} = prepare(folder, {only, music: flags.music});
+const {spec, formats, timeline, specFile, voiceUsed} = prepare(folder, {only, music: flags.music});
 const times = {prepare: seconds(mark)};
 if ('prepare' in flags) process.exit(0);
 const format = formats[0];
 const input = readJson(specFile);
-const narration = readJson(at(`public/episodes/${spec.episode}/${spec.take}/narration.json`));
+const narration = readJson(path.join(publicDir(), 'episodes', spec.episode, spec.take, 'narration.json'));
 
 const files = (p) => (!existsSync(p) ? [] : statSync(p).isDirectory() ? readdirSync(p).sort().flatMap((f) => files(path.join(p, f))) : [p]);
-const hashOf = (paths, extra) => {
+const hashOf = (paths, extra, from = at('.')) => {
   const h = createHash('sha256').update(JSON.stringify(extra));
-  for (const f of paths.flatMap(files)) h.update(path.relative(at('.'), f)).update(readFileSync(f));
+  for (const f of paths.flatMap(files)) h.update(path.relative(from, f)).update(readFileSync(f));
   return h.digest('hex').slice(0, 16);
 };
 // Anything that can change a picture: the engine, its settings and versions, and the episode's own media.
-const engine = hashOf([at('src'), at('config'), at('package-lock.json'), at(`public/episodes/${spec.episode}/assets`), at(`public/episodes/${spec.episode}/captures`)], format);
+const media = ['assets', 'captures'].map((sub) => path.join(publicDir(), 'episodes', spec.episode, sub));
+const engine = hashOf([at('src'), at('config'), at('package-lock.json')], [format, hashOf(media, [], publicDir())]);
 
-const out = path.join(dir, 'out', 'chunks');
+const out = path.join(outputDir(spec.episode), 'chunks');
 mkdirSync(out, {recursive: true});
 const fromCli = createRequire(createRequire(import.meta.url).resolve('@remotion/cli/package.json'));
 let renderer, serveUrl, browser;
@@ -37,7 +38,7 @@ let renderer, serveUrl, browser;
 const render = async (props, file) => {
   if (!renderer) {
     renderer = fromCli('@remotion/renderer');
-    serveUrl = await fromCli('@remotion/bundler').bundle({entryPoint: at('src/index.ts'), publicDir: at('public')});
+    serveUrl = await fromCli('@remotion/bundler').bundle({entryPoint: at('src/index.ts'), publicDir: publicDir()});
     browser = await renderer.openBrowser('chrome', {logLevel: 'error'});
   }
   const composition = await renderer.selectComposition({serveUrl, id: `Episode-${format}`, inputProps: props, puppeteerInstance: browser});
@@ -72,7 +73,7 @@ times.sound = seconds(mark);
 mark = clock();
 const list = path.join(out, 'list.txt');
 writeFileSync(list, scenes.map((s) => `file '${s.file.replaceAll('\\', '/').replaceAll("'", "'\\''")}'\n`).join(''));
-const video = path.join(dir, 'out', `${spec.episode}-${format}-joined.mp4`);
+const video = path.join(outputDir(spec.episode), `${spec.episode}-${format}-joined.mp4`);
 remotion(['ffmpeg', '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list, '-i', sound, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '320k', '-movflags', '+faststart', video]);
 node(['scripts/srt.mjs', specFile, video.replace(/mp4$/, 'srt')]);
 times.assemble = seconds(mark);

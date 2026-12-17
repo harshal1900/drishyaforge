@@ -1,5 +1,7 @@
 # DrishyaForge
 
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/svg/drishyaforge-logo-horizontal-light-purple.svg"><img alt="DrishyaForge" src="assets/svg/drishyaforge-logo-horizontal-purple.svg" width="360"></picture>
+
 **Any idea. Any agent. Any story.**
 
 Open this folder with a coding agent and ask:
@@ -53,23 +55,23 @@ The agent pauses twice for your approval: the storyboard, and the finished video
 ## What you get
 
 ```
-episodes/<your-video>/
-  project.json, episode.json, sources.json
-  publish/youtube.md, publish/linkedin.md
-  out/<name>-landscape.mp4   16:9, YouTube
-  out/<name>-portrait.mp4    4:5, LinkedIn
-  out/<name>-*.srt           subtitles
-  out/thumbnails/*.png
+workspace/
+  episodes/<your-video>/     script, sources, publish/youtube.md and linkedin.md
+  outputs/<your-video>/
+    <name>-landscape.mp4     16:9, YouTube
+    <name>-portrait.mp4      4:5, LinkedIn
+    <name>-*.srt             subtitles
+    thumbnails/*.png
 ```
 
-Your videos, topic history and preferences stay on your computer and are ignored by Git.
+Your videos, topic history and preferences stay on your computer in the [workspace](docs/WORKSPACE.md), which Git ignores.
 
 ## Configure
 
 | Where | What |
 | --- | --- |
-| `episodes/<id>/project.json` | subject, audience, language, length, platforms, voice, pronunciations |
-| `episodes/<id>/episode.json` → `style` | colours and fonts for one video |
+| `workspace/episodes/<id>/project.json` | subject, audience, language, length, platforms, voice, pronunciations |
+| `workspace/episodes/<id>/episode.json` → `style` | colours and fonts for one video |
 | `config/studio.json` | default look, formats, timing, music volume |
 | `config/voice.json` | default voice |
 

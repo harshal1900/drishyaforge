@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="DrishyaForge logo symbol"><title>DrishyaForge logo symbol</title><defs>
+<linearGradient id="violet" x1="0" y1="0" x2="1" y2="0.82" gradientUnits="objectBoundingBox">
+<stop offset="0" stop-color="#D16AFF"/><stop offset=".28" stop-color="#9B46F6"/><stop offset=".62" stop-color="#5821C8"/><stop offset="1" stop-color="#A43EFF"/>
+</linearGradient>
+<linearGradient id="inner" x1="0" y1="0" x2=".88" y2="1">
+<stop offset="0" stop-color="#1C0750"/><stop offset=".58" stop-color="#381083"/><stop offset="1" stop-color="#4E18A3"/>
+</linearGradient>
+<linearGradient id="teal" x1="0" y1="1" x2=".9" y2=".18">
+<stop offset="0" stop-color="#009BAD"/><stop offset=".44" stop-color="#00C9C4"/><stop offset=".69" stop-color="#00E6CD"/><stop offset="1" stop-color="#00B7D0"/>
+</linearGradient>
+<linearGradient id="fold" x1="0" y1=".8" x2="1" y2="0">
+<stop offset="0" stop-color="#00D8C6"/><stop offset=".45" stop-color="#0096AC"/><stop offset=".75" stop-color="#00647C"/><stop offset="1" stop-color="#061C50"/>
+</linearGradient>
+</defs><g transform="translate(16 18) scale(1.131313131)"><g aria-label="DrishyaForge ribbon symbol">
+<path fill="url(#violet)" d="M10 27 C10 10 21 0 39 0 H82 C147 0 198 39 198 99 C198 140 174 156 153 163 L10 144 Z"/>
+<path fill="url(#inner)" d="M10 73 C10 47 33 39 59 45 C96 53 139 75 163 90 C177 99 187 109 181 125 L10 145 Z"/>
+<path fill="#FFF" d="M80 57 Q80 50 87 53 L151 84 Q163 90 151 96 L80 121 Z"/>
+<path fill="url(#teal)" d="M0 194 L0 172 Q0 155 16 149 L151 97 Q168 91 173 99 C195 115 198 134 177 151 C151 173 78 179 0 194 Z"/>
+<path fill="url(#fold)" d="M0 194 L0 173 Q0 155 16 149 L151 97 Q160 93 164 90 C182 99 191 110 189 119 C182 144 144 151 102 161 L0 190 Z"/>
+<g fill="#FFF">
+<path d="M20 162 Q20 160 22 159 L31 157 Q33 157 33 159 L33 176 Q33 178 31 179 L22 181 Q20 181 20 179 Z"/>
+<path d="M46 153 Q46 151 48 150 L57 148 Q59 148 59 150 L59 168 Q59 170 57 171 L48 173 Q46 173 46 171 Z"/>
+<path d="M72 144 Q72 142 74 141 L83 139 Q85 139 85 141 L85 159 Q85 161 83 162 L74 164 Q72 164 72 162 Z"/>
+</g></g></g></svg>

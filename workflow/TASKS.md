@@ -1,6 +1,6 @@
 # Stage guide
 
-Use PRODUCTION.md for production order and approvals. Work in the designated production workspace only. For engineering stay in the assigned checkout. Treat paths below as relative to the appropriate root.
+Use PRODUCTION.md for production order and approvals. Work in the designated production workspace only. For engineering stay in the assigned checkout. Treat paths below as relative to the appropriate root. Your work is in the ignored workspace (default `workspace/`, see docs/WORKSPACE.md): `episodes/<id>/`, `history/` and `preferences/` below mean folders inside it, and finished files are in `outputs/<id>/`.
 
 ## Resume
 Use npm run history for episode work, then inspect just the selected folder and its last private note. Confirm inputs still match outputs. Continue from the earliest incomplete or invalidated step. Record this short note in episodes/<id>/handover.md or in chat for engineering.
@@ -23,7 +23,7 @@ Start with the episode source ledger. Match each factual sentence to a passage, 
 Read docs/EPISODE_FORMAT.md and the selected brief. Budget speech by duration per step 3. Map each beat to a sourced claim, view, asset and time. Check transitions and pronunciations. Validate before presenting checkpoint 1. Revisit affected beats after changes.
 
 ## Production
-Check checkpoint 1 status, assets and voice settings. Preserve narration manifests and audio for the existing reuse logic. Validate before rendering. For a layout issue isolated to one shape use npm run video -- episodes/<id> portrait (or landscape). This writes real outputs. Shared changes invalidate all affected shapes. Deliver every required format and matching subtitles. Save out/timing.json values before another run overwrites them. Metadata-only edits need package validation, no render.
+Check checkpoint 1 status, assets and voice settings. Preserve narration manifests and audio for the existing reuse logic. Validate before rendering. For a layout issue isolated to one shape use npm run video -- episodes/<id> portrait (or landscape). This writes real outputs. Shared changes invalidate all affected shapes. Deliver every required format and matching subtitles. Save outputs/<id>/timing.json values before another run overwrites them. Metadata-only edits need package validation, no render.
 
 ## Capture
 Read capture/README.md. Use a loopback-only fixture in the episode demo with invented data and no credentials or remote requests. Review config before execution. Wait for visible state, capture only affected scenarios with npm run capture -- episodes/<id>/capture.config.mjs and inspect crops, labels and privacy. Mark simulations with a badge.

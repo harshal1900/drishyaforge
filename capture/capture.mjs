@@ -4,20 +4,20 @@ import {mkdirSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {chromium} from 'playwright';
-import {remotion} from '../scripts/lib/studio.mjs';
+import {remotion, resolvePath} from '../scripts/lib/studio.mjs';
 import {startServer} from './server.mjs';
 
 const file = process.argv[2];
 if (!file) throw new Error('Give the settings file, e.g. episodes/my-video/capture.config.mjs');
-const config = (await import(pathToFileURL(path.resolve(file)).href)).default;
+const config = (await import(pathToFileURL(resolvePath(file)).href)).default;
 const {viewport = {width: 1280, height: 800}, scale = 3, target = 'body', hide = [], context = {}, recordZoom = 2} = config;
-const out = path.resolve(config.out);
+const out = resolvePath(config.out);
 for (const dir of ['screenshots', 'recordings']) {
   rmSync(path.join(out, dir), {recursive: true, force: true});
   mkdirSync(path.join(out, dir), {recursive: true});
 }
 
-const server = config.server && (await startServer(config.server));
+const server = config.server && (await startServer(config.server.map((a) => (a.startsWith('episodes/') ? resolvePath(a) : a))));
 const browser = await chromium.launch();
 const manifest = {capturedAt: new Date().toISOString(), browser: `Chromium ${browser.version()} (headless)`, scale, scenarios: {}};
 

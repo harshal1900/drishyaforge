@@ -1,9 +1,10 @@
 // Generates the background music and sound effects from code, so there are no licences to clear.
 import {existsSync, mkdirSync, writeFileSync} from 'node:fs';
-import {fileURLToPath} from 'node:url';
+import path from 'node:path';
+import {publicDir} from './lib/workspace.mjs';
 
 const RATE = 44100;
-const dir = fileURLToPath(new URL('../public/shared/audio/', import.meta.url));
+const dir = path.join(publicDir(), 'shared', 'audio') + path.sep;
 mkdirSync(dir, {recursive: true});
 
 const save = (name, seconds, sample, peak) => {
@@ -54,4 +55,4 @@ save('pop', 0.16, (t) => sine(520 + 900 * t, t) * env(t, 0.16, 0.004), 0.3);
 save('send', 0.3, (t) => sine(420 + 1100 * t, t) * env(t, 0.3, 0.02), 0.18);
 save('chime', 0.9, (t) => (sine(880, t) + 0.6 * sine(1318.5, t)) * env(t, 0.9, 0.006), 0.26);
 if (!existsSync(`${dir}music.wav`)) throw new Error('Sound generation failed');
-console.log('sound ready: public/shared/audio');
+console.log('sound ready:', dir);
