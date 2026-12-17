@@ -1,0 +1,151 @@
+{
+ "episode": "slow-seed",
+ "take": "v1",
+ "cast": {
+  "pip": {
+   "character": "pip"
+  },
+  "moss": {
+   "character": "moss"
+  }
+ },
+ "scenes": [
+  {
+   "id": "ask",
+   "template": "dialogue",
+   "props": {
+    "background": "garden",
+    "title": "The Slow Seed",
+    "order": [
+     "pip",
+     "moss"
+    ]
+   },
+   "dialogue": [
+    {
+     "who": "pip",
+     "say": "Moss, I planted this seed three whole days ago. Nothing!",
+     "expression": "worried",
+     "pose": "point",
+     "react": {
+      "moss": "surprised"
+     },
+     "sprout": 0
+    },
+    {
+     "who": "moss",
+     "say": "Nothing you can see. What did you give it?",
+     "expression": "neutral",
+     "pose": "think"
+    },
+    {
+     "who": "pip",
+     "say": "Water. Then more water. Then a really big bucket.",
+     "expression": "happy",
+     "pose": "cheer",
+     "react": {
+      "moss": "worried"
+     }
+    },
+    {
+     "who": "moss",
+     "say": "Oh. It may be trying to swim.",
+     "expression": "worried"
+    }
+   ]
+  },
+  {
+   "id": "wait",
+   "template": "dialogue",
+   "props": {
+    "background": "night",
+    "order": [
+     "pip",
+     "moss"
+    ]
+   },
+   "dialogue": [
+    {
+     "who": "pip",
+     "say": "So what do I do now?",
+     "expression": "sad",
+     "pose": "rest",
+     "sprout": 0
+    },
+    {
+     "who": "moss",
+     "say": "A little water, some sunshine, and the hardest part. Waiting.",
+     "expression": "happy",
+     "pose": "point",
+     "sprout": 0.15
+    },
+    {
+     "who": "pip",
+     "say": "Waiting is the worst part.",
+     "expression": "sad",
+     "react": {
+      "moss": "neutral"
+     }
+    },
+    {
+     "who": "moss",
+     "say": "Then we can wait together.",
+     "expression": "happy",
+     "pose": "wave",
+     "react": {
+      "pip": "happy"
+     },
+     "sprout": 0.2
+    }
+   ]
+  },
+  {
+   "id": "grow",
+   "template": "dialogue",
+   "props": {
+    "background": "garden",
+    "order": [
+     "pip",
+     "moss"
+    ]
+   },
+   "dialogue": [
+    {
+     "who": "pip",
+     "say": "Moss! Look! It has two tiny leaves!",
+     "expression": "surprised",
+     "pose": "cheer",
+     "sprout": 0.7,
+     "react": {
+      "moss": "happy"
+     }
+    },
+    {
+     "who": "moss",
+     "say": "It was busy the whole time, down where you couldn't see.",
+     "expression": "happy",
+     "pose": "wave",
+     "sprout": 1,
+     "react": {
+      "pip": "happy"
+     }
+    },
+    {
+     "who": "pip",
+     "say": "Should I give it one more really big bucket?",
+     "expression": "happy",
+     "pose": "point",
+     "react": {
+      "moss": "surprised"
+     }
+    },
+    {
+     "who": "moss",
+     "say": "Please don't.",
+     "expression": "worried",
+     "pose": "cheer"
+    }
+   ]
+  }
+ ]
+}

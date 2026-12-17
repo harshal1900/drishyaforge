@@ -53,3 +53,7 @@ If the person says "just make it" or you are running unattended, do not stop: ta
 - `npm run history -- add episodes/<id> produced` (later `published`).
 - Add preferences they expressed to `preferences/preferences.md`, and problems you solved to `preferences/lessons.md`.
 - Report: files made, checks passed, what was not checked, sources.
+
+## Other kinds of video
+
+For genres, character stories, music and previews, see [../docs/CREATIVE.md](../docs/CREATIVE.md). Show the contact sheet (`npm run preview`) before a full render. Add music only when the person asks.

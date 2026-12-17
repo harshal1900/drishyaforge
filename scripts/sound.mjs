@@ -36,6 +36,15 @@ save('music', 16, (t) => {
   return pad * swell * (0.85 + 0.15 * sine(0.25, t)) + pulse;
 }, 0.16);
 
+// A lighter second track for stories: a plucked tune over soft bass, looping every 8 seconds.
+const tune = [523.25, 659.25, 783.99, 659.25, 587.33, 698.46, 880, 698.46, 523.25, 659.25, 783.99, 1046.5, 783.99, 659.25, 587.33, 493.88];
+save('music-playful', 8, (t) => {
+  const local = t % 0.5;
+  const pluck = sine(tune[Math.floor(t * 2) % tune.length], t) * Math.exp(-local * 7) * Math.min(1, local / 0.008);
+  const bass = sine([130.81, 146.83, 130.81, 98][Math.floor(t / 2) % 4], t) * Math.min(1, (t % 2) / 0.1, (2 - (t % 2)) / 0.3);
+  return pluck + bass * 0.45;
+}, 0.14);
+
 let low = 0;
 save('whoosh', 0.55, (t) => {
   low += (noise() - low) * (0.02 + 0.2 * Math.sin((Math.PI * t) / 0.55));

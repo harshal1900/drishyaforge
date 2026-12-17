@@ -1,0 +1,51 @@
+{
+ "name": "presentation",
+ "genre": "presentation",
+ "description": "Headlines, lists and comparisons.",
+ "audience": "colleagues",
+ "duration": {
+  "targetSeconds": 120
+ },
+ "formats": [
+  "landscape"
+ ],
+ "language": "en",
+ "voice": {
+  "voice": "am_puck",
+  "speed": 1
+ },
+ "style": {
+  "background": "plain",
+  "colors": {
+   "background": "#0b0d12",
+   "backgroundTop": "#151a26"
+  },
+  "typography": {}
+ },
+ "pacing": {
+  "leadSeconds": 0.4,
+  "gapSeconds": 0.45,
+  "tailSeconds": 1.4
+ },
+ "transition": "fade",
+ "captions": {
+  "enabled": true,
+  "position": "bottom",
+  "size": 46,
+  "speakerNames": false
+ },
+ "audio": {
+  "music": {
+   "enabled": false,
+   "track": "calm",
+   "volume": 0.4,
+   "duckedVolume": 0.16,
+   "fadeInSeconds": 0.7,
+   "fadeOutSeconds": 1.4
+  },
+  "effects": {
+   "enabled": false,
+   "volume": 0.4
+  }
+ }
+}

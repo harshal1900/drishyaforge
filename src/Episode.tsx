@@ -1,3 +1,4 @@
+import {useContext} from 'react';
 import {AbsoluteFill, Audio, interpolate, Sequence, staticFile, useCurrentFrame, useVideoConfig, type CalculateMetadataFunction} from 'remotion';
 import {Background} from './studio/Background';
 import {clamp, SceneContext} from './studio/motion';
@@ -12,44 +13,52 @@ import {AppDemo, PACKET_FRAMES, Recording} from './templates/AppDemo';
 import {Exchange} from './templates/Exchange';
 import {Architecture, Closing, CodeWalkthrough, Compare} from './templates/Generic';
 import {Hook} from './templates/Hook';
+import {Dialogue} from './templates/Dialogue';
+import type {Cast} from './studio/dialogue';
+import {musicFile, musicVolume, type Video} from './studio/profile';
+import {VideoContext} from './studio/video';
 
 // Every scene of every video picks one of these templates by name.
 const templates: Record<string, React.ComponentType<any>> = {
   hook: Hook, exchange: Exchange, compare: Compare, code: CodeWalkthrough, architecture: Architecture, closing: Closing,
-  appdemo: AppDemo, recording: Recording, story: Story, finale: Finale,
+  appdemo: AppDemo, recording: Recording, story: Story, finale: Finale, dialogue: Dialogue,
 };
 
 /** `stem` renders one audio layer on its own, for the separate tracks. */
 export type EpisodeProps = Spec & {
   /** Per-episode look, laid over config/studio.json. */
   style?: {colors?: Record<string, string>; typography?: Record<string, string | number>};
- timed?: TimedScene[]; stem?: 'narration' | 'music' | 'effects'};
+ /** Added by scripts/lib/creative.mjs when the episode uses a profile or a cast. */
+  video?: Video; cast?: Cast;
+  timed?: TimedScene[]; stem?: 'narration' | 'music' | 'effects'};
 
 export const episodeMetadata: CalculateMetadataFunction<EpisodeProps> = async ({props}) => {
   const spoken = props.scenes.some((s) => s.say?.length);
   const narration = spoken
     ? await fetch(staticFile(`episodes/${props.episode}/${props.take}/narration.json`)).then((r) => r.json())
     : {voice: '', scenes: {}};
-  const {scenes, frames} = buildTimeline(props, narration, output.fps, animation);
+  const {scenes, frames} = buildTimeline(props, narration, output.fps, {...animation, ...props.video?.pacing});
   return {durationInFrames: frames, props: {...props, timed: scenes}};
 };
 
 const Scene = ({scene}: {scene: TimedScene}) => {
   const frame = useCurrentFrame();
   const t = animation.transitionFrames;
-  const enter = scene.from === 0 ? 1 : interpolate(frame, [0, t], [0, 1], clamp);
-  const leave = interpolate(frame, [scene.length - t, scene.length], [0, 1], clamp);
+  const {video} = useContext(VideoContext);
+  const kind = video?.transition ?? 'zoom';
+  const enter = scene.from === 0 || kind === 'cut' ? 1 : interpolate(frame, [0, t], [0, 1], clamp);
+  const leave = kind === 'cut' ? 0 : interpolate(frame, [scene.length - t, scene.length], [0, 1], clamp);
   const {durationInFrames} = useVideoConfig();
   const last = scene.from + scene.length >= durationInFrames;
   const Visual = templates[scene.template];
   if (!Visual) throw new Error(`Unknown template "${scene.template}". Available: ${Object.keys(templates).join(', ')}`);
   return (
     <SceneContext.Provider value={scene}>
-      <AbsoluteFill style={{opacity: Math.min(enter, last ? 1 : 1 - leave), transform: `scale(${1 + (1 - enter) * 0.035 - (last ? 0 : leave) * 0.025})`}}>
+      <AbsoluteFill style={{opacity: Math.min(enter, last ? 1 : 1 - leave), transform: kind === 'zoom' ? `scale(${1 + (1 - enter) * 0.035 - (last ? 0 : leave) * 0.025})` : kind === 'slide' ? `translateX(${(1 - enter) * 80 - (last ? 0 : leave) * 80}px)` : undefined}}>
         <Visual {...scene.props} />
       </AbsoluteFill>
       <SceneBadge scene={scene} />
-      <Subtitles />
+      {video?.captions.enabled !== false && <Subtitles />}
     </SceneContext.Provider>
   );
 };
@@ -69,25 +78,23 @@ const Badge = ({text}: {text: string}) => {
   return <div style={{position: 'absolute', right: margin, top: 34}}><Pill accent="amber">{text}</Pill></div>;
 };
 
-export const Episode = ({timed = [], episode, take, stem, style}: EpisodeProps) => {
+export const Episode = ({timed = [], episode, take, stem, style, video, cast}: EpisodeProps) => {
   // One render shows one episode, so its look can simply replace the defaults.
-  Object.assign(colors, style?.colors);
-  Object.assign(type, style?.typography);
+  Object.assign(colors, video?.style.colors, style?.colors);
+  Object.assign(type, video?.style.typography, style?.typography);
+  // Without a profile the sound is what it always was: music on, effects on.
+  const music = video?.audio.music ?? {enabled: audio.music, track: 'calm', volume: audio.musicVolume, duckedVolume: audio.musicDuckedVolume, fadeInSeconds: 20 / output.fps, fadeOutSeconds: 40 / output.fps};
+  const effects = video?.audio.effects ?? {enabled: true, volume: audio.sfxVolume};
   const plays = (layer: EpisodeProps['stem']) => !stem || stem === layer;
   const frame = useCurrentFrame();
   const {durationInFrames, fps} = useVideoConfig();
   const {margin, portrait, width} = useLayout();
   const speaking = timed.flatMap((s) => s.lines.map((l) => [s.from + l.at, s.from + l.at + l.frames]));
-  const music = (f: number) => {
-    // Lower the music while the narrator speaks, with a short ramp either side.
-    const near = Math.max(0, ...speaking.map(([a, b]) => interpolate(f, [a - 10, a, b, b + 14], [0, 1, 1, 0], clamp)));
-    const fade = interpolate(f, [0, 20, durationInFrames - 40, durationInFrames - 1], [0, 1, 1, 0], clamp);
-    return fade * (audio.musicVolume + (audio.musicDuckedVolume - audio.musicVolume) * near);
-  };
   const narrated = speaking.length > 0;
   return (
+    <VideoContext.Provider value={{video, cast}}>
     <AbsoluteFill style={{color: colors.text, fontFamily: type.body, background: colors.background}}>
-      <Background />
+      <Background plain={video?.style.background === 'plain'} />
       {!portrait && <div style={{position: 'absolute', left: margin, top: 42, fontSize: type.minSize, fontWeight: 600, color: colors.muted, letterSpacing: 1}}>{brand.series}</div>}
       {timed.map((scene) => (
         <Sequence key={scene.id} from={scene.from} durationInFrames={scene.length}>
@@ -100,18 +107,19 @@ export const Episode = ({timed = [], episode, take, stem, style}: EpisodeProps) 
           <Audio src={staticFile(`episodes/${episode}/${take}/${l.file}`)} />
         </Sequence>
       )))}
-      {narrated && plays('music') && audio.music && <Audio src={staticFile('shared/audio/music.wav')} volume={music} loop />}
-      {narrated && plays('effects') && timed.slice(1).map((s) => (
+      {narrated && plays('music') && music.enabled && <Audio src={staticFile(musicFile(episode, music.track))} volume={(f) => musicVolume(f, speaking, durationInFrames, fps, music)} loop />}
+      {narrated && plays('effects') && effects.enabled && timed.slice(1).map((s) => (
         <Sequence key={s.id} from={Math.max(0, s.from - fps * 0.2)}>
-          <Audio src={staticFile('shared/audio/whoosh.wav')} volume={audio.sfxVolume} />
+          <Audio src={staticFile('shared/audio/whoosh.wav')} volume={effects.volume} />
         </Sequence>
       ))}
-      {narrated && plays('effects') && timed.flatMap((s) => soundsFor(s, fps).map(([at, file], i) => (
+      {narrated && plays('effects') && effects.enabled && timed.flatMap((s) => soundsFor(s, fps).map(([at, file], i) => (
         <Sequence key={`${s.id}-${i}`} from={s.from + at}>
-          <Audio src={staticFile(`shared/audio/${file}.wav`)} volume={audio.sfxVolume} />
+          <Audio src={staticFile(`shared/audio/${file}.wav`)} volume={effects.volume} />
         </Sequence>
       )))}
     </AbsoluteFill>
+    </VideoContext.Provider>
   );
 };
 

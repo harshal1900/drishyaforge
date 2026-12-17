@@ -4,6 +4,7 @@
 import {createHash} from 'node:crypto';
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
+import {withSpokenLines} from '../src/studio/dialogue.ts';
 
 const path = (p) => fileURLToPath(new URL(`../${p}`, import.meta.url));
 const base = JSON.parse(readFileSync(path('config/voice.json'), 'utf8'));
@@ -14,7 +15,7 @@ const silent = config.engine === 'none';
 if (!silent && (project.language ?? 'en').slice(0, 2) !== 'en') throw new Error('The bundled voice speaks English only. For other languages set "voice": {"engine": "none"} in project.json.');
 if (!silent && config.engine !== 'kokoro') throw new Error(`Unsupported voice engine: ${config.engine}`);
 if (!process.argv[2]) throw new Error('Give the episode.json file');
-const spec = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+const spec = withSpokenLines(JSON.parse(readFileSync(process.argv[2], 'utf8')));
 if (!/^[\w-]+$/.test(spec.episode) || !/^[\w-]+$/.test(spec.take)) throw new Error('Spec needs a simple "episode" and "take" name');
 
 // Spelling fixes apply to the spoken audio only; subtitles keep the original text.
@@ -85,16 +86,27 @@ const load = async () => {
   const {KokoroTTS} = await import('kokoro-js');
   env.cacheDir = path('tts/models/');
   const model = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {dtype: 'fp32', device: 'cpu'});
-  if (!(config.voice in model.voices)) throw new Error(`Unknown voice: ${config.voice}`);
+  for (const v of [config.voice, ...Object.values(spec.cast ?? {}).map((c) => c.voice)]) if (!(v in model.voices)) throw new Error(`Unknown voice: ${v}`);
   return model;
+};
+
+// How loud the line is, 15 times a second, to open a drawn mouth. This is not lip-sync.
+const mouthLevels = (audio, rate, text) => {
+  const mouthRate = 15, step = Math.round(rate / mouthRate);
+  const rms = Array.from({length: Math.ceil(audio.length / step)}, (_, i) => Math.sqrt(audio.subarray(i * step, (i + 1) * step).reduce((s, x) => s + x * x, 0) / step));
+  const top = Math.max(...rms);
+  // Captions-only videos have no loudness, so the mouth moves in a regular pattern while the line shows.
+  return {mouthRate, mouth: rms.map((x, i) => +(top > 0.001 ? x / top : [0.2, 0.8, 0.4, 0.1][i % 4]).toFixed(2))};
 };
 
 const scenes = {};
 for (const scene of spec.scenes) {
   scenes[scene.id] = [];
   for (const [n, say] of (scene.say ?? []).entries()) {
+    const speaker = spec.cast?.[scene.dialogue?.[n]?.who];
+    const line = speaker ? {...config, voice: speaker.voice, speed: speaker.speed ?? config.speed} : config;
     // The file name covers the text and voice settings, so unchanged lines are not recorded again.
-    const key = createHash('sha1').update(JSON.stringify([spoken(say), config])).digest('hex').slice(0, 8);
+    const key = createHash('sha1').update(JSON.stringify([spoken(say), line])).digest('hex').slice(0, 8);
     const file = `${scene.id}-${n + 1}-${key}.wav`;
     if (known.has(file) && existsSync(path(`${dir}/${file}`))) {
       scenes[scene.id].push({...known.get(file), say});
@@ -105,7 +117,7 @@ for (const scene of spec.scenes) {
     const chunks = [], cues = [];
     let result, at = 0;
     for (const [i, sentence] of spoken(say).split(/(?<=[.?!।])\s+|(?<=[。？！])/).entries()) {
-      result = await tts.generate(sentence, {voice: config.voice, speed: config.speed});
+      result = await tts.generate(sentence, {voice: line.voice, speed: line.speed});
       if (i) {
         const pause = new Float32Array(Math.round(result.sampling_rate * config.sentencePauseSeconds));
         chunks.push(pause);
@@ -144,7 +156,7 @@ for (const scene of spec.scenes) {
     const seconds = all.length / result.sampling_rate;
     result.audio = all.map((x) => x * gain);
     await result.save(path(`${dir}/${file}`));
-    scenes[scene.id].push({say, file, seconds, cues});
+    scenes[scene.id].push({say, file, seconds, cues, ...(scene.dialogue ? mouthLevels(result.audio, result.sampling_rate, say) : {})});
     console.log('recorded', scene.id, n + 1, seconds.toFixed(2), 's');
   }
 }

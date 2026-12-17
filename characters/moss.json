@@ -1,0 +1,12 @@
+{
+ "name": "Moss",
+ "body": "robot",
+ "voice": "am_puck",
+ "speed": 0.95,
+ "colors": {
+  "main": "#6fbf9a",
+  "accent": "#4de1ff",
+  "skin": "#cfe9dd",
+  "hair": "#3f8f5f"
+ }
+}
