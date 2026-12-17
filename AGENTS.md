@@ -27,4 +27,4 @@ DrishyaForge turns a plain request ("Create a five-minute video explaining the s
 
 ## Publishing (optional, mock only)
 
-After the finished-video checkpoint, you may send an episode for review with `node publishing/cli.mjs submit <episode folder>`. Approval belongs to the person, on the review page: never approve, sign in, set the passphrase or edit the publishing database yourself. Nothing is really published; say so. See `publishing/README.md`.
+After the finished-video checkpoint, you may send an episode for review with `node publishing/cli.mjs submit <episode folder>`. Approval belongs to the person, on the review page: never approve, sign in, set the passphrase or edit the publishing database yourself. Nothing is really published; say so. Never switch on the live adapters (`publishing/LIVE.md`). See `publishing/README.md`.

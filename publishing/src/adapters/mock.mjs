@@ -1,5 +1,5 @@
 // A pretend platform, kept in a file so duplicates would be visible. It makes no network calls.
-import {existsSync, readFileSync, statSync, writeFileSync} from 'node:fs';
+import {existsSync, readFileSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {AuthError, PermanentError, TransientError, UnknownOutcome} from './errors.mjs';
 
@@ -26,7 +26,7 @@ export const createMockPlatform = (home, platform, faults = []) => {
       ...(config.thumbnail ? [{name: 'thumbnail'}] : []),
       ...(manifest.assets.subtitles?.[config.video] ? [{name: 'captions'}] : []),
       {name: 'release', schedules: at},
-      ...(config.comment ? [{name: 'comment', notBefore: at}, {name: 'pin_comment', manual: true}] : []),
+      ...(config.comment ? [{name: 'comment', notBefore: at && at + 5 * 60_000}, {name: 'pin_comment', manual: true}] : []),
     ];
   };
 
@@ -37,7 +37,7 @@ export const createMockPlatform = (home, platform, faults = []) => {
     state.calls.push({step, key: ctx.key, at: ctx.now()});
     if (step === 'upload') {
       // Resumable: the session remembers how far it got, and a finished session never creates a second video.
-      const size = statSync(ctx.file(ctx.manifest.assets.videos[ctx.config.video])).size;
+      const size = ctx.read(ctx.manifest.assets.videos[ctx.config.video]).length;
       const session = (state.uploads[ctx.key] ??= {sent: 0, size, videoId: null});
       if (type === 'interrupted') {
         session.sent = Math.floor(size / 2);

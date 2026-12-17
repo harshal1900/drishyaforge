@@ -53,23 +53,24 @@ const jobSection = (id, job, manifest, csrf, asset, now) => {
   const c = manifest.platforms[job.platform];
   const open = job.steps.filter((s) => s.manual && s.status === 'todo');
   const act = (action, label, extra = '', cls = '') => form(`/e/${id}/${action}`, csrf, `<input type="hidden" name="platform" value="${job.platform}">${extra}${button(label, cls)}`);
-  return `<section${['failed', 'outcome_unknown', 'blocked', 'needs_reconnect'].includes(job.state) ? ' class="warn"' : ''}><h2>${job.platform}: ${esc(job.state.replace(/_/g, ' '))}</h2>
+  return `<section${['failed', 'outcome_unknown', 'blocked', 'needs_reconnect', 'cancel_failed'].includes(job.state) ? ' class="warn"' : ''}><h2>${job.platform}: ${esc(job.state.replace(/_/g, ' '))}</h2>
 ${job.error ? `<p>${esc(job.error)}</p>` : ''}${job.data.publishAt > now ? `<p><b>Scheduled (or possibly scheduled) on ${job.platform} for ${esc(new Date(job.data.publishAt).toLocaleString())}.</b> Use "Cancel publishing" to stop it.</p>` : ''}
 <p class="muted">${job.steps.map((s) => `${esc(s.name)}: ${esc(s.status.replace('_', ' '))}`).join(' · ')}</p>
 ${job.state === 'manual_pending' && open.length ? `${job.platform === 'linkedin' ? `${c.scheduleAt ? `<p><b>Planned time:</b> ${esc(new Date(c.scheduleAt).toLocaleString())} (use LinkedIn's own scheduler).</p>` : ''}
 <label>Post text</label><textarea readonly>\n${esc(c.text)}</textarea><label>First comment</label><textarea readonly>\n${esc(c.comment)}</textarea>
 <p>${asset(manifest.assets.videos[c.video], 'Download video')} · ${asset(c.thumbnail, 'Download thumbnail')} · ${asset(manifest.assets.subtitles?.[c.video], 'Download captions')}</p>` : ''}
 ${open.map((s) => act('tick', HANDOFF[s.name] ?? s.name, `<input type="hidden" name="step" value="${s.name}">`)).join('')}` : ''}
-${job.state === 'outcome_unknown' ? `<p>Look at ${job.platform} first, then say what you found.</p>${act('resolve', 'It is there', '<input type="hidden" name="happened" value="yes">')}${act('resolve', 'It is not there: send again', '<input type="hidden" name="happened" value="no">', 'stop')}` : ''}
+${job.state === 'outcome_unknown' ? `<p>Look at ${job.platform} first, then say what you found.</p>${act('resolve', 'It is there', `<input type="hidden" name="happened" value="yes">${job.steps.some((s) => s.name === 'upload' && s.status === 'sending') ? '<label>Video id on the platform</label><input type="text" name="externalId" required>' : ''}`)}${act('resolve', 'It is not there: send again', '<input type="hidden" name="happened" value="no">', 'stop')}` : ''}
 ${['failed', 'needs_reconnect'].includes(job.state) ? act('retry', job.state === 'needs_reconnect' ? 'I reconnected: try again' : 'Try again') : ''}</section>`;
 };
 
-export const episodePage = ({id, status, version, manifest, current, approval, jobs, csrf, audit, stale, plan, now, note, message, zone}) => {
+export const episodePage = ({id, status, version, manifest, current, approval, jobs, csrf, audit, stale, plan, now, note, message, zone, paused}) => {
   const url = (file) => `/asset/${id}/${version}?f=${encodeURIComponent(file)}`;
   const asset = (file, label) => (file ? `<a href="${esc(url(file))}">${label}</a>` : `<span class="muted">no file for "${label.replace('Download ', '')}"</span>`);
   const canApprove = !stale && (status === 'awaiting_approval' || status === 'approval_expired');
   return layout(manifest.title, `<p><a href="/">All episodes</a></p><h1>${esc(manifest.title)}</h1>
 <p><b>${esc(status.replace(/_/g, ' '))}</b> · version <code>${esc(version.slice(0, 12))}</code></p>
+${paused ? '<section class="warn"><b>Publishing is paused.</b> Do not post anything by hand until you resume.</section>' : ''}
 ${message ? `<section class="warn">${esc(message)}</section>` : ''}${note ? `<section>${esc(note)}</section>` : ''}
 ${stale ? `<section class="warn">The files changed after this version was submitted. It cannot be approved.${form(`/e/${id}/refresh`, csrf, button('Load the new version'))}</section>` : ''}
 ${Object.entries(manifest.assets.videos).filter(([, f]) => f).map(([k, f]) => `<section><h2>${esc(k)} video</h2><video controls preload="metadata" src="${esc(url(f))}"></video><p>${asset(manifest.assets.subtitles?.[k], 'Subtitles')}</p></section>`).join('')}
@@ -80,6 +81,6 @@ ${editForm(id, version, current, csrf, zone)}
 <section><h2>What would happen</h2>${plan.map((l) => `<p class="muted">${esc(l)}</p>`).join('')}</section>
 ${canApprove ? `<section><h2>Approve this exact version</h2>${form(`/e/${id}/approve`, csrf, `${Object.entries(manifest.platforms).filter(([, c]) => c.enabled).map(([p]) => `<label class="inline"><input type="checkbox" name="platform" value="${p}" checked> ${p}</label>`).join('')}<br>${button('Approve', 'go')}`, version)}
 ${form(`/e/${id}/revise`, csrf, `${field('What should change?', 'note', '')}${button('Request changes')}`)}${form(`/e/${id}/reject`, csrf, button('Reject', 'stop'))}</section>` : ''}
-${approval ? `<section><p>Approved ${esc(new Date(approval.at).toLocaleString())} by ${esc(approval.actor)}.</p>${form(`/e/${id}/cancel`, csrf, button('Cancel publishing', 'stop'))}</section>` : jobs.some((j) => j.data.publishAt > now) ? `<section class="warn">${form(`/e/${id}/cancel`, csrf, button('Cancel publishing', 'stop'))}</section>` : ''}
+${approval ? `<section><p>Approved ${esc(new Date(approval.at).toLocaleString())} by ${esc(approval.actor)}.</p>${form(`/e/${id}/cancel`, csrf, button('Cancel publishing', 'stop'))}</section>` : jobs.some((j) => j.data.publishAt > now || j.state === 'running') ? `<section class="warn">${form(`/e/${id}/cancel`, csrf, button('Cancel publishing', 'stop'))}</section>` : ''}
 <section><h2>History</h2><table>${audit.map((a) => `<tr><td>${esc(new Date(a.at).toLocaleString())}</td><td>${esc(a.actor)}</td><td>${esc(a.action.replace(/_/g, ' '))} ${esc(a.detail)}</td></tr>`).join('')}</table></section>`);
 };

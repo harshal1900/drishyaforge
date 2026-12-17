@@ -6,7 +6,7 @@
   "type": "module",
   "engines": {"node": ">=22.18"},
   "scripts": {
-    "test": "node --no-warnings=ExperimentalWarning --test test/*.test.mjs",
+    "test": "node --no-warnings=ExperimentalWarning --test --test-timeout=60000 --test-force-exit test/*.test.mjs",
     "demo": "node --no-warnings=ExperimentalWarning demo.mjs"
   }
 }

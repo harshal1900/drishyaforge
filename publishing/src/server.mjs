@@ -5,7 +5,8 @@ import {randomBytes, scryptSync, timingSafeEqual} from 'node:crypto';
 import path from 'node:path';
 import {assetList, loadManifest} from './manifest.mjs';
 import {episodePage, layout, listPage, loginPage, esc} from './pages.mjs';
-import {Refused, sha256, token} from './util.mjs';
+import {pipeline} from 'node:stream';
+import {Refused, redact, sha256, token} from './util.mjs';
 
 const SESSION_MS = 12 * 3600_000;
 export const MIN_PASSPHRASE = 12;
@@ -21,6 +22,8 @@ const checkPassphrase = (store, passphrase) => {
   const [salt, hash] = (store.setting('passphrase') ?? '').split(':');
   return Boolean(hash) && timingSafeEqual(scryptSync(passphrase, Buffer.from(salt, 'hex'), 32), Buffer.from(hash, 'hex'));
 };
+
+const same = (a, b) => { const [x, y] = [Buffer.from(String(a)), Buffer.from(String(b))]; return x.length === y.length && timingSafeEqual(x, y); };
 
 const TYPES = {'.mp4': 'video/mp4', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.srt': 'text/plain; charset=utf-8'};
 
@@ -58,7 +61,7 @@ export const startServer = async ({app, port = 4310, tick = 3000}) => {
     try { current = stale ? manifest : loadManifest(e.source); } catch {}
     send(res, code, episodePage({
       id, csrf, message, stale, manifest, current, version: e.version, note: e.note, status: service.status(id), approval: service.approval(id),
-      jobs: service.jobs(id), now: store.now(), plan: publisher.plan(id), zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      jobs: service.jobs(id), now: store.now(), paused: service.paused(), plan: publisher.plan(id), zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       audit: store.all('SELECT * FROM audit WHERE episode = ? ORDER BY seq DESC LIMIT 30', id),
     }));
   };
@@ -81,7 +84,7 @@ export const startServer = async ({app, port = 4310, tick = 3000}) => {
       ...(range ? {'content-range': `bytes ${start}-${end}/${size}`} : {}),
       ...(ext === '.srt' || ext === '.mp4' && !req.headers.range ? {'content-disposition': `attachment; filename="${path.basename(file).replace(/[^\w.-]/g, '_')}"`} : {}),
     });
-    createReadStream(target, {start, end}).pipe(res);
+    pipeline(createReadStream(target, {start, end}), res, () => {});
   };
 
   const applyEdit = (m, data) => {
@@ -113,7 +116,7 @@ export const startServer = async ({app, port = 4310, tick = 3000}) => {
     refresh: (id) => service.submit(service.episode(id).source, 'owner'),
     cancel: (id) => publisher.cancel(id, 'owner'),
     tick: (id, data) => publisher.tick(id, data.get('platform'), data.get('step'), 'owner'),
-    resolve: (id, data) => publisher.resolve(id, data.get('platform'), data.get('happened') === 'yes', 'owner'),
+    resolve: (id, data) => publisher.resolve(id, data.get('platform'), data.get('happened') === 'yes', 'owner', (data.get('externalId') ?? '').trim()),
     retry: (id, data) => publisher.retry(id, data.get('platform'), 'owner'),
   };
 
@@ -160,14 +163,14 @@ export const startServer = async ({app, port = 4310, tick = 3000}) => {
     }
     if (req.method !== 'POST') return send(res, 405, 'Method not allowed.');
     const data = await body(req);
-    if (data.get('csrf') !== s.csrf) return send(res, 403, 'Refused: the form has expired. Reload the page.');
+    if (!same(data.get('csrf'), s.csrf)) return send(res, 403, 'Refused: the form has expired. Reload the page.');
     if (url.pathname === '/logout') { store.run('DELETE FROM sessions WHERE hash = ?', s.hash); return redirect(res, '/login'); }
     if (url.pathname === '/pause' || url.pathname === '/resume') { service.setPaused(url.pathname === '/pause', 'owner'); return redirect(res, '/'); }
     if (parts[0] === 'e' && parts.length === 3 && Object.hasOwn(actions, parts[2])) {
       try {
         await actions[parts[2]](parts[1], data);
       } catch (error) {
-        return showEpisode(res, parts[1], s.csrf, error.message, 409);
+        return showEpisode(res, parts[1], s.csrf, redact(error.message), 409);
       }
       return redirect(res, `/e/${parts[1]}`);
     }
@@ -176,7 +179,7 @@ export const startServer = async ({app, port = 4310, tick = 3000}) => {
 
   const server = createServer((req, res) => handle(req, res).catch((error) => {
     if (!res.headersSent) send(res, error instanceof Refused ? 400 : 500, layout('Problem', `<p>${esc(error instanceof Refused ? error.message : 'Something went wrong. See the terminal.')}</p>`));
-    if (!(error instanceof Refused)) console.error(error);
+    if (!(error instanceof Refused)) console.error(redact(error.stack ?? error));
   }));
   await new Promise((resolve, reject) => server.once('error', reject).listen(port, '127.0.0.1', resolve));
   const actual = server.address().port;

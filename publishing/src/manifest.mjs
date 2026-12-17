@@ -61,8 +61,14 @@ export const assetList = (m) => [...new Set([
   ...Object.values(m.assets?.videos ?? {}), ...Object.values(m.assets?.subtitles ?? {}), ...(m.assets?.thumbnails ?? []),
 ].filter(Boolean))].sort();
 
+const TYPES = {videos: /\.mp4$/i, subtitles: /\.srt$/i, thumbnails: /\.(png|jpe?g)$/i};
+/** A plain path below the episode folder: no "..", no drive or leading slash, no hidden files. */
+const plain = (p) => typeof p === 'string' && !path.isAbsolute(p) && !p.includes('\\') && !p.includes(':') && p.split('/').every((s) => s && !s.startsWith('.'));
+const zoned = (t) => /(Z|[+-]\d\d:?\d\d)$/.test(t) && !Number.isNaN(Date.parse(t));
+
 /** Resolves an asset and refuses anything that leads outside the episode folder. */
 export const assetPath = (folder, relative) => {
+  if (!plain(relative)) refuse(`File is outside the episode folder or has an unsafe name: ${relative}`);
   const file = path.resolve(folder, relative);
   if (!existsSync(file) || !statSync(file).isFile()) refuse(`Missing file: ${relative}`);
   const inside = path.relative(realpathSync(folder), realpathSync(file));
@@ -78,11 +84,14 @@ export const problems = (m) => {
   const enabled = PLATFORMS.filter((p) => m.platforms?.[p]?.enabled);
   need(enabled.length, 'Choose at least one platform');
   need(Object.keys(m.platforms ?? {}).every((p) => PLATFORMS.includes(p)), 'Unknown platform');
+  for (const [kind, pattern] of Object.entries(TYPES)) {
+    for (const file of Object.values(m.assets?.[kind] ?? {}).filter(Boolean)) need(plain(file) && pattern.test(file), `${kind}: "${file}" is not an allowed file (wrong type, or outside the episode folder)`);
+  }
   for (const p of enabled) {
     const c = m.platforms[p];
     need(m.assets?.videos?.[c.video], `${p}: the chosen video does not exist`);
     need(!c.thumbnail || m.assets.thumbnails.includes(c.thumbnail), `${p}: unknown thumbnail`);
-    need(!c.scheduleAt || !Number.isNaN(Date.parse(c.scheduleAt)), `${p}: schedule time is not a date`);
+    need(!c.scheduleAt || zoned(c.scheduleAt), `${p}: schedule time must be a date with a time zone, such as 2027-01-31T18:00:00+05:30`);
   }
   if (enabled.includes('youtube')) {
     const y = m.platforms.youtube;

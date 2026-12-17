@@ -1,4 +1,4 @@
-// Puts the parts together. Only the mock mode exists: there is no code here that talks to a real platform.
+// Puts the parts together. Only the mock mode exists: the adapters in src/live are not loaded, and nothing here reaches the internet.
 import {createManualAdapter} from './adapters/manual.mjs';
 import {createMockPlatform} from './adapters/mock.mjs';
 import {createNotifiers} from './notify.mjs';
