@@ -51,11 +51,18 @@ Each beat: `{"at": moment, "heading": "Short **highlighted** text", "view": …}
 | `compare` | `sides: [{at?, label, accent, points: []}]` (2) | contrasts |
 | `map` | `nodes: [{id, label, detail?, accent?}]` (2–3), `messages?: [{at, from, to, label}]`, `banner?: {at, text}` | flows and relationships |
 | `app` | `size: {width, height}`, `shots: [{file, width, height, at?}]`, `camera?: [{at, box?}]`, `rings?: [{at, until?, box, label?}]`, `stamp?` | your pictures or screenshots, with zoom and highlights |
+| `media` | `layers: [{file, width, height, kind?, fit?, box?, crop?, at?, until?, startAt?}]`, `camera?: [{at, box?}]` | your own pictures and clips composed on one stage, with camera moves |
 | `code` | `code: {file, code, steps?: [{at, lines}]}`, `note?` | code walkthroughs |
 | `transform` | see `src/story/types.ts` | a value changed by a function |
 | `video` | `file`, `width`, `height`, `startAt` | a recording |
 
 `file` is relative to the workspace media cache: `episodes/<id>/assets/picture.svg`. A `box` is `{x, y, w, h}` as fractions of the picture.
+
+`media` layers: `box` places a layer on the stage and `crop` picks part of the source (both fractions); `fit` is `contain` (default) or `cover`; videos (`.mp4`, `.mov`, `.webm`, or `kind: "video"`) play muted from `startAt` seconds. `camera` boxes are fractions of the stage, so the camera zooms and pans between them. Every file needs a record in `assets/provenance.json`: `{"files": {"assets/x.jpg": {"title", "author", "source", "license", "origin": "original|redistributable|supplied"}}}`. `npm run validate` checks the file, its size, the boxes and the record. The record states a claim; it does not verify it. The first `camera` entry is the opening framing (its `at` is ignored); later entries move to their box when their moment arrives. In portrait, `portraitCamera` replaces `camera`, and a layer's `portrait: {box?, crop?}` replaces its `box` and `crop`.
+
+Sound: videos are always muted and their audio never reaches the video. See [ENGINE_CONTRACT.md](ENGINE_CONTRACT.md) section 7 to use sound from a clip.
+
+Use the scene's `badge` (e.g. "Schematic, not to scale") to mark diagrams and staged visuals.
 
 ### Other templates
 

@@ -1,0 +1,82 @@
+# Shared engine contract (draft)
+
+Status: **proposal for integration review**. Only the file formats and npm commands marked *today* exist. No MCP server, UI or model adapter is built, and `schemaVersion` is not yet enforced.
+
+One engine, many callers. The command line, a coding agent, a future MCP server and a future UI all call the same operations with the same JSON, so a result never depends on which client asked.
+
+## 1. Versioned project input
+
+Input is plain files (*today*): `project.json`, `episode.json`, `sources.json`, `assets/` (+ `assets/provenance.json` for supplied media).
+
+- Add `"schemaVersion": 1` to `project.json` and `episode.json`. Missing means 1.
+- Same major version: only additive changes, unknown optional fields ignored with a warning. A higher major is refused with a message naming the version that is needed.
+- Resolution (profile, cast, defaults) is deterministic and writes `resolved/` (*today*). A job records the SHA-256 of every input it read.
+
+## 2. Operations
+
+| Operation | Input | Result | Today |
+| --- | --- | --- | --- |
+| `validate` | episode folder | `{problems[], estimate}` | `npm run validate` |
+| `plan` (optional) | episode folder, formats | scene list, expected frames, assets needed | `npm run preview` (contact sheet) |
+| `render` | episode folder, formats, options | a job (below) | `npm run video` |
+| `status` | job id | the job record | stdout only; no job file yet |
+| `cancel` | job id | job record, state `cancelled` | none |
+| `artifacts` | job id | list of artifacts | files in `outputs/<id>/` |
+
+Errors are `{code, message, path?}`; `problems[]` from validation use the same shape. Operations are idempotent for identical inputs (narration is already reused when unchanged).
+
+## 3. Render job
+
+Proposed file `workspace/jobs/<job-id>/job.json`, the single source of truth that every client reads.
+
+```json
+{"schemaVersion": 1, "id": "…", "episode": "my-id", "take": "v1", "formats": ["landscape"],
+ "engine": {"version": "0.1.0-alpha", "remotion": "4.0.550"},
+ "inputs": {"project.json": "sha256:…", "episode.json": "sha256:…"},
+ "state": "queued | preparing | rendering | checking | done | failed | cancelled",
+ "progress": {"scene": "intro", "frame": 120, "frames": 900},
+ "problems": [], "startedAt": "…", "endedAt": "…",
+ "artifacts": [{"kind": "video | subtitles | metadata | thumbnail | timing", "format": "landscape", "path": "outputs/my-id/….mp4", "sha256": "sha256:…", "bytes": 0}]}
+```
+
+Artifacts stay local and unpublished. Publishing is outside the engine and always needs a person.
+
+## 4. Providers (bring your own model)
+
+Off by default; a project renders with none. A provider is a module with:
+
+```
+{kind: "llm" | "image" | "video" | "speech" | "music", id, capabilities,
+ run(request) -> {files: [{path, mediaType}], provenance: {title, author, source, license, origin}, usage?}}
+```
+
+- The request holds the prompt and settings only: never credentials, never personal files not named in it.
+- Output files are written to the episode's `assets/` and listed in `assets/provenance.json` (`origin` marks generated or supplied work). Anything unrecorded fails `validate`, as for supplied media today.
+- A project names a provider by id (`"providers": {"image": "my-image"}`). What the id means is set on the machine, not in the project (next section).
+- Cost: a provider declares whether it is paid; the engine refuses a paid call unless the local config allows it, and prints the call count first.
+
+## 5. Credentials
+
+Never in `project.json`, `episode.json`, job files, logs, metadata or video. They live in environment variables or the operating system's secure store. The ignored `drishyaforge.local.json` maps a provider id to a module and to the **names** of the variables it reads:
+
+```json
+{"providers": {"my-image": {"module": "./providers/my-image.mjs", "credentialEnv": ["MY_IMAGE_KEY"], "paid": true}}}
+```
+
+Logs and errors redact those values. Sharing a project folder therefore shares no access.
+
+## 6. Clients
+
+- **CLI / agent (today):** the npm commands above; same files, no extra state.
+- **MCP (future):** one tool per operation; arguments and results are exactly the JSON above. A server only calls the engine and holds no logic of its own.
+- **UI (future):** a local page over the same operations; progress comes from `job.json`; edits are written back to the project files.
+
+## 7. Source media in shots
+
+For Codex and any audio work: videos in `media` layers are rendered **muted**, always. Their sound is not in the soundtrack. Narration, music and effects are the only sound, and the mixer builds it from sound files. To use sound from a clip, extract it to a separate audio file, record its licence and add it as the music track (`"track": "file:assets/…"`); it then follows the music rules (ducking, fades, loudness). Layer-level source audio is not supported.
+
+## Open questions for integration
+
+1. Job storage under `workspace/jobs/` versus extending `outputs/<id>/`.
+2. Whether `plan` is worth a separate operation or `validate` returns the plan.
+3. Resumable and cancellable renders (needs the per-scene cache on the roadmap).
