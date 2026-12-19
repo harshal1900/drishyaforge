@@ -1,12 +1,12 @@
 // Checks supplied pictures and clips used by `media` views: the file exists, its size is stated, boxes fit, and its origin is recorded.
 // The record is assets/provenance.json: {"files": {"assets/moon.jpg": {"title", "author", "source", "license", "origin"}}}.
-// origin is "original", "redistributable" or "supplied". It records a claim; it does not verify it.
+// origin is "original", "redistributable", "supplied" or "generated" (made by a provider). It records a claim; it does not verify it.
 import {existsSync} from 'node:fs';
 import path from 'node:path';
 import {readJson} from './studio.mjs';
 
 const inside = (b) => b && [b.x, b.y, b.w, b.h].every(Number.isFinite) && b.w > 0 && b.h > 0 && b.x >= 0 && b.y >= 0 && b.x + b.w <= 1.0001 && b.y + b.h <= 1.0001;
-const ORIGINS = ['original', 'redistributable', 'supplied'];
+export const ORIGINS = ['original', 'redistributable', 'supplied', 'generated'];
 
 export const mediaProblems = (spec, dir) => {
   const problems = [];

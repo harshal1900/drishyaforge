@@ -1,6 +1,6 @@
 # Shared engine contract (draft)
 
-Status: **proposal for integration review**. Only the file formats and npm commands marked *today* exist. Implemented in the first slice: the render job record (section 3), `status`/`artifacts`/`list` reads, and credential redaction. No MCP server, UI or model adapter is built, and `schemaVersion` is not yet enforced.
+Status: **proposal for integration review**. Only the file formats and npm commands marked *today* exist. Implemented so far: the render job record (section 3), `status`/`artifacts`/`list` reads, credential redaction, and the local provider interface with a synthetic fixture (section 4). No MCP server, UI or model adapter is built, and `schemaVersion` is not yet enforced.
 
 One engine, many callers. The command line, a coding agent, a future MCP server and a future UI all call the same operations with the same JSON, so a result never depends on which client asked.
 
@@ -44,17 +44,31 @@ Artifacts stay local and unpublished. Publishing is outside the engine and alway
 
 ## 4. Providers (bring your own model)
 
-Off by default; a project renders with none. A provider is a module with:
+Off by default; a project renders with none. **Implemented (local only):** `scripts/lib/providers.mjs`. Remote and paid providers, credential loading and a project-level `providers` setting are not built.
+
+A provider is a module object:
 
 ```
-{kind: "llm" | "image" | "video" | "speech" | "music", id, capabilities,
- run(request) -> {files: [{path, mediaType}], provenance: {title, author, source, license, origin}, usage?}}
+{kind: "image" | "video", id, capabilities?, run(request) -> {files: [{path, mediaType?, width?, height?}], provenance: {title, author, source, license, origin}}}
 ```
 
-- The request holds the prompt and settings only: never credentials, never personal files not named in it.
-- Output files are written to the episode's `assets/` and listed in `assets/provenance.json` (`origin` marks generated or supplied work). Anything unrecorded fails `validate`, as for supplied media today.
-- A project names a provider by id (`"providers": {"image": "my-image"}`). What the id means is set on the machine, not in the project (next section).
-- Cost: a provider declares whether it is paid; the engine refuses a paid call unless the local config allows it, and prints the call count first.
+**Registering an adapter** (from code, before use): `registerProvider(provider)`. It must have a unique `id` of letters, digits, `-`, `_`; a known `kind`; a `run` function; and no `paid` or `remote` flag (those are refused with `PROVIDER_NOT_LOCAL` for now). `runProvider(id, {name, prompt?, settings?}, {episodeDir, episode, destination?})` is the single call every client uses.
+
+What the engine does around `run`:
+
+- The request holds a `name`, a prompt and settings only. Any key that looks like a credential (key, token, secret, password, credential, authorization), at any depth, is refused (`CREDENTIAL_IN_REQUEST`).
+- The provider receives a private staging folder, never the real `assets/`, so it cannot overwrite an existing asset. Each listed file must be a regular file inside that folder (no `..`, absolute paths or links), 1 byte to 64 MiB, of an allowed type (png, jpg, webp, mp4, webm), with known width and height (read from PNGs). Accepted files are moved into `assets/` (or a folder inside it given as `destination`); a name that already exists is refused (`OUTPUT_EXISTS`).
+- `provenance` is required (`origin` is `generated` for model output) and is written to `assets/provenance.json` with the provider id, then the result goes through the same media checks as a supplied picture (`mediaProblems`). Any failure removes the new files and restores the previous record.
+- An adapter's error is re-thrown as `PROVIDER_FAILED` with credential values hidden. Error codes are stable strings: `PROVIDER_UNKNOWN`, `REQUEST_INVALID`, `DESTINATION_OUTSIDE`, `OUTPUT_MISSING`, `OUTPUT_OUTSIDE`, `OUTPUT_TYPE`, `OUTPUT_TOO_LARGE`, `OUTPUT_INVALID`, `OUTPUT_EXISTS`, `PROVENANCE_MISSING`, `VALIDATION_FAILED`.
+
+### The fixture provider
+
+`fixture-image` (built in) makes a small deterministic gradient picture from the prompt, with no model, network or credentials.
+
+- **It proves:** registration, request handling, path confinement, type and size checks, provenance recording and integration with the media checks.
+- **It does not prove:** that any real model works, picture quality, speed, that a licence claim is true, or how credentials are handled. A real adapter needs its own tests with that provider.
+
+Future adapters follow the same shape. A remote adapter will also need credential loading (next section), a cost declaration and consent before any paid call, and a design for timeouts and cancellation; none of that exists yet.
 
 ## 5. Credentials
 
