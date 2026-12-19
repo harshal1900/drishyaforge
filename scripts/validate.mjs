@@ -6,9 +6,10 @@ import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {sceneTypes} from '../src/registry.ts';
 import {resolve} from './lib/creative.mjs';
+import {mediaProblems} from './lib/media.mjs';
 import {config, loadEpisode, outputDir, readJson} from './lib/studio.mjs';
 
-const views = ['app', 'code', 'map', 'compare', 'tree', 'headline', 'transform', 'video'];
+const views = ['app', 'media', 'code', 'map', 'compare', 'tree', 'headline', 'transform', 'video'];
 
 export const sections = (text) => Object.fromEntries(text.split(/^## /m).slice(1).map((part) => [part.split('\n')[0].trim(), part.slice(part.indexOf('\n') + 1).trim()]));
 
@@ -31,6 +32,7 @@ export const validate = (folder, {publish = false} = {}) => {
     need(sceneTypes[s.template], `scene "${s.id}": unknown template "${s.template}" (${Object.keys(sceneTypes).join(', ')})`);
     for (const beat of s.template === 'story' ? (s.props?.beats ?? []) : []) need(views.includes(beat.view), `scene "${s.id}": unknown view "${beat.view}" (${views.join(', ')})`);
   }
+  problems.push(...mediaProblems(spec, dir));
   // Kokoro speaks roughly 2.6 words a second at speed 1.
   const spoken = (spec.scenes ?? []).flatMap((s) => s.say ?? s.dialogue?.map((l) => l.say) ?? []).join(' ').split(/\s+/).filter(Boolean).length;
   const estimate = Math.round(spoken / 2.6 + (spec.scenes?.length ?? 0));

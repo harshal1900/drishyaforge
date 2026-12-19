@@ -20,6 +20,12 @@ export type AppView = {
   click?: {at: Moment; box: Box};
   stamp?: Note;
 };
+/**
+ * Supplied pictures and clips on one stage. Boxes are fractions: `box` places a layer on the stage, `crop` picks the part of the source.
+ * `file` is relative to public/ (episodes/<id>/assets/…) and needs a record in the episode's assets/provenance.json.
+ */
+export type MediaLayer = {file: string; width: number; height: number; kind?: 'image' | 'video'; fit?: 'contain' | 'cover'; box?: Box; crop?: Box; at?: Moment; until?: Moment; startAt?: number; portrait?: {box?: Box; crop?: Box}};
+export type MediaView = {view: 'media'; layers: MediaLayer[]; camera?: {at: Moment; box?: Box}[]; portraitCamera?: {at: Moment; box?: Box}[]};
 export type CodeView = {view: 'code'; code: CodeSpec; note?: Note};
 export type MapNode = {id: string; label: string; detail?: string; accent?: string};
 export type MapView = {
@@ -42,7 +48,7 @@ export type VideoView = {
   wide?: Box;
   view: 'video'; file: string; width: number; height: number; startAt: number};
 
-export type Beat = {at: Moment; heading: string; badge?: string} & (AppView | CodeView | MapView | CompareView | TreeView | HeadlineView | TransformView | VideoView);
+export type Beat = {at: Moment; heading: string; badge?: string} & (AppView | MediaView | CodeView | MapView | CompareView | TreeView | HeadlineView | TransformView | VideoView);
 export type StoryProps = {beats: Beat[]};
 
 export const MESSAGE_FRAMES = 30;

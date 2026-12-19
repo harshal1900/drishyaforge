@@ -4,11 +4,12 @@ import {Title} from '../studio/Text';
 import {useLayout} from '../studio/theme';
 import {AppBeat} from './AppBeat';
 import {MapBeat} from './MapBeat';
+import {MediaBeat} from './MediaBeat';
 import {CodeBeat, CompareBeat, HeadlineBeat, TransformBeat, TreeBeat, VideoBeat} from './OtherBeats';
 import type {Beat, StoryProps} from './types';
 
 const views: Record<Beat['view'], React.ComponentType<any>> = {
-  app: AppBeat, code: CodeBeat, map: MapBeat, compare: CompareBeat, tree: TreeBeat, headline: HeadlineBeat, transform: TransformBeat, video: VideoBeat,
+  app: AppBeat, media: MediaBeat, code: CodeBeat, map: MapBeat, compare: CompareBeat, tree: TreeBeat, headline: HeadlineBeat, transform: TransformBeat, video: VideoBeat,
 };
 const CHANGE = 10;
 
