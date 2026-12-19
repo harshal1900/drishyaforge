@@ -1,6 +1,6 @@
 # Shared engine contract (draft)
 
-Status: **proposal for integration review**. Only the file formats and npm commands marked *today* exist. No MCP server, UI or model adapter is built, and `schemaVersion` is not yet enforced.
+Status: **proposal for integration review**. Only the file formats and npm commands marked *today* exist. Implemented in the first slice: the render job record (section 3), `status`/`artifacts`/`list` reads, and credential redaction. No MCP server, UI or model adapter is built, and `schemaVersion` is not yet enforced.
 
 One engine, many callers. The command line, a coding agent, a future MCP server and a future UI all call the same operations with the same JSON, so a result never depends on which client asked.
 
@@ -18,16 +18,17 @@ Input is plain files (*today*): `project.json`, `episode.json`, `sources.json`, 
 | --- | --- | --- | --- |
 | `validate` | episode folder | `{problems[], estimate}` | `npm run validate` |
 | `plan` (optional) | episode folder, formats | scene list, expected frames, assets needed | `npm run preview` (contact sheet) |
-| `render` | episode folder, formats, options | a job (below) | `npm run video` |
-| `status` | job id | the job record | stdout only; no job file yet |
-| `cancel` | job id | job record, state `cancelled` | none |
-| `artifacts` | job id | list of artifacts | files in `outputs/<id>/` |
+| `render` | episode folder, formats, options | a job (below) | `npm run video`; core: `renderEpisode()` in `scripts/lib/render.mjs` |
+| `status` | job id | the job record | `npm run jobs -- <id>`; core: `readJob()` in `scripts/lib/jobs.mjs` |
+| list | optional episode | job summaries, newest first | `npm run jobs`; core: `listJobs()` |
+| `artifacts` | job id | list of artifacts | `artifacts()`; also in the job record |
+| `cancel` | job id | job record, state `cancelled` | only Ctrl-C / stop of the running command; no remote cancel yet |
 
 Errors are `{code, message, path?}`; `problems[]` from validation use the same shape. Operations are idempotent for identical inputs (narration is already reused when unchanged).
 
 ## 3. Render job
 
-Proposed file `workspace/jobs/<job-id>/job.json`, the single source of truth that every client reads.
+File `workspace/jobs/<job-id>/job.json` (*today*), written atomically, the single source of truth every client reads. Added by readers: `stale: true` when the process that owned an unfinished job has gone. A record from a newer schema is refused with a clear message. If the jobs folder cannot be written the render warns once and carries on, so existing workflows are unaffected. Progress is coarse (format and step: prepare, render, subtitles, check), not frames. `inputs` lists only files that exist.
 
 ```json
 {"schemaVersion": 1, "id": "…", "episode": "my-id", "take": "v1", "formats": ["landscape"],
