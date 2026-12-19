@@ -18,9 +18,11 @@ export const CodeBeat = ({area, start, code, note}: P<CodeView>) => (
 );
 
 export const CompareBeat = ({area, start, sides}: P<CompareView>) => {
-  const {portrait} = useLayout();
+  const {portrait, tall} = useLayout();
+  // Leave room for two-line subtitles at the bottom of tall phone screens.
   return (
-    <div style={{position: 'absolute', left: area.x, top: area.y, width: area.w, height: area.h, display: 'flex', flexDirection: portrait ? 'column' : 'row', gap: 30}}>
+    <div style={{position: 'absolute', left: area.x, top: area.y, width: area.w, height: area.h - (tall ? 32 : 0),
+      display: 'flex', flexDirection: portrait ? 'column' : 'row', gap: portrait ? 20 : 30}}>
       {sides.map((s) => <Side key={s.label} {...s} start={start} />)}
     </div>
   );
@@ -28,11 +30,16 @@ export const CompareBeat = ({area, start, sides}: P<CompareView>) => {
 
 const Side = ({label, accent, points, code, at, start}: CompareView['sides'][number] & {start: number}) => {
   const moment = useMoment();
+  const {portrait} = useLayout();
   const from = at ? moment(at) : start;
   const ref = useFitGuard<HTMLDivElement>(`comparison "${label}"`);
   return (
-    <div ref={ref} style={{...panel, ...rise(useEnter(from), 50), flex: 1, minHeight: 0, overflow: 'hidden', padding: '30px 40px', borderTop: `8px solid ${color(accent)}`, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 22}}>
-      <div style={{fontSize: 52, fontWeight: 800, color: color(accent), whiteSpace: 'nowrap'}}>{label}</div>
+    <div ref={ref} style={{
+      ...panel, ...rise(useEnter(from), portrait ? 16 : 50), flex: 1, minWidth: 0, minHeight: 0, overflow: 'hidden',
+      padding: portrait ? '20px 28px' : '30px 40px', borderTop: `8px solid ${color(accent)}`,
+      display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: portrait ? 12 : 22, overflowWrap: 'anywhere',
+    }}>
+      <div style={{fontSize: portrait ? 46 : 52, fontWeight: 800, color: color(accent), lineHeight: 1.12, textWrap: 'balance'}}>{label}</div>
       {points.map((point) => <div key={point} style={{fontSize: 38, fontWeight: 600, lineHeight: 1.25}}>{point}</div>)}
       {code && <div style={{fontFamily: type.code, fontSize: 30, color: colors.muted, whiteSpace: 'pre'}}>{code}</div>}
     </div>

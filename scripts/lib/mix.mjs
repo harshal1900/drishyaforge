@@ -75,9 +75,17 @@ export const mix = (props, timed, frames, out) => {
     const l = channels[0], r = channels[1] ?? l;
     const start = Math.round(s.from * perFrame);
     if (!s.music) {
-      for (let i = 0; i < l.length && start + i < total; i++) {
-        left[start + i] += l[i] * s.volume;
-        right[start + i] += r[i] * s.volume;
+      const samples = Math.min(l.length, total - start);
+      // Match Audio's local frame clock. Constant-volume files still mix in one pass.
+      let i = 0;
+      for (let frame = 0; i < samples; frame++) {
+        const dynamic = typeof s.volume === 'function';
+        const gain = dynamic ? s.volume(frame) : s.volume;
+        const end = dynamic ? Math.min(samples, Math.round((frame + 1) * perFrame)) : samples;
+        for (; i < end; i++) {
+          left[start + i] += l[i] * gain;
+          right[start + i] += r[i] * gain;
+        }
       }
       continue;
     }
