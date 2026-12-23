@@ -2,7 +2,7 @@
 // sound on the video's clock, so loops keep their fades and ducking. It only builds arguments; nothing runs here.
 import path from 'node:path';
 import {EngineError} from '../schema.mjs';
-import {BUNDLED_FILTERS, loudnormFilter} from './filters.mjs';
+import {BUNDLED_FILTERS, loudnormFilter, processingChain} from './filters.mjs';
 import {planMix} from './plan.mjs';
 
 const REQUIRED = ['aformat', 'aresample', 'atrim', 'asetpts', 'adelay', 'apad', 'amix', 'volume'];
@@ -26,8 +26,14 @@ const ramp = (from, to) => (to <= from ? `gte(T,${n(to)})` : `clip((T-${n(from)}
 export const gainExpression = (plan, track) => {
   const T = `(t+${n(track.start)})`;
   const parts = [n(10 ** (track.gainDb / 20))];
+  const cut = track.end - (track.tailOut ?? 0);
   if (track.fadeIn) parts.push(ramp(track.start, track.start + track.fadeIn));
-  if (track.fadeOut) parts.push(`(1-${ramp(track.end - track.fadeOut, track.end)})`);
+  if (track.fadeOut) {
+    const fall = `(1-${ramp(cut - track.fadeOut, cut)})`;
+    parts.push(track.tailOut ? `if(gt(T,${n(cut)}),1,${fall})` : fall);
+  }
+  if (track.riseIn) parts.push(`sin(PI/2*${ramp(track.start, track.start + track.riseIn)})`);
+  if (track.tailOut) parts.push(`cos(PI/2*${ramp(cut, track.end)})`);
   const depth = track.duckDb ?? plan.duckDb;
   // Spans are merged further apart than one release plus one attack, so their ramps can simply be added.
   const near = (track.duck && depth ? (track.kind === 'source' ? plan.narration : plan.speech) : [])
@@ -70,9 +76,12 @@ export const ffmpegMixArgs = (plan, files, output, {filters = BUNDLED_FILTERS, s
     if (speed !== 1 && !filters.includes('atempo')) throw new EngineError('UNSUPPORTED', `this ffmpeg has no "atempo" filter, so "${track.id}" cannot change speed without changing pitch`);
     inputs.push(...(track.loop ? ['-stream_loop', '-1'] : []), '-protocol_whitelist', 'file', '-i', from);
     const ms = Math.round(track.start * 1000);
+    // Clean-up is asked for by kind (mix.processing.narration) or for one track by its id.
+    const {chain: processing, skipped} = processingChain(plan.processing?.[track.id] ?? plan.processing?.[track.kind], {filters});
+    for (const name of skipped) warnings.push(`"${track.id}" was mixed without "${name}": this ffmpeg has no such filter`);
     chains.push(`[${i}:a]${[
       `atrim=start=${n(track.in ?? 0)}:duration=${n((track.end - track.start) * speed)}`, 'asetpts=PTS-STARTPTS', ...tempo(speed),
-      'aresample=48000', 'aformat=sample_fmts=fltp:channel_layouts=stereo', `volume='${gainExpression(plan, track)}':eval=frame`,
+      'aresample=48000', 'aformat=sample_fmts=fltp:channel_layouts=stereo', ...processing, `volume='${gainExpression(plan, track)}':eval=frame`,
       `adelay=${ms}|${ms}`, 'apad', `atrim=duration=${n(plan.duration)}`,
     ].join(',')}[a${i}]`);
   }
@@ -97,8 +106,9 @@ export const ffmpegMixArgs = (plan, files, output, {filters = BUNDLED_FILTERS, s
   if (tail.length) chains.push(`${tracks.map((_, i) => `[a${i}]`).join('')}${tail.join(',')}[out]`);
   const filter = chains.join(';');
   return {
+    sources: tracks.map((t) => ({assetId: t.assetId, loop: !!t.loop})),
     args: ['-v', 'error', '-n', ...inputs, '-filter_complex', filter, '-map', '[out]', '-t', n(plan.duration), '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le', out],
-    filter, inputs: tracks.map((t) => t.id), loudness, warnings,
+    filter, inputs: tracks.map((t) => t.id), loudness, warnings: [...new Set(warnings)],
   };
 };
 

@@ -32,13 +32,7 @@ export const parseLoudnorm = (log) => {
   return JSON.parse(block);
 };
 
-/** Optional clean-up chain: {highpassHz?, noiseReduction?: 'light'|'medium', eq?: [{hz, gainDb, q}], loudness?}. */
-export const cleanupFilter = ({highpassHz, noiseReduction, eq = [], loudness} = {}, {filters = BUNDLED_FILTERS} = {}) => {
-  const chain = [];
-  const add = (name, text) => {
-    if (!filters.includes(name)) throw new EngineError('UNSUPPORTED', `this ffmpeg has no "${name}" filter; the bundled build cannot do this, a full ffmpeg installed by you can`);
-    chain.push(text);
-  };
+const addSteps = ({highpassHz, noiseReduction, eq = [], compressor}, add) => {
   if (highpassHz !== undefined) add('highpass', `highpass=f=${number(highpassHz, 20, 300, 'highpassHz')}`);
   if (noiseReduction !== undefined) {
     // Kept gentle: strong reduction makes speech watery.
@@ -46,10 +40,38 @@ export const cleanupFilter = ({highpassHz, noiseReduction, eq = [], loudness} = 
     if (!amount) throw new EngineError('BAD_REQUEST', 'noiseReduction must be light or medium');
     add('afftdn', `afftdn=nr=${amount}:nf=-40`);
   }
+  if (!Array.isArray(eq) || eq.length > 8) throw new EngineError('BAD_REQUEST', 'eq is a list of at most 8 bands');
   for (const band of eq) add('equalizer', `equalizer=f=${number(band.hz, 20, 20000, 'eq hz')}:t=q:w=${number(band.q ?? 1, 0.1, 10, 'eq q')}:g=${number(band.gainDb, -12, 12, 'eq gainDb')}`);
+  if (compressor) {
+    // Gentle defaults, so speech keeps its character.
+    const {thresholdDb = -18, ratio = 2.5, attackMs = 15, releaseMs = 180, makeupDb = 0} = compressor === true ? {} : compressor;
+    const linear = (db) => Math.round(10 ** (db / 20) * 1e6) / 1e6;
+    add('acompressor', `acompressor=threshold=${linear(number(thresholdDb, -60, 0, 'thresholdDb'))}:ratio=${number(ratio, 1, 20, 'ratio')}:attack=${number(attackMs, 0.01, 2000, 'attackMs')}:release=${number(releaseMs, 0.01, 9000, 'releaseMs')}:makeup=${linear(number(makeupDb, 0, 24, 'makeupDb'))}`);
+  }
+};
+
+/**
+ * Optional clean-up chain: {highpassHz?, noiseReduction?: 'light'|'medium', eq?: [{hz, gainDb, q}],
+ * compressor?: true|{thresholdDb, ratio, attackMs, releaseMs, makeupDb}, loudness?}. A missing filter is refused.
+ */
+export const cleanupFilter = (options = {}, {filters = BUNDLED_FILTERS} = {}) => {
+  const chain = [];
+  const add = (name, text) => {
+    if (!filters.includes(name)) throw new EngineError('UNSUPPORTED', `this ffmpeg has no "${name}" filter; the bundled build cannot do this, a full ffmpeg installed by you can`);
+    chain.push(text);
+  };
+  addSteps(options, add);
+  const {loudness} = options;
   if (loudness) add('loudnorm', loudnormFilter(loudness === true ? {} : loudness));
   if (!chain.length) throw new EngineError('BAD_REQUEST', 'choose at least one kind of clean-up');
   return chain.join(',');
+};
+
+/** The same steps inside a mix: what this ffmpeg lacks is left out and named in `skipped`, never imitated. */
+export const processingChain = (options, {filters = BUNDLED_FILTERS} = {}) => {
+  const chain = [], skipped = [];
+  if (options) addSteps(options, (name, text) => (filters.includes(name) ? chain.push(text) : skipped.push(name)));
+  return {chain, skipped};
 };
 
 export const derivedAudioArgs = (input, output, filter) => {

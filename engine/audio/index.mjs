@@ -2,9 +2,10 @@
 export {proposeCuts, proposeCutOps} from './cuts.mjs';
 export {directLine, negotiateVoice, requireVoice, enableExpressiveProvider, registerExpressiveProvider, removeExpressiveProvider, synthesizeExpressive, voiceCapabilities} from './voice.mjs';
 export {planMix, trackGain} from './plan.mjs';
-export {BUNDLED_FILTERS, cleanupFilter, derivedAudioArgs, loudnormFilter, measureArgs, parseLoudnorm} from './filters.mjs';
+export {BUNDLED_FILTERS, cleanupFilter, derivedAudioArgs, loudnormFilter, measureArgs, parseLoudnorm, processingChain} from './filters.mjs';
 export {previewLine, previewPlan} from './preview.mjs';
 export {alignWords, mouthCues, parseTimings} from './word-timings.mjs';
 export {detectFilters, ffmpegMixArgs, gainExpression, mixDocumentArgs, parseFilterList, stemNames} from './ffmpeg-mix.mjs';
 export {detectBeats} from './beats.mjs';
 export {localSpeechFromEnv, mfaAligner, parseMfa, parseWhisperCpp, whisperCpp} from './recognisers.mjs';
+export {MIX_VERSION, mixKey, planRenderAudio} from './render-plan.mjs';

@@ -30,7 +30,7 @@ export const planMix = (doc) => {
       const length = line.seconds ?? assets.get(line.assetId)?.duration ?? Math.max(1, line.text.length / 15);
       next = Math.min(end, at + length) + (line.pauseAfter ?? 0);
       // A line with no recording in a captions-only or original-voice project makes no sound.
-      if ((!line.assetId && !speaks) || line.muted || line.volume === 0) continue;
+      if ((!line.assetId && !(speaks && line.text.trim())) || line.muted || line.volume === 0) continue;
       if (!line.seconds && !assets.get(line.assetId)?.duration) warnings.push(`line "${line.id}" has no measured length yet; its timing is an estimate`);
       const span = [round(at), round(Math.min(end, at + length))];
       narrated.push(span);
@@ -41,7 +41,14 @@ export const planMix = (doc) => {
   // Speech in supplied footage, from its transcript mapped onto the edit.
   const spoken = captionCues({...doc, timeline: {...doc.timeline, scenes: doc.timeline.scenes.map((s) => ({...s, narration: []}))}}).map((c) => [c.start, c.end]);
 
-  for (const {scene, start} of sceneTimes(doc)) {
+  // An audio crossfade, by the renderer's rule (src/timeline/audio.ts): in whole frames, equal power, the outgoing
+  // clip playing on past its cut with the source that follows it.
+  const fps = doc.timeline.fps ?? 30;
+  const placed = sceneTimes(doc).map((s) => ({...s, frames: Math.round(s.end * fps) - Math.round(s.start * fps)}));
+  const fades = placed.map(({scene, frames}, i) => (i && scene.transitionIn?.type === 'crossfade' && scene.transitionIn.audio !== false
+    ? Math.max(0, Math.min(Math.round((scene.transitionIn.seconds ?? 0.4) * fps), frames, placed[i - 1].frames)) / fps : 0));
+
+  for (const [i, {scene, start, end}] of placed.entries()) {
     for (const layer of scene.layers ?? []) {
       const asset = assets.get(layer.assetId);
       if (layer.type !== 'video' || !asset?.hasAudio || layer.muted || layer.volume === 0 || layer.freezeAt !== undefined) continue;
@@ -53,8 +60,11 @@ export const planMix = (doc) => {
         if (doc.brief.narration?.mode === 'original') spoken.push([from, to]);
         warnings.push(`clip "${layer.id}" has sound but no transcript, so speech in it cannot be located`);
       }
+      const riseIn = layer.at ? 0 : fades[i];
+      const tailOut = to >= end - 0.5 / fps ? fades[i + 1] ?? 0 : 0;
       tracks.push({
-        kind: 'source', id: layer.id, assetId: asset.id, start: round(from), end: round(to), in: layer.in ?? 0, speed: layer.speed ?? 1,
+        ...(riseIn ? {riseIn: round(riseIn)} : {}), ...(tailOut ? {tailOut: round(tailOut)} : {}),
+        kind: 'source', id: layer.id, assetId: asset.id, start: round(from), end: round(to + tailOut), in: layer.in ?? 0, speed: layer.speed ?? 1,
         gainDb: round(20 * Math.log10(layer.volume ?? 1)), fadeIn: layer.fadeIn ?? 0.02, fadeOut: layer.fadeOut ?? 0.02, loop: false,
         // An inserted clip's own sound gives way to narration; footage that is the speech does not.
         duck: !hasTranscript && doc.brief.narration?.mode !== 'original',
@@ -93,7 +103,7 @@ export const planMix = (doc) => {
   }
 
   const speech = merge([...narrated, ...spoken]).map(([a, b]) => [round(a), round(b)]);
-  return {duration, targetLufs, truePeakDb, duckDb, attack: ATTACK, release: RELEASE, speech, narration: merge(narrated), tracks, warnings};
+  return {duration, processing: doc.audio.mix?.processing ?? {}, targetLufs, truePeakDb, duckDb, attack: ATTACK, release: RELEASE, speech, narration: merge(narrated), tracks, warnings};
 };
 
 const ramp = (x, from, to) => (to <= from ? (x >= to ? 1 : 0) : Math.min(1, Math.max(0, (x - from) / (to - from))));
@@ -101,7 +111,11 @@ const ramp = (x, from, to) => (to <= from ? (x >= to ? 1 : 0) : Math.min(1, Math
 /** Linear gain of one planned track at absolute time `t`: its own gain, fades and ducking. */
 export const trackGain = (plan, track, t) => {
   if (t < track.start || t >= track.end) return 0;
-  const fade = Math.min(track.fadeIn ? ramp(t, track.start, track.start + track.fadeIn) : 1, track.fadeOut ? 1 - ramp(t, track.end - track.fadeOut, track.end) : 1);
+  // A clip's own fades end at its cut; a crossfade tail plays on after it.
+  const cut = track.end - (track.tailOut ?? 0);
+  let fade = (track.fadeIn ? ramp(t, track.start, track.start + track.fadeIn) : 1) * (track.fadeOut && !(track.tailOut && t > cut) ? 1 - ramp(t, cut - track.fadeOut, cut) : 1);
+  if (track.riseIn) fade *= Math.sin((ramp(t, track.start, track.start + track.riseIn) * Math.PI) / 2);
+  if (track.tailOut) fade *= Math.cos((ramp(t, cut, track.end) * Math.PI) / 2);
   const spans = track.kind === 'source' ? plan.narration : plan.speech;
   const near = track.duck ? Math.max(0, ...spans.map(([a, b]) => Math.min(ramp(t, a - plan.attack, a), 1 - ramp(t, b, b + plan.release)))) : 0;
   return fade * 10 ** ((track.gainDb + (track.duckDb ?? plan.duckDb) * near) / 20);
