@@ -4,6 +4,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {creditsText} from '../engine/assets/rights.mjs';
 import {editorContext} from '../engine/brain/editor.mjs';
+import {canvasSize, outputSettings} from '../engine/output.mjs';
 import {emptyDocument, EngineError, FORMATS, validateDocument} from '../engine/schema.mjs';
 import {captionCues, toSrt, toTranscriptText, toVtt} from '../engine/timing.mjs';
 import {confined, fail, MIME, readJsonBody, sendFile, sendJson, sendText, streamToFile} from './http.mjs';
@@ -258,6 +259,23 @@ export const ROUTES = [
     if (!asset) fail('NOT_FOUND', 'no such asset');
     const root = ctx.engine.projectDir(id);
     await sendFile(ctx.req, ctx.res, confined(root, path.join(root, asset.file)));
+  }),
+  route('GET', `projects/${P}/assets/${P}/waveform`, async (ctx, id, assetId) => {
+    if (!ctx.modules.probe()) fail('UNAVAILABLE', 'media tools are not installed, so sound cannot be read');
+    const asset = ctx.engine.getProject(id).doc.assets.find((a) => a.id === assetId);
+    if (!asset) fail('NOT_FOUND', 'no such asset');
+    const wanted = ctx.url.searchParams.get('buckets');
+    const {waveform} = await import('../engine/media/waveform.mjs');
+    return waveform({projectDir: ctx.engine.projectDir(id), asset, buckets: wanted === null ? undefined : Number(wanted), run: ctx.modules.ffmpeg, signal: AbortSignal.timeout(300_000)});
+  }),
+  route('GET', `projects/${P}/layout`, async (ctx, id) => {
+    const format = ctx.url.searchParams.get('format'), time = Number(ctx.url.searchParams.get('time') ?? 0);
+    if (!FORMATS.includes(format)) fail('BAD_REQUEST', `format must be one of: ${FORMATS.join(', ')}`);
+    if (!Number.isFinite(time) || time < 0) fail('BAD_REQUEST', 'time must be seconds from 0');
+    const wanted = ctx.url.searchParams.get('revision');
+    const project = ctx.engine.getProject(id, wanted ? Number(wanted) : undefined);
+    const {layerFrames} = await import('../src/timeline/boxes.ts');
+    return {revision: project.revision, format, output: outputSettings(project.doc, format), ...layerFrames(project.doc, {format, time, size: canvasSize(format)})};
   }),
   route('GET', `projects/${P}/jobs`, (ctx, id) => ctx.engine.listJobs(id).map(publicJob)),
   route('POST', `projects/${P}/jobs`, async (ctx, id) => {

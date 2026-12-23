@@ -1,8 +1,15 @@
 // Type and export settings, transforms, crossfades and layer boxes. Pure functions and documents only.
 import assert from 'node:assert/strict';
+import {existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
 import {test} from 'node:test';
 import {applyOps} from '../engine/ops.mjs';
 import {canvasSize, outputSettings, renderScale} from '../engine/output.mjs';
+import {configure, createApiServer} from '../api/server.mjs';
+import {createEngine} from '../engine/index.mjs';
+import {peaksOfWav, waveform} from '../engine/media/waveform.mjs';
+import {render} from '../engine/render/index.mjs';
 import {emptyDocument, validateDocument} from '../engine/schema.mjs';
 import {FONTS} from '../engine/style.mjs';
 import {captionCues, totalSeconds} from '../engine/timing.mjs';
@@ -132,4 +139,93 @@ test('captions moved to the top push key graphics below them', () => {
 
 test('older documents with none of the new settings still validate', () => {
   assert.deepEqual(validateDocument(base()), []);
+});
+
+const temp = (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'df-edit-'));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  return dir;
+};
+/** A tiny mono 16-bit WAV holding the given samples. */
+const wav = (samples) => {
+  const data = Buffer.alloc(samples.length * 2);
+  samples.forEach((v, i) => data.writeInt16LE(v, i * 2));
+  const head = Buffer.alloc(44);
+  head.write('RIFF'); head.writeUInt32LE(36 + data.length, 4); head.write('WAVEfmt ', 8); head.writeUInt32LE(16, 16);
+  head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22); head.writeUInt32LE(8000, 24); head.writeUInt32LE(16000, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34);
+  head.write('data', 36); head.writeUInt32LE(data.length, 40);
+  return Buffer.concat([head, data]);
+};
+/** Stands in for FFmpeg: a quiet first half and a loud second half. */
+const fakeFfmpeg = (calls) => async (args) => {
+  calls.push(args);
+  writeFileSync(args.at(-1), wav(Array.from({length: 8000}, (_, i) => (i < 4000 ? 0 : i % 2 ? 32767 : -32768))));
+};
+
+test('waveform peaks are computed once per source and temporary files are removed', async (t) => {
+  const dir = temp(t);
+  mkdirSync(path.join(dir, 'sources'));
+  writeFileSync(path.join(dir, 'sources/a.wav'), 'placeholder');
+  const asset = {id: 'a', kind: 'audio', file: 'sources/a.wav', sha256: 'f'.repeat(64)};
+  const calls = [];
+  const [one, two] = await Promise.all([0, 1].map(() => waveform({projectDir: dir, asset, buckets: 16, run: fakeFfmpeg(calls)})));
+  assert.deepEqual(one, two);
+  assert.deepEqual([one.seconds, one.buckets, one.peaks[0], one.peaks[15]], [1, 16, 0, 1]);
+  assert.deepEqual(await waveform({projectDir: dir, asset, buckets: 16, run: async () => assert.fail('ran again')}), one);
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].includes('file') && !calls[0].at(-1).includes('sources'));
+  assert.deepEqual(readdirSync(path.join(dir, 'cache/waveforms')), [`${'f'.repeat(64)}-16.json`]);
+  await assert.rejects(waveform({projectDir: dir, asset, buckets: 2}), {code: 'BAD_REQUEST'});
+  await assert.rejects(waveform({projectDir: dir, asset: {...asset, kind: 'image'}}), {code: 'BAD_REQUEST'});
+  await assert.rejects(waveform({projectDir: dir, asset: {...asset, file: '../x.wav'}}), {code: 'ASSET_MISSING'});
+  await assert.rejects(waveform({projectDir: dir, asset, buckets: 20, run: async () => { throw new Error('boom'); }}), /boom/);
+  assert.equal(readdirSync(path.join(dir, 'cache/waveforms')).length, 1);
+  writeFileSync(path.join(dir, 'bad.wav'), 'not a wav');
+  assert.throws(() => peaksOfWav(path.join(dir, 'bad.wav'), 16), {code: 'FFMPEG_FAILED'});
+});
+
+test('the API serves waveforms and layer boxes', async (t) => {
+  const root = temp(t);
+  const engine = createEngine({dir: path.join(root, 'projects'), deps: {inspect: async () => ({kind: 'audio', duration: 1, hasAudio: true})}});
+  const source = path.join(root, 'tone.wav');
+  writeFileSync(source, 'placeholder');
+  const {id} = engine.createProject({name: 'Editing'});
+  const {asset} = await engine.importAsset(id, source, {rights: {status: 'owned'}});
+  engine.applyEdit(id, [{op: 'addScene', scene: {id: 's', duration: 2, layers: [{id: 't', type: 'title', text: 'Hi'}]}}]);
+  const calls = [];
+  const none = async () => null;
+  const server = createApiServer(await configure({DF_PORT: '0'}), {engine, modules: {brain: none, templates: none, audio: none, assets: none, renderer: () => true, probe: () => true, ffmpeg: fakeFfmpeg(calls)}});
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const at = `http://127.0.0.1:${server.address().port}/api/v1`;
+  const cookie = (await fetch(`${at}/session`)).headers.get('set-cookie').split(';')[0];
+  const get = async (url) => { const r = await fetch(`${at}${url}`, {headers: {cookie}}); return {status: r.status, body: await r.json()}; };
+  const wave = await get(`/projects/${id}/assets/${asset.id}/waveform?buckets=32`);
+  assert.deepEqual([wave.status, wave.body.peaks.length, wave.body.assetId], [200, 32, asset.id]);
+  assert.equal((await get(`/projects/${id}/assets/nope/waveform`)).status, 404);
+  assert.equal((await get(`/projects/${id}/assets/${asset.id}/waveform?buckets=x`)).status, 400);
+  const layout = await get(`/projects/${id}/layout?format=vertical&time=1`);
+  assert.deepEqual([layout.status, layout.body.sceneId, layout.body.layers[0].layerId, layout.body.canvas.height, layout.body.output.fps], [200, 's', 't', 1920, 30]);
+  assert.equal((await get(`/projects/${id}/layout?format=wide`)).status, 400);
+  const caps = (await get('/capabilities')).body.engine;
+  assert.ok(caps.fonts.length && caps.export.resolutions.length === 4 && caps.operations.includes('setTransform'));
+});
+
+test('a render draws a final at the chosen resolution and a preview small', async (t) => {
+  const dir = temp(t);
+  const doc = applyOps({...emptyDocument(), timeline: {fps: 30, scenes: [{id: 'a', duration: 1, layers: []}, {id: 'b', duration: 1, layers: []}]}},
+    [{op: 'setExport', resolution: '720p'}, {op: 'setTransition', sceneId: 'b', type: 'crossfade'}]);
+  const scales = [], outgoing = [];
+  const deps = {
+    engineHash: () => 'engine', creditsFor: () => 'credits\n',
+    ffmpeg: async (args) => { if (args.at(-1) !== '-') writeFileSync(args.at(-1), 'joined'); return {stderr: ''}; },
+    createRenderer: async () => ({
+      picture: async ({output, scale, props}) => { scales.push(scale); outgoing.push(props.outgoing?.scene.id); writeFileSync(output, 'segment'); },
+      audio: async ({output}) => writeFileSync(output, 'sound'), still: async ({output}) => writeFileSync(output, 'still'), close: async () => {},
+    }),
+  };
+  for (const quality of ['final', 'preview']) await render({projectDir: dir, doc, formats: ['landscape'], quality, outDir: path.join(dir, quality)}, deps);
+  assert.deepEqual(scales, [2 / 3, 2 / 3, 0.6, 0.6]);
+  assert.deepEqual(outgoing, [undefined, 'a', undefined, 'a']);
+  assert.ok(existsSync(path.join(dir, 'final/manifest.json')));
 });
