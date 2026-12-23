@@ -52,7 +52,8 @@ export const sliceScene = (doc: Doc, sceneId: string) => {
     narration: (s.narration ?? []).map(({id, text, at, seconds}) => ({id, text, at, seconds})),
   });
   const slice: Doc = {
-    brief: {style: doc.brief.style, captions: doc.brief.captions, brand: doc.brief.brand ?? {}},
+    // Custom frame sizes go along: the composition takes its width and height from them.
+    brief: {style: doc.brief.style, captions: doc.brief.captions, brand: doc.brief.brand ?? {}, ...(doc.brief.export?.sizes ? {export: {sizes: doc.brief.export.sizes}} : {})},
     assets: doc.assets.filter((a) => ids.includes(a.id)).map(({id, kind, file, sha256, width, height}) => ({id, kind, file, sha256, width, height})),
     timeline: {fps: doc.timeline.fps, scenes: [silent(scene)]},
     audio: {},

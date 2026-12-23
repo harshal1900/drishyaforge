@@ -4,7 +4,7 @@ import {existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, statSync, utimes
 import path from 'node:path';
 import {creditsText} from '../assets/rights.mjs';
 import {chapterManifest} from '../chapters.mjs';
-import {outputSettings, PREVIEW_SCALE, renderScale} from '../output.mjs';
+import {canvasSize, outputSettings, PREVIEW_SCALE, renderScale} from '../output.mjs';
 import {cuesFor, sceneFrames, sliceScene, totalFrames} from '../../src/timeline/plan.ts';
 import {EngineError} from '../schema.mjs';
 import {contentHash, hashFile} from '../store.mjs';
@@ -132,8 +132,12 @@ export const render = async (options, deps = {}) => {
         const staged = Object.fromEntries(slice.doc.assets.map((a) => [a.id, files[a.id]]));
         // Asset paths in the slice are replaced by the staged names, which carry the content hash.
         slice.doc.assets = slice.doc.assets.map((a) => ({...a, file: staged[a.id], sha256: hashes[a.id]}));
+        // Another shape's size is not this segment's business, so changing it keeps these segments.
+        const sizes = slice.doc.brief.export?.sizes;
+        if (sizes) slice.doc.brief.export = {sizes: sizes[format] ? {[format]: sizes[format]} : {}};
         const props = {...slice, format, files: staged, mode: 'picture'};
-        const key = segmentKey({props, scale: settings.scale, crf: settings.crf, engine});
+        const canvas = {...canvasSize(format, timed), fps: timed.timeline.fps};
+        const key = segmentKey({props, canvas, scale: settings.scale, crf: settings.crf, engine});
         const file = path.join(segmentDir, `${key}.mp4`);
         const reused = existsSync(file);
         // The renderer reports every frame; a job record only needs each tenth of a scene.

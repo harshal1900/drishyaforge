@@ -19,8 +19,8 @@ export const engineHash = (base = root, sources = ENGINE_SOURCES) => {
   return hash.digest('hex').slice(0, 16);
 };
 
-export const segmentKey = ({props, scale, crf, engine}) =>
-  createHash('sha256').update(JSON.stringify(stable({props, scale, crf, engine}))).digest('hex').slice(0, 24);
+export const segmentKey = ({props, canvas, scale, crf, engine}) =>
+  createHash('sha256').update(JSON.stringify(stable({props, canvas, scale, crf, engine}))).digest('hex').slice(0, 24);
 
 /** Removes segments nobody has used for a while, and leftovers of stopped runs. */
 export const prune = (dir, keep, {maxAgeMs = 14 * 24 * 3600 * 1000, now = Date.now()} = {}) => {
