@@ -44,10 +44,12 @@ export const shiftRamp = (ramp, offset) => ramp.map((k) => ({...k, t: Math.round
 // Sound cannot change tempo continuously, and resampling would change its pitch. It is played as short pieces of
 // constant speed, each tempo-stretched with its pitch kept (atempo), and each covering exactly its share of the source.
 export const PIECE_SECONDS = 0.25;
+// Each piece is one more decoder for FFmpeg, so a very long ramp is cut into longer pieces.
+export const MAX_PIECES = 240;
 
 /** `frames` of a ramped layer as [{from, frames, in, speed}]: frames from its start, `in` in source seconds. */
 export const rampPieces = (layer, frames, fps) => {
-  const step = Math.max(1, Math.round(PIECE_SECONDS * fps));
+  const step = Math.max(1, Math.round(PIECE_SECONDS * fps), Math.ceil(frames / MAX_PIECES));
   const out = [];
   for (let from = 0; from < frames; from += step) {
     const length = Math.min(step, frames - from);
