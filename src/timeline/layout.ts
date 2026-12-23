@@ -1,0 +1,136 @@
+// Where things go in each shape. No React or Remotion here, so it can be tested directly.
+import type {Box, Cue, Format, Layer, Size} from './types.ts';
+
+export const WHOLE: Box = {x: 0, y: 0, w: 1, h: 1};
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+// Edges as fractions. Phone apps put their own buttons and text over the bottom fifth and right edge of 9:16.
+const EDGES: Record<Format, {top: number; bottom: number; left: number; right: number}> = {
+  landscape: {top: 0.05, bottom: 0.06, left: 0.05, right: 0.05},
+  portrait: {top: 0.05, bottom: 0.05, left: 0.06, right: 0.06},
+  vertical: {top: 0.09, bottom: 0.18, left: 0.07, right: 0.13},
+  square: {top: 0.06, bottom: 0.06, left: 0.06, right: 0.06},
+};
+export const safeArea = (format: Format): Box => {
+  const e = EDGES[format];
+  return {x: e.left, y: e.top, w: 1 - e.left - e.right, h: 1 - e.top - e.bottom};
+};
+
+export const captionSize = (format: Format) => ({landscape: 46, portrait: 46, vertical: 52, square: 42})[format];
+const CAPTION_LINES = 2;
+/** The strip at the bottom of the safe area that belongs to captions. */
+export const captionBand = (format: Format, size: Size): Box => {
+  const safe = safeArea(format);
+  const h = (CAPTION_LINES * captionSize(format) * 1.3 + 32) / size.height;
+  return {x: safe.x, y: safe.y + safe.h - h, w: safe.w, h};
+};
+
+/** Where key graphics may be. With captions on, their strip is excluded, so the two can never overlap. */
+export const contentArea = (format: Format, size: Size, captions: boolean): Box => {
+  const safe = safeArea(format);
+  return captions ? {...safe, h: captionBand(format, size).y - 0.012 - safe.y} : safe;
+};
+
+/** Moves a box inside an area, shrinking it only when it is larger than the area. */
+export const fitInto = (box: Box, area: Box): Box => {
+  const w = Math.min(box.w, area.w), h = Math.min(box.h, area.h);
+  return {x: clamp(box.x, area.x, area.x + area.w - w), y: clamp(box.y, area.y, area.y + area.h - h), w, h};
+};
+
+const DRAWN_KEY = ['text', 'title', 'kinetic', 'callout', 'lowerThird', 'cta', 'endCard', 'diagram', 'character', 'logo'];
+/** Layers that must stay readable. A contained picture (a screen recording, a product shot) counts; a full-bleed one does not. */
+export const isKeyGraphic = (layer: Layer) => DRAWN_KEY.includes(layer.type) || ((layer.type === 'video' || layer.type === 'image') && layer.fit === 'contain');
+
+const DEFAULTS: Record<string, {wide: Box; tall: Box}> = {
+  title: {wide: {x: 0.1, y: 0.12, w: 0.8, h: 0.3}, tall: {x: 0.07, y: 0.12, w: 0.8, h: 0.26}},
+  kinetic: {wide: {x: 0.1, y: 0.28, w: 0.8, h: 0.42}, tall: {x: 0.07, y: 0.3, w: 0.8, h: 0.34}},
+  text: {wide: {x: 0.14, y: 0.4, w: 0.72, h: 0.3}, tall: {x: 0.08, y: 0.42, w: 0.8, h: 0.26}},
+  callout: {wide: {x: 0.6, y: 0.16, w: 0.32, h: 0.18}, tall: {x: 0.1, y: 0.14, w: 0.7, h: 0.12}},
+  lowerThird: {wide: {x: 0.05, y: 0.66, w: 0.46, h: 0.16}, tall: {x: 0.07, y: 0.58, w: 0.74, h: 0.11}},
+  cta: {wide: {x: 0.3, y: 0.66, w: 0.4, h: 0.14}, tall: {x: 0.12, y: 0.62, w: 0.68, h: 0.1}},
+  endCard: {wide: WHOLE, tall: WHOLE},
+  diagram: {wide: {x: 0.08, y: 0.22, w: 0.84, h: 0.5}, tall: {x: 0.08, y: 0.16, w: 0.8, h: 0.56}},
+  character: {wide: {x: 0.36, y: 0.24, w: 0.28, h: 0.62}, tall: {x: 0.2, y: 0.34, w: 0.56, h: 0.46}},
+  logo: {wide: {x: 0.82, y: 0.05, w: 0.13, h: 0.12}, tall: {x: 0.66, y: 0.09, w: 0.2, h: 0.08}},
+};
+
+const isTall = (format: Format) => format === 'portrait' || format === 'vertical';
+
+/**
+ * The box, crop and focus of a layer in one shape. A per-format override wins. Without one, a column made for a
+ * wide frame (side by side) becomes a row in a tall frame, so it is not squeezed into a strip.
+ */
+export const reframe = (layer: Layer, format: Format) => {
+  const over = layer.formats?.[format];
+  let box = over?.box;
+  if (!box && layer.box) {
+    const b = layer.box;
+    box = isTall(format) && b.w <= 0.6 && b.h >= 0.6 && b.w < 1 ? {x: 0, y: b.x, w: 1, h: b.w} : b;
+  }
+  return {box, crop: over?.crop ?? layer.crop ?? WHOLE, focus: over?.focus ?? layer.focus ?? {x: 0.5, y: 0.5}};
+};
+
+/** The final box of a layer: responsive default, then kept inside the safe edges and clear of captions if it matters. */
+export const layerBox = (layer: Layer, format: Format, size: Size, captions: boolean): Box => {
+  const box = reframe(layer, format).box ?? DEFAULTS[layer.type]?.[isTall(format) ? 'tall' : 'wide'] ?? WHOLE;
+  return isKeyGraphic(layer) ? fitInto(box, contentArea(format, size, captions)) : box;
+};
+
+export const toPixels = (box: Box, size: Size): Box => ({x: box.x * size.width, y: box.y * size.height, w: box.w * size.width, h: box.h * size.height});
+
+/**
+ * How a source sits in its rectangle. `focus` is a point of the whole source that cover framing keeps as near the
+ * middle as the edges allow. `shown` is the visible frame and `media` the whole source behind it, in pixels.
+ */
+export const mediaGeometry = (source: Size, rect: Box, {fit = 'cover', crop = WHOLE, focus = {x: 0.5, y: 0.5}}: {fit?: string; crop?: Box; focus?: {x: number; y: number}} = {}) => {
+  const aspect = (source.width * crop.w) / (source.height * crop.h);
+  const w = fit === 'contain' ? Math.min(rect.w, rect.h * aspect) : Math.max(rect.w, rect.h * aspect);
+  const h = w / aspect;
+  const place = (room: number, length: number, at: number) => (length <= room ? (room - length) / 2 : clamp(room / 2 - clamp(at, 0, 1) * length, room - length, 0));
+  return {
+    shown: {x: place(rect.w, w, (focus.x - crop.x) / crop.w), y: place(rect.h, h, (focus.y - crop.y) / crop.h), w, h},
+    media: {x: (-crop.x * w) / crop.w, y: (-crop.y * h) / crop.h, w: w / crop.w, h: h / crop.h},
+  };
+};
+
+const CHAR = 0.56; // average glyph width of the bundled sans faces, in em
+const lineCount = (text: string, perLine: number) => text.split('\n').reduce((lines, paragraph) => {
+  let n = 1, used = 0;
+  for (const word of paragraph.split(/\s+/)) {
+    const next = used ? used + 1 + word.length : word.length;
+    if (next > perLine && used) { n++; used = word.length; } else used = next;
+  }
+  return lines + n;
+}, 0);
+
+/** The largest size up to `max` at which the text fits the rectangle. An estimate, checked again by eye at review. */
+export const fitText = (text: string, rect: {w: number; h: number}, max: number, min = 20, lineHeight = 1.18) => {
+  const longest = Math.max(1, ...text.split(/\s+/).map((w) => w.length));
+  for (let size = max; size > min; size -= 2) {
+    const perLine = Math.floor(rect.w / (size * CHAR));
+    if (longest <= perLine && lineCount(text, perLine) * size * lineHeight <= rect.h) return size;
+  }
+  return min;
+};
+
+export const captionChars = (format: Format, size: Size) => Math.floor((captionBand(format, size).w * size.width - 60) / (captionSize(format) * CHAR));
+
+/** Splits long cues so each fits two lines, sharing the time by length. */
+export const wrapCues = (cues: Cue[], perLine: number): Cue[] => cues.flatMap((cue) => {
+  const parts: string[] = [];
+  let part = '';
+  for (const word of cue.text.split(/\s+/).filter(Boolean)) {
+    const next = part ? `${part} ${word}` : word;
+    if (part && lineCount(next, perLine) > CAPTION_LINES) { parts.push(part); part = word; } else part = next;
+  }
+  if (part) parts.push(part);
+  const total = parts.reduce((n, p) => n + p.length, 0);
+  let start = cue.start, used = 0;
+  return parts.map((text) => {
+    used += text.length;
+    const end = cue.start + ((cue.end - cue.start) * used) / total;
+    const out = {start, end, text};
+    start = end;
+    return out;
+  });
+});

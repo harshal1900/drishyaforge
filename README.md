@@ -1,6 +1,6 @@
 # DrishyaForge
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="assets/svg/drishyaforge-logo-horizontal-light-purple.svg"><img alt="DrishyaForge" src="assets/svg/drishyaforge-logo-horizontal-purple.svg" width="360"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="assets/svg/drishyaforge-horizontal-light-purple.svg"><img alt="DrishyaForge" src="assets/svg/drishyaforge-horizontal-purple.svg" width="360"></picture>
 
 **Any idea. Any agent. Any story.**
 
@@ -41,6 +41,16 @@ Try the bundled example, no agent needed:
 ```bash
 npm run video -- examples/solar-system
 ```
+
+## Studio, agents and editing your own footage
+
+New and **not yet run or tested**: a project engine that edits your clips and recordings, with a browser studio, a command line and an MCP server over the same files.
+
+```bash
+npm run web
+```
+
+See [the studio](docs/STUDIO.md), [architecture](docs/ARCHITECTURE.md), [using it from another project](docs/INTEGRATE.md), [MCP](docs/MCP.md) and [what works and what does not](docs/STATUS.md).
 
 ## Ask for things in plain words
 

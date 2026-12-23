@@ -1,0 +1,49 @@
+{
+ "name": "marketing",
+ "genre": "marketing",
+ "description": "A short offer or product story using your own pictures and footage.",
+ "audience": "potential customers",
+ "duration": {
+  "targetSeconds": 30
+ },
+ "formats": [
+  "portrait",
+  "landscape"
+ ],
+ "language": "en",
+ "voice": {
+  "voice": "am_puck",
+  "speed": 1
+ },
+ "style": {
+  "background": "grid",
+  "colors": {},
+  "typography": {}
+ },
+ "pacing": {
+  "leadSeconds": 0.2,
+  "gapSeconds": 0.25,
+  "tailSeconds": 1.8
+ },
+ "transition": "zoom",
+ "captions": {
+  "enabled": true,
+  "position": "bottom",
+  "size": 46,
+  "speakerNames": false
+ },
+ "audio": {
+  "music": {
+   "enabled": false,
+   "track": "calm",
+   "volume": 0.4,
+   "duckedVolume": 0.16,
+   "fadeInSeconds": 0.7,
+   "fadeOutSeconds": 1.4
+  },
+  "effects": {
+   "enabled": false,
+   "volume": 0.4
+  }
+ }
+}

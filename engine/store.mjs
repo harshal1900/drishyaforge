@@ -1,0 +1,177 @@
+// Projects on disk: immutable sources, one file per revision, and approvals bound to a revision's content hash.
+//   <dir>/<projectId>/meta.json, revisions/000001.json, approvals.json, sources/, jobs/, exports/
+import {createHash, randomBytes} from 'node:crypto';
+import {chmodSync, constants, copyFileSync, createReadStream, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
+import path from 'node:path';
+import {assertValid, emptyDocument, EngineError, ID, SCHEMA_VERSION} from './schema.mjs';
+import {applyOps, diffDocuments} from './ops.mjs';
+import {normalizeRights} from './assets/rights.mjs';
+
+const now = () => new Date().toISOString();
+const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
+export const writeJson = (file, value) => {
+  mkdirSync(path.dirname(file), {recursive: true});
+  const temporary = `${file}.${process.pid}.${randomBytes(3).toString('hex')}.tmp`;
+  writeFileSync(temporary, JSON.stringify(value, null, 2) + '\n');
+  renameSync(temporary, file);
+};
+
+/** Keys sorted, so the same content always has the same hash. */
+const stable = (value) => (Array.isArray(value) ? value.map(stable)
+  : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map((k) => [k, stable(value[k])])) : value);
+export const contentHash = (doc) => `sha256:${createHash('sha256').update(JSON.stringify(stable(doc))).digest('hex')}`;
+
+export const hashFile = async (file) => {
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(file)) hash.update(chunk);
+  return hash.digest('hex');
+};
+
+const slug = (name) => String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'project';
+const revisionFile = (n) => `${String(n).padStart(6, '0')}.json`;
+
+export const openStore = (dir) => {
+  const base = path.resolve(dir);
+  const folder = (id) => {
+    if (!ID.test(id ?? '')) throw new EngineError('NOT_FOUND', 'no such project');
+    return path.join(base, id);
+  };
+  const meta = (id) => {
+    const file = path.join(folder(id), 'meta.json');
+    if (!existsSync(file)) throw new EngineError('NOT_FOUND', `no project "${id}"`);
+    const value = readJson(file);
+    if (value.schemaVersion > SCHEMA_VERSION) throw new EngineError('NEWER_SCHEMA', `project "${id}" needs a newer engine`);
+    return value;
+  };
+  const saveMeta = (value) => writeJson(path.join(folder(value.id), 'meta.json'), {...value, updatedAt: now()});
+  const revision = (id, n) => {
+    const head = meta(id).head;
+    const wanted = n ?? head;
+    const file = path.join(folder(id), 'revisions', revisionFile(wanted));
+    if (!Number.isInteger(wanted) || !existsSync(file)) throw new EngineError('NOT_FOUND', `no revision ${wanted}`);
+    return readJson(file);
+  };
+
+  /** Writes the next revision. `wx` makes two writers from the same base collide instead of overwriting. */
+  const commit = (id, doc, {baseRevision, author = 'human', summary = ''}) => {
+    const current = meta(id);
+    if (baseRevision !== current.head) throw new EngineError('REVISION_CONFLICT', `the project is at revision ${current.head}; read it again before changing it`);
+    const n = current.head + 1;
+    const record = {revision: n, parent: current.head || null, createdAt: now(), author, summary: String(summary).slice(0, 500), hash: contentHash(assertValid(doc)), doc};
+    const file = path.join(folder(id), 'revisions', revisionFile(n));
+    mkdirSync(path.dirname(file), {recursive: true});
+    try { writeFileSync(file, JSON.stringify(record, null, 2) + '\n', {flag: 'wx'}); } catch (error) {
+      if (error.code === 'EEXIST') throw new EngineError('REVISION_CONFLICT', 'another change was saved first; read the project again');
+      throw error;
+    }
+    saveMeta({...current, head: n});
+    return record;
+  };
+
+  const approvalsFile = (id) => path.join(folder(id), 'approvals.json');
+  const approvals = (id) => (existsSync(approvalsFile(id)) ? readJson(approvalsFile(id)) : []);
+
+  const store = {
+    dir: base,
+    projectDir: (id) => { meta(id); return folder(id); },
+    create({name = 'Untitled', brief} = {}) {
+      const doc = assertValid(emptyDocument(brief)); // before any folder exists, so a bad brief leaves nothing behind
+      const id = `${slug(name)}-${randomBytes(3).toString('hex')}`;
+      mkdirSync(folder(id), {recursive: true});
+      saveMeta({schemaVersion: SCHEMA_VERSION, id, name: String(name).slice(0, 120), createdAt: now(), archived: false, head: 0});
+      commit(id, doc, {baseRevision: 0, summary: 'Created'});
+      return store.get(id);
+    },
+    list({includeArchived = false} = {}) {
+      if (!existsSync(base)) return [];
+      return readdirSync(base).flatMap((id) => {
+        try { return [meta(id)]; } catch { return []; }
+      }).filter((m) => includeArchived || !m.archived).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    },
+    get(id, n) {
+      const record = revision(id, n);
+      return {...meta(id), revision: record.revision, hash: record.hash, summary: record.summary, author: record.author, doc: record.doc, approvals: approvals(id).filter((a) => a.hash === record.hash)};
+    },
+    rename: (id, name) => saveMeta({...meta(id), name: String(name).slice(0, 120)}),
+    archive: (id, archived = true) => saveMeta({...meta(id), archived: !!archived}),
+    duplicate(id, name) {
+      const source = revision(id);
+      const copy = store.create({name: name ?? `${meta(id).name} copy`});
+      const from = path.join(folder(id), 'sources');
+      if (existsSync(from)) {
+        mkdirSync(path.join(folder(copy.id), 'sources'), {recursive: true});
+        for (const file of readdirSync(from)) copyFileSync(path.join(from, file), path.join(folder(copy.id), 'sources', file));
+      }
+      commit(copy.id, source.doc, {baseRevision: 1, summary: `Duplicated from ${id}`});
+      return store.get(copy.id);
+    },
+    revisions(id) {
+      return Array.from({length: meta(id).head}, (_, i) => {
+        const {doc, ...record} = revision(id, i + 1);
+        return record;
+      });
+    },
+    propose(id, ops) {
+      const current = revision(id);
+      const next = applyOps(current.doc, ops);
+      return {baseRevision: current.revision, hash: contentHash(next), changes: diffDocuments(current.doc, next), doc: next};
+    },
+    apply(id, ops, options = {}) {
+      const current = revision(id);
+      commit(id, applyOps(current.doc, ops), {baseRevision: current.revision, ...options});
+      return store.get(id);
+    },
+    /** A restore is a new revision, so history is never rewritten. */
+    restore(id, n, options = {}) {
+      commit(id, revision(id, n).doc, {baseRevision: meta(id).head, summary: `Restored revision ${n}`, ...options});
+      return store.get(id);
+    },
+    /** Approval belongs to a person and to one exact content hash; any edit leaves it behind. */
+    approve(id, {revision: n, kind, by}) {
+      const record = revision(id, n);
+      if (!['preview', 'final', 'publish'].includes(kind)) throw new EngineError('BAD_REQUEST', 'kind must be preview, final or publish');
+      if (record.revision !== meta(id).head) throw new EngineError('STALE_APPROVAL', 'only the current revision can be approved');
+      if (typeof by !== 'string' || !by.trim()) throw new EngineError('BAD_REQUEST', 'say who approves');
+      const entry = {kind, revision: record.revision, hash: record.hash, by: by.slice(0, 80), at: now()};
+      writeJson(approvalsFile(id), [...approvals(id), entry]);
+      return entry;
+    },
+    isApproved: (id, kind, n) => {
+      const record = revision(id, n);
+      return approvals(id).some((a) => a.kind === kind && a.hash === record.hash);
+    },
+    /**
+     * Copies a file into the project as an immutable source. The original is only read.
+     * `inspect` returns media facts and rejects broken or unsupported files (engine/media).
+     */
+    async importAsset(id, file, {rights, inspect, origin = 'supplied', maxBytes = 4 * 1024 ** 3} = {}) {
+      const source = path.resolve(file);
+      const stat = existsSync(source) ? lstatSync(source) : null;
+      if (!stat?.isFile()) throw new EngineError('BAD_SOURCE', 'the source must be a regular file (not a link or folder)');
+      if (!stat.size || stat.size > maxBytes) throw new EngineError('BAD_SOURCE', `the source must be between 1 byte and ${maxBytes} bytes`);
+      const extension = path.extname(source).toLowerCase();
+      if (!/^\.[a-z0-9]{1,5}$/.test(extension)) throw new EngineError('BAD_SOURCE', 'the source needs a simple file extension');
+      const digest = await hashFile(source);
+      const current = revision(id);
+      const known = current.doc.assets.find((a) => a.sha256 === digest);
+      if (known) return {asset: known, project: store.get(id), reused: true};
+      const relative = `sources/${digest.slice(0, 16)}${extension}`;
+      const target = path.join(folder(id), relative);
+      mkdirSync(path.dirname(target), {recursive: true});
+      if (!existsSync(target)) copyFileSync(source, target, constants.COPYFILE_EXCL);
+      let facts;
+      try { facts = await inspect(target); } catch (error) {
+        rmSync(target, {force: true});
+        throw error;
+      }
+      chmodSync(target, 0o444);
+      const asset = {
+        id: `a-${digest.slice(0, 12)}`, ...facts, file: relative, sha256: digest, bytes: stat.size, origin,
+        name: path.basename(source).slice(0, 120), importedAt: now(), rights: normalizeRights(rights),
+      };
+      commit(id, applyOps(current.doc, [{op: 'addAsset', asset}]), {baseRevision: current.revision, summary: `Imported ${asset.name}`});
+      return {asset, project: store.get(id), reused: false};
+    },
+  };
+  return store;
+};

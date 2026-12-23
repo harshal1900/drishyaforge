@@ -103,7 +103,7 @@ export const Episode = ({timed = [], episode, take, stem, style, video, cast, pa
       ))}
       {!part && <div style={{position: 'absolute', left: 0, bottom: 0, height: 7, width: (width * frame) / durationInFrames, background: `linear-gradient(90deg, ${colors.blue}, ${colors.cyan})`}} />}
       {sounds.filter((s) => plays(s.layer)).map((s) => s.music
-        ? <Audio key={s.key} src={staticFile(s.src)} volume={(f) => musicVolume(f, speaking, durationInFrames, fps, s.music!)} loop />
+        ? <Audio key={s.key} src={staticFile(s.src)} volume={(f) => musicVolume(f, speaking, durationInFrames, fps, s.music!)} loop loopVolumeCurveBehavior="extend" />
         : <Sequence key={s.key} from={s.from}><Audio src={staticFile(s.src)} volume={s.volume} /></Sequence>)}
     </AbsoluteFill>
     </VideoContext.Provider>

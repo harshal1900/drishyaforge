@@ -10,6 +10,10 @@ Never request credentials, upload, post or publish. Keep the workspace, personal
 
 Read only the relevant section of workflow/TASKS.md for topics, resume, production stages or review. Report checks and gaps.
 
+## Revisable video projects (engine)
+
+For supplied footage or targeted revision use the engine and follow `skills/drishyaforge/SKILL.md` (MCP: `docs/MCP.md`; other repositories: `docs/INTEGRATE.md`). Change projects only through operations, against the revision you read. Approving a project preview is the person's act: never run the approve command or edit approval files.
+
 ## Publishing (optional, mock only)
 
 After the finished-video checkpoint, you may send an episode for review with `node publishing/cli.mjs submit <episode folder>`. Approval belongs to the person, on the review page: never approve, sign in, set the passphrase or edit the publishing database yourself. Nothing is really published; say so. Never switch on the live adapters, and never run `publishing/live.mjs` except `dry-run` (`publishing/LIVE.md`). See `publishing/README.md`.

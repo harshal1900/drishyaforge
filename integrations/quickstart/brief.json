@@ -1,0 +1,9 @@
+{
+  "genre": "explainer",
+  "goal": "Show three checks to make before sharing a video",
+  "audience": "first-time creators",
+  "durationTargetSeconds": 20,
+  "formats": ["vertical"],
+  "captions": {"enabled": true},
+  "narration": {"mode": "none"}
+}

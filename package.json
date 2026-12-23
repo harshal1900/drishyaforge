@@ -4,6 +4,20 @@
   "private": true,
   "license": "MIT",
   "type": "module",
+  "exports": {
+    ".": "./engine/index.mjs",
+    "./api": "./api/server.mjs",
+    "./brain": "./engine/brain/index.mjs",
+    "./jobs": "./engine/jobs.mjs",
+    "./schema": "./engine/schema.mjs",
+    "./store": "./engine/store.mjs",
+    "./timing": "./engine/timing.mjs",
+    "./worker": "./engine/worker.mjs",
+    "./workspace": "./scripts/lib/workspace.mjs",
+    "./redact": "./scripts/lib/jobs.mjs",
+    "./timeline/*": "./src/timeline/*",
+    "./package.json": "./package.json"
+  },
   "engines": {"node": ">=22.18"},
   "scripts": {
     "setup": "node scripts/setup.mjs",
@@ -19,6 +33,9 @@
     "capture": "node capture/capture.mjs",
     "studio": "node scripts/studio.mjs",
     "typecheck": "tsc --noEmit",
+    "df": "node engine/cli.mjs",
+    "mcp": "node mcp/server.mjs",
+    "api": "node api/server.mjs",
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
@@ -28,6 +45,7 @@
     "react-dom": "19.3.1"
   },
   "devDependencies": {
+    "esbuild": "0.28.1",
     "typescript": "5.9.3",
     "@types/react": "19.3.4"
   },

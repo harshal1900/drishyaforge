@@ -1,0 +1,8 @@
+# Untested example. Merge into your Codex configuration.
+[mcp_servers.drishyaforge]
+command = "node"
+args = ["/absolute/path/to/drishyaforge/mcp/server.mjs"]
+
+[mcp_servers.drishyaforge.env]
+DRISHYAFORGE_WORKSPACE = "/absolute/path/to/your-video-workspace"
+DRISHYAFORGE_IMPORT_ROOTS = "/absolute/path/to/your-project/footage"

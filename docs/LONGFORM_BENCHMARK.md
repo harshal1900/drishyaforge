@@ -70,6 +70,7 @@ The 80 s leaves a 10 s margin on one run, on this machine. Joining is now the la
 ## Open findings
 
 1. **Music ducking drifts after the first loop (present in the released engine).** The volume curve restarts every time the music loops (16 s for the calm track, 8 s for the playful one), so later dips do not follow the speech and the fade-in repeats. The direct mix copies this on purpose; fixing it changes how existing videos sound.
+   *Later (2026-12-23):* the code now follows the video's clock in both the renderer and the direct mix. Not yet run or listened to.
 2. **Scenes fade in but never fade out**, also already in the released engine.
 3. In 9:16, captions now cover the soil mound where the example's seedling grows. The phone-app margins are conventional values, not checked on a device or against platform rules.
 4. Any engine change discards every cached scene, and old cache files are never removed.

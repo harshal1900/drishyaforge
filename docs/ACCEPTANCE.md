@@ -1,52 +1,95 @@
-# Fresh-clone acceptance
+# Acceptance guide (to be run later)
 
-Independent acceptance of the local integration candidate (see [INTEGRATION_CANDIDATE.md](INTEGRATION_CANDIDATE.md)). Local only: do not push or merge. Use a machine with Node 22.18 or newer and a network connection for `npm ci`.
+**Nothing here has been run on the current code.** The 2026-12-23 work was development only: type checks, syntax checks, side-effect-free imports and a UI compile. No test, render, narration, browser session or provider call. Treat every item as NOT RUN until you record a result.
+
+Use a fresh clone, never your working folder. Node 22.18 or newer.
 
 ```bash
-git clone --branch integration/candidate-local --single-branch <path to the canonical drishyaforge checkout> ~/df-acceptance
+git clone https://github.com/harshal1900/drishyaforge.git ~/df-acceptance
+```
+
+```bash
 cd ~/df-acceptance
-git rev-parse HEAD        # must equal the candidate SHA you were given
+git rev-parse HEAD        # record it; every result belongs to this commit
 git status --short        # must print nothing
 ```
 
 ## 1. Install and static checks
 
+`npm run setup` downloads about 1.5 GB. Approve it before running.
+
 ```bash
-npm ci                    # downloads dependencies from the lockfile
-npm run doctor            # voice model and capture are optional; the fixture below needs neither
+npm run setup
+npm ci --ignore-scripts --prefix mcp
+npm run doctor
 npm run typecheck
-npm test                  # expect every test to pass; the count is in INTEGRATION_CANDIDATE.md
 ```
 
-## 2. Chromium layout check
+## 2. Tests
 
 ```bash
-npm --prefix capture ci   # installs Playwright 1.66.0 (lockfile)
-npx --prefix capture playwright install chromium   # only if the browser is not already present (about 150 MB)
-NODE_PATH=$PWD/capture/node_modules node --test capture/compare.test.mjs
+npm test
+npm --prefix publishing test
+npm --prefix publishing run demo
+node --test capture/compare.test.mjs     # needs: npm --prefix capture ci, and Playwright Chromium
+npm audit
+npm audit --prefix mcp
+npm audit --prefix tts
 ```
 
-Expect 3 passing shapes: portrait, vertical, landscape.
+The new tests under `test/` have never run, so expect to find mistakes in the tests as well as in the code. Record each failure; do not weaken an assertion to pass.
 
-## 3. Synthetic render, preflight and job record
+The voice add-on finding has its own steps: [VA-001.md](VA-001.md).
 
-Small and offline: no voice model, no downloads. Writes only to the ignored `workspace/`.
+## 3. Existing episode workflow (regression)
 
 ```bash
+npm run validate -- examples/solar-system
+npm run video -- examples/solar-system
+npm run thumbnails -- examples/solar-system
 node scripts/acceptance-fixture.mjs acc
-npm run validate -- episodes/acc
-npm run video -- episodes/acc landscape     # about 1 minute; five PASS lines expected
-node scripts/preflight.mjs episodes/acc     # "Technical preflight PASS"; creative review stays pending
-npm run jobs                                # lists the job as done
-npm run jobs -- <job id>                    # state done, four artifacts
+npm run video -- episodes/acc landscape
+node scripts/preflight.mjs episodes/acc
+npm run jobs
 ```
 
-Check the artifacts yourself: for each entry in the job's `artifacts`, the file at `workspace/<path>` must have the recorded byte size and SHA-256 (`shasum -a 256 <file>`, prefix `sha256:`).
+Two intended changes: music ducking now follows the video clock across music loops, and `scripts/chunks.mjs` renders every requested format and invalidates fewer scenes. Listen for the first; rebuild twice and edit one line for the second.
 
-## 4. By eye and ear (not automated)
+## 4. Project engine, studio and agents
 
-Open `workspace/outputs/acc/acc-landscape.mp4`: the left picture should show only green over yellow (the right half of a four-colour pattern), the clip should change colour, and the camera should zoom in on the left picture during the second line and back out in the third. Captions only; there is no speech. A person must judge layout, captions and any sound with real episodes before approving; that part is not covered here.
+```bash
+npm run web      # http://127.0.0.1:4317
+npm run df       # lists the commands
+```
 
-## 5. Report
+Journey to check in the studio, then repeat with `npm run df` and through an MCP client ([MCP.md](MCP.md)); all three must show the same revisions and jobs:
 
-Record the SHA tested, Node and OS versions, each command's result and anything that differed. Open item: VA-001 and the synchronized-audio listening review are outside this fixture.
+1. Create a project, choose one format, upload your own clip, record its rights.
+2. Start from a template or ask for a plan. Nothing changes until you apply it.
+3. Paste a transcript, preview the suggested cuts, apply, undo.
+4. Render a preview. Watch it. Cancel a second render midway.
+5. Try a final render before approving: it must be refused. Approve, then render the final.
+6. Edit one scene: the approval must no longer apply, and only that scene should be redrawn.
+7. Download video, captions, poster, credits and manifest.
+
+## 5. Creative scenarios
+
+Each needs a person to watch and listen. Use your own or rights-cleared material. Do not reuse the reference restaurant or creator footage. Standards: [CREATIVE_STANDARDS.md](CREATIVE_STANDARDS.md).
+
+| Id | Scenario | Must show | Result |
+| --- | --- | --- | --- |
+| A | Noise-cancelling explainer, 60 to 75 s | Fix the rejected version's defects: believable imagery, an emotional arc, audible train noise, the same music before and after the illustrated reduction, natural narration; label illustrations | NOT RUN |
+| B | Technical tutorial, about 90 s | A real failing then passing test, genuine terminal and editor output, readable on a phone | NOT RUN |
+| C | "A Robot's First Joke", 45 to 60 s, 9:16 | Consistent characters, distinct voices, comic timing, ducking | NOT RUN |
+| D | Mock publishing | Version-bound approval, cancel, no duplicates; nothing real is published | NOT RUN |
+| E | Long form, about 5 then 15 minutes | Continuity, resume, one-scene rebuild, measured time and memory | NOT RUN |
+| E2 | Same 30 s metal-versus-wood spoon brief in separate Claude and Codex sessions | Compare contracts and outputs | NOT RUN |
+| F | Edit of your own 30 to 45 s talking-head and screen recording | Source untouched, speech in sync, no cut inside a word, inserts, picture-in-picture, targeted revision | NOT RUN |
+| G | One product or food ad from your photos or clips | Product fidelity, hero shots, motion, tagline and call to action, rights | NOT RUN |
+| H | Studio and hosted readiness | Keyboard use, mobile layout, cancel and retry, tenant isolation, private downloads, quota and mock billing events; live model providers only with your say-so and a cost limit | NOT RUN |
+
+For each, record the commit, commands, `ffprobe` and loudness figures (target about -16 LUFS, peak at most -1 dBTP), representative frames, caption checks and your notes.
+
+## 6. Earlier results
+
+Results for older commits stay with those commits: see [INTEGRATION_CANDIDATE.md](INTEGRATION_CANDIDATE.md) and [COMPATIBILITY.md](COMPATIBILITY.md). They say nothing about this code.

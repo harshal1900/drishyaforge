@@ -23,6 +23,9 @@ export const genres: Record<string, string[]> = {
   presentation: ['story', 'compare', 'architecture', 'closing'],
   documentary: ['story', 'closing'],
   'character-story': ['dialogue', 'closing'],
+  // Cinematic and vertical ads are templates of the project engine (engine/templates); these cover episode files.
+  marketing: ['story', 'appdemo', 'recording', 'closing'],
+  creator: ['story', 'recording', 'closing'],
 };
 
 /** Reasons why these scenes cannot be rendered in these shapes. */

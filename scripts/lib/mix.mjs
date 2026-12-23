@@ -1,5 +1,5 @@
 // Mixes a video's soundtrack straight from its sound files, in seconds instead of replaying the video in a browser.
-// It follows what the renderer does: the same cues, volume per frame, and a music curve that restarts with each loop.
+// It follows what the renderer does: the same cues and volume per frame. Music loops; its curve follows the video's clock.
 import {readFileSync, renameSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {musicVolume} from '../../src/studio/profile.ts';
@@ -90,9 +90,10 @@ export const mix = (props, timed, frames, out) => {
       continue;
     }
     const loopFrames = Math.floor((l.length / RATE) * fps), loop = Math.round(loopFrames * perFrame);
-    const curve = Float32Array.from({length: loopFrames}, (_, f) => musicVolume(f, speaking, frames, fps, s.music));
+    // One gain per video frame, so dips and fades stay on the speech however often the file repeats.
+    const curve = Float32Array.from({length: frames}, (_, f) => musicVolume(f, speaking, frames, fps, s.music));
     for (let i = 0; i < total; i++) {
-      const j = i % loop, v = curve[Math.min(loopFrames - 1, Math.floor(j / perFrame))];
+      const j = i % loop, v = curve[Math.min(frames - 1, Math.floor(i / perFrame))];
       left[i] += l[j] * v;
       right[i] += r[j] * v;
     }

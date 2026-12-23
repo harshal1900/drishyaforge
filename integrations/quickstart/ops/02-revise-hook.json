@@ -1,0 +1,4 @@
+[
+  {"op": "updateLayer", "sceneId": "hook", "layerId": "hook-title", "changes": {"text": "Three checks before you share"}},
+  {"op": "updateScene", "sceneId": "hook", "changes": {"duration": 3}}
+]

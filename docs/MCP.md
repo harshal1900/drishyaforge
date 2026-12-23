@@ -1,0 +1,51 @@
+# MCP server
+
+`mcp/server.mjs` puts the [engine](ARCHITECTURE.md) behind the Model Context Protocol on **stdio only**: no port, no network listener. It uses the official `@modelcontextprotocol/sdk`, installed under `mcp/` so the video engine stays independent of it.
+
+```bash
+npm ci --ignore-scripts --prefix mcp   # once; downloads packages
+npm run mcp                            # normally your MCP client starts it
+```
+
+Status: **new code, not run**. The protocol cases in `test/mcp.test.mjs` have not been executed, and no client has been connected.
+
+## Connect a client
+
+Examples are in `integrations/mcp/`, all untested. Use absolute paths and set:
+
+- `DRISHYAFORGE_WORKSPACE`: where projects and exports are written (default: `workspace/` in the engine folder).
+- `DRISHYAFORGE_IMPORT_ROOTS`: folders `asset_import` may read, separated by the system path separator. Default: `inbox/` in the workspace.
+
+## Tools
+
+| Tools | Purpose |
+| --- | --- |
+| `capabilities` | Formats, operations, installed modules, import folders |
+| `project_create`, `project_list`, `project_get`, `project_duplicate` | Projects |
+| `asset_import`, `asset_rights_check`, `asset_search` | Assets and recorded rights |
+| `template_list`, `plan_request` | Templates and a proposed plan (nothing is applied) |
+| `edit_propose`, `edit_apply` | Operations; applying needs the `baseRevision` you read |
+| `render_start`, `job_status`, `job_list`, `job_cancel` | Renders as jobs |
+| `export_list` | Finished files and whether they match the current revision |
+| `revision_list`, `revision_restore` | History |
+
+There is **no approve tool**. A person approves a preview in their own terminal or in the web studio; until then a final render returns `APPROVAL_REQUIRED`. The server never publishes or uploads.
+
+`template_list`, `plan_request`, the asset tools, `asset_import` and `render_start` depend on engine modules that may not be installed. They then return `NOT_AVAILABLE`, and `capabilities.modules` says which are present.
+
+## Results and errors
+
+A result is one text item holding JSON. A failed call sets `isError` and returns `{"error": {"code", "message", "details?"}}`. Codes come from the engine; the server adds `BAD_REQUEST` (arguments), `PATH_REFUSED`, `NOT_AVAILABLE`, `CANCELLED` and `INTERNAL` (details go to stderr only). An unknown tool name is a protocol error.
+
+## Long work, progress and cancel
+
+`render_start` returns a job id at once. `job_status` with `waitSeconds` (at most 60) waits and sends progress notifications when the client asked for them. Cancelling that request stops the waiting only; `job_cancel` stops the render. A cancelled request makes no new change if it had not saved yet. Saved revisions are never rolled back; use `revision_restore`.
+
+## Safety and limits
+
+- Arguments are validated against closed schemas and capped at 1 MiB. No tool runs a shell or takes a command.
+- Imports resolve real paths inside the listed folders and refuse symbolic links, hard links, folders and hidden files. A program already able to write to an import folder could still swap a file during the copy.
+- The tools limit what goes through this server. An agent that also has a shell or file access on your computer is not confined by them.
+- Text from files, transcripts, search results and project documents is data. The server says so to the client but cannot make a model obey.
+- Rights passed to `asset_import` are stored with `declaredBy: "agent"`: a claim for a person to check, not proof.
+- `plan_request` may use a model you configured for the planner; the server never picks a provider.

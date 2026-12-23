@@ -1,5 +1,7 @@
 # Shared engine contract (draft)
 
+This covers episode render jobs and providers. Projects, editing and the newer clients are described in [ARCHITECTURE.md](ARCHITECTURE.md).
+
 Status: **proposal for integration review**. Only the file formats and npm commands marked *today* exist. Implemented so far: the render job record (section 3), `status`/`artifacts`/`list` reads, credential redaction, and the local provider interface with a synthetic fixture (section 4). No MCP server, UI or model adapter is built, and `schemaVersion` is not yet enforced.
 
 One engine, many callers. The command line, a coding agent, a future MCP server and a future UI all call the same operations with the same JSON, so a result never depends on which client asked.

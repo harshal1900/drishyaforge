@@ -1,0 +1,41 @@
+# Audio, voice and supplied media
+
+Code: `engine/media/`, `engine/audio/`. Nothing here has been run on real media yet; see "Not verified".
+
+## Importing files
+
+`probe(file)` in `engine/media/probe.mjs` reads the file's signature and requires it to match the extension. Accepted: PNG, JPEG, WebP, GIF; MP4, MOV, M4V, WebM, MKV; WAV, MP3, M4A, AAC, FLAC, OGG, Opus; TTF, OTF, WOFF, WOFF2; TXT, MD, SRT, VTT, JSON. Refused with `BAD_MEDIA`: archives, SVG, anything else, and files over the limits in `LIMITS` (size, 4 hours, 8192 px for video, 16384 px and 80 megapixels for images). Video and audio facts come from Remotion's ffprobe, limited to local files.
+
+`engine/media/transform.mjs` builds argument arrays for proxy, constant-frame-rate and audio-extract copies. Outputs are always new files.
+
+## Transcripts and cuts
+
+- `transcriptOps(assetId, text, format)` turns SRT, VTT or word-timing JSON into a `setTranscript` operation. JSON may be `[{word,start,end}]`, `{words}` or `{segments}`.
+- No transcription tool is included. `registerTranscriber` accepts a local adapter for a tool already installed; otherwise the capability reports unavailable.
+- `proposeCuts(segments, {sceneId, layerId, from, to})` proposes `cutSourceRanges` for long silences, fillers (um, uh, erm) and immediate restarts. It never takes part of a word, leaves a longer pause after a sentence, and gives up a cut rather than lose a short word. Applying it makes a new revision, so it can be undone. Without word timings only gaps between segments are cut. Review repeats: they can be deliberate. `proposeCutOps(doc, assetId)` covers every scene using a clip.
+
+## Voice
+
+`voiceCapabilities(backend)` says what a backend can perform.
+
+| Delivery | Kokoro (local, default `am_puck`) | Your own recording | Expressive provider |
+| --- | --- | --- | --- |
+| conversational | yes | yes | if it lists it |
+| quiet, whisper, excited, serious, sad, emphatic | no | yes | if it lists it |
+
+Kokoro offers voice, speed (0.5 to 2) and pauses between lines. Emphasis works only through wording and punctuation. Volume or speed changes are never presented as an emotion. No expressive provider is included; `registerExpressiveProvider` accepts local, free ones, and a named person has to enable it. Voice cloning needs a consent record (speaker, by, date, scope) and a provider that declares it.
+
+Hear one line: `node engine/audio/preview.mjs --text "Hello there." --voice am_puck --speed 1` (needs the voice add-on).
+
+## Mixing
+
+- `planMix(doc)` lists every sound on the edited timeline with gain, fades and ducking; `trackGain(plan, track, seconds)` is the curve a renderer follows. Targets come from `doc.audio.mix` (default -16 LUFS, -1 dBTP, duck -12 dB). Music ducks under narration and transcribed speech. A clip's own sound ducks under narration unless the project uses the original voice. A clip without a transcript raises a warning.
+- The ducking level is relative to each file's own loudness. Check speech against music by ear or measurement.
+- `loudnormFilter`, `measureArgs` and `parseLoudnorm` build a two-pass EBU R128 normalisation.
+- Remotion's ffmpeg has `loudnorm` but no `highpass`, `afftdn` or `equalizer`, so noise reduction and EQ return `UNSUPPORTED` unless you pass the filter list of a full ffmpeg you installed. Clean-up writes a new file.
+
+In episode videos, looping music now keeps its ducking and fades on the video's clock (`scripts/lib/mix.mjs` and `src/Episode.tsx`). Before, the curve restarted with each loop, so videos longer than the music track sound different now.
+
+## Not verified
+
+No ffmpeg, ffprobe, narration or render was run; the tests in `test/media-intake.test.mjs`, `test/audio-planning.test.mjs` and `test/audio-ducking.test.mjs` were written but not run. To verify later: run the tests, import one real file of each type, compare ffprobe output for rotated phone footage, listen to a looped-music render past two loops, and measure loudness and true peak of an export.

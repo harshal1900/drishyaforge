@@ -1,0 +1,46 @@
+# Use DrishyaForge from your own project
+
+One engine checkout serves any number of projects. Nothing is copied into them except, if you like, the small agent skill. No LLM API key is needed: your own coding agent does the thinking, and rendering is local.
+
+Status: **new and not run end to end**. See the [quick start](../integrations/quickstart/README.md) for an example to try.
+
+## 1. Install once
+
+```bash
+git clone <this repository> drishyaforge
+cd drishyaforge
+npm run doctor                          # then follow its setup advice (a download of about 1.5 GB)
+npm ci --ignore-scripts --prefix mcp    # only for the MCP server
+```
+
+Node 22.18 or newer.
+
+## 2. Point your project at it
+
+Set `DRISHYAFORGE_HOME` (the checkout) and `DRISHYAFORGE_WORKSPACE` (a folder for this project's video work, outside the checkout; add it to your project's `.gitignore`).
+
+- **Agent with MCP** (Claude Code, Claude Desktop, Gemini CLI, Codex and others): adapt a [connection example](../integrations/README.md).
+- **Agent with a terminal**: it calls `node "$DRISHYAFORGE_HOME/engine/cli.mjs"`.
+- **Your own Node code**: import the API by path or through a local link (`npm install --ignore-scripts /path/to/drishyaforge` creates one).
+
+```js
+import {createEngine} from 'drishyaforge/engine/index.mjs';
+
+const engine = createEngine({dir: '/path/to/projects'});
+const project = engine.createProject({name: 'Launch teaser', brief: {formats: ['vertical']}});
+engine.applyEdit(project.id, operations, {baseRevision: project.revision, author: 'agent'});
+```
+
+Input is validated against `schemaVersion` 1; results are plain JSON; failures are `EngineError` with a stable `code`. See [the document format](ARCHITECTURE.md).
+
+## 3. Give your agent the instructions
+
+Copy or link `skills/drishyaforge/` into the place your agent reads skills (Claude Code: `.claude/skills/drishyaforge/`). For other agents, add the [example instructions](../integrations/quickstart/AGENTS.md) to your `AGENTS.md`, and keep a `CLAUDE.md` that imports it with `@AGENTS.md`. Behaviour with any particular agent has not been verified.
+
+## 4. Make and revise a video
+
+Ask, for example: "Use DrishyaForge to make a 20 second vertical video from `notes.md`." The agent creates a project, shows its plan, renders a preview and waits. You watch and listen, approve it yourself, and ask for targeted changes by scene. Each change is a new revision and needs a new approval.
+
+## Output and recovery
+
+Exports are in `<workspace>/projects/<id>/exports/<jobId>/`. Sources are copied into the project and never altered. To resume, list projects and jobs; to undo, restore a revision. The optional [publishing add-on](../publishing/README.md) is mock only and does not take project exports.

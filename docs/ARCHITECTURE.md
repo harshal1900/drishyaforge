@@ -1,0 +1,43 @@
+# Architecture
+
+One engine, many callers. The existing episode pipeline (`scripts/`, `src/`) is unchanged; the project engine in `engine/` adds editing of supplied footage, revisions, approvals and a browser studio on top of the same Remotion, FFmpeg and voice tools.
+
+```
+CLI (engine/cli.mjs)   MCP (mcp/)   Web studio (webstudio/)   AI planner (engine/brain/)
+                          \            |            /
+                            engine/index.mjs  (createEngine)
+        schema · ops · timing · store (revisions, approvals, sources) · jobs -> worker
+                                        |
+          render/ (compile + Remotion composition in src/timeline/) · media/ · audio/ · assets/
+```
+
+## Project document (schemaVersion 1)
+
+Defined and checked in [schema.mjs](../engine/schema.mjs). Times are seconds; boxes are fractions 0 to 1.
+
+- `brief`: `genre`, `goal`, `audience`, `durationTargetSeconds`, `formats[]`, `language`, `style`, `captions{enabled}`, `narration{mode,voice,speed,delivery}`, `brand{name,colors{primary,secondary,background,text},font,logoAssetId,tagline,cta}`.
+- `assets[]`: `id`, `kind` (video, image, audio, font, document), `file` (relative to the project), `sha256`, `bytes`, `width`, `height`, `duration`, `fps`, `hasAudio`, `origin`, `rights`.
+- `timeline.scenes[]`: `id`, `title`, `role`, `duration`, `transitionIn{type,seconds}`, `layers[]`, `narration[]`.
+- Layer (back to front): `id`, `type`, `assetId`, `text`, `highlight[]`, `at`, `duration`, `in`, `speed`, `freezeAt`, `volume`, `muted`, `box`, `crop`, `fit` (cover, contain), `focus{x,y}`, `zoom[{t,scale,x,y}]`, `opacity`, `mask` (none, circle, rounded), `enter`, `exit`, `colorGrade` (none, warm, cool, moody, vivid), `formats{<format>:{box,crop,focus}}`.
+- Narration line: `id`, `text`, `at`, `seconds`, `voice`, `speed`, `delivery`, `emphasis[]`, `pauseAfter`, `assetId` (recorded take).
+- `audio`: `music[]` and `sfx[]` items `{id, assetId, start, gainDb, fadeIn, fadeOut, loop}`, `mix{duckDb,targetLufs,truePeakDb}`.
+- `transcripts{assetId:{source, segments[{start,end,text,words?}]}}` in source time.
+
+## Rules
+
+- Changes are [operations](../engine/ops.mjs). `propose` shows them; `apply` makes a new revision. Nothing edits a revision or a source file.
+- Approval is a person's act on one content hash. A final render needs an approved preview. Publishing stays outside the engine.
+- Errors are `EngineError` with a stable `code`.
+- Rendering only produces the formats asked for.
+
+## Module contracts
+
+| Module | Exports |
+| --- | --- |
+| `engine/media/probe.mjs` | `probe(file)` → `{kind,width?,height?,duration?,fps?,hasAudio?}`; throws `EngineError('BAD_MEDIA')` |
+| `engine/render/index.mjs` | `render({projectDir,doc,formats,quality,outDir,signal,onProgress})` → `[{name,kind,format?,bytes,sha256}]`, files written in `outDir` |
+| `engine/brain/index.mjs` | `planRequest({project,request,provider?})` → `{ops,questions,explanation,provider}`; never applies |
+| `engine/assets/index.mjs` | `checkRights(rights,intent)`, `searchAssets(query,options)`, `creditsFor(doc)` |
+| `engine/audio/index.mjs` | `voiceCapabilities(backend)`, `planMix(doc)`, `proposeCuts(segments,options)` |
+
+The renderer computes its own gains in `src/timeline/audio.ts`; `planMix` is a planning view that is not yet its input. Keep the two rules in step, or merge them.

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+Written 2026-12-23 and not yet run or tested ([status](docs/STATUS.md)):
+
+- Project engine with revisions, approvals and a render queue; editing of supplied footage; motion templates.
+- Browser studio, command line, MCP server, portable agent skill, offline and optional model planner.
+- Media checks, transcript import, cut suggestions, rights records, hosted-mode foundations.
+- Music ducking now follows speech across music loops; chunked rendering honours every requested format.
+
 - Your episodes, outputs, history, preferences and cache now live in one ignored `workspace/` folder (configurable); the engine writes nothing else into the repository.
 - Project logo files and local agent tools (guides, skills, commit checks).
 

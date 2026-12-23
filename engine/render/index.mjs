@@ -1,0 +1,188 @@
+// Renders a project document into the chosen formats. Each scene is rendered on its own and kept, the sound is
+// mixed once over the whole timeline, and the two are joined without re-encoding the picture.
+import {existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, statSync, utimesSync, writeFileSync} from 'node:fs';
+import path from 'node:path';
+import {creditsText} from '../assets/rights.mjs';
+import {cuesFor, sceneFrames, sliceScene, totalFrames} from '../../src/timeline/plan.ts';
+import {EngineError} from '../schema.mjs';
+import {contentHash, hashFile} from '../store.mjs';
+import {toSrt, toTranscriptText, toVtt, totalSeconds} from '../timing.mjs';
+import {normalize} from './audio.mjs';
+import {engineHash, prune, segmentKey} from './cache.mjs';
+import * as heavy from './heavy.mjs';
+import {addNarration} from './narration.mjs';
+import {checkRequest, stageAssets, usedAssets} from './preflight.mjs';
+
+// Preview draws at 0.6 of full size: every shape still has even sides, which H.264 needs.
+export const QUALITY = {preview: {scale: 0.6, crf: 30, audioBitrate: '128k'}, final: {scale: 1, crf: 18, audioBitrate: '320k'}};
+const DEFAULT_TIMEOUT_MS = 6 * 3600 * 1000;
+
+const credits = async (doc, creditsFor) => {
+  let make = creditsFor;
+  if (!make) {
+    try { make = (await import('../assets/index.mjs')).creditsFor; } catch (error) { if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error; }
+  }
+  if (make) {
+    const made = await make(doc);
+    return typeof made === 'string' ? made : creditsText(made);
+  }
+  // Without the asset library, list exactly what the import recorded and nothing more.
+  return ['Sources used (rights as recorded at import):', ...usedAssets(doc).map((a) =>
+    `- ${a.name ?? a.id}: ${[a.rights?.creator, a.rights?.license, a.rights?.sourceUrl, a.rights?.attribution].filter(Boolean).join(', ') || a.rights?.status || 'unverified'}`)].join('\n') + '\n';
+};
+
+export const posterFrame = (doc) => {
+  const scenes = sceneFrames(doc);
+  const chosen = ['hero', 'hook', 'payoff', 'reveal'].map((role) => scenes.find((s) => s.scene.role === role)).find(Boolean) ?? scenes[0];
+  // Late enough that entrances have finished.
+  return chosen.from + Math.min(chosen.frames - 1, Math.round(chosen.frames * 0.7));
+};
+
+/**
+ * `{projectDir, doc, formats, quality, outDir, signal, onProgress, concurrency, timeoutMs}` to
+ * `[{name, kind, format?, bytes, sha256}]`, every file written in `outDir`. `deps` replaces heavy steps in tests.
+ */
+export const render = async (options, deps = {}) => {
+  const {projectDir, doc, quality = 'preview', outDir, signal, onProgress = () => {}} = options;
+  const d = {createRenderer: heavy.createRenderer, ffmpeg: heavy.ffmpeg, synthesize: heavy.synthesize, engineHash, ...deps};
+  const formats = checkRequest({doc, formats: options.formats, quality});
+  const settings = QUALITY[quality];
+  const concurrency = options.concurrency ?? (Number(process.env.DRISHYAFORGE_CONCURRENCY) || undefined);
+  const timeoutMs = options.timeoutMs ?? (Number(process.env.DRISHYAFORGE_RENDER_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS);
+
+  const control = new AbortController();
+  const cancel = () => control.abort(new EngineError('CANCELLED', 'the render was cancelled'));
+  if (signal?.aborted) cancel(); else signal?.addEventListener('abort', cancel, {once: true});
+  const timer = setTimeout(() => control.abort(new EngineError('RENDER_TIMEOUT', `the render took longer than ${timeoutMs} ms`)), timeoutMs);
+  const check = () => { if (control.signal.aborted) throw control.signal.reason; };
+  /** Returns as soon as the job is stopped, even if a step such as bundling cannot be interrupted. */
+  const step = (work) => new Promise((resolve, reject) => {
+    if (control.signal.aborted) return reject(control.signal.reason);
+    const stop = () => reject(control.signal.reason);
+    control.signal.addEventListener('abort', stop, {once: true});
+    Promise.resolve().then(work).then(resolve, reject).finally(() => control.signal.removeEventListener('abort', stop));
+  });
+
+  const cacheDir = path.join(projectDir, 'cache');
+  let workDir, renderer;
+  try {
+    check();
+    mkdirSync(cacheDir, {recursive: true});
+    mkdirSync(outDir, {recursive: true});
+    workDir = mkdtempSync(path.join(cacheDir, 'render-'));
+    const stageDir = path.join(workDir, 'public');
+    onProgress({step: 'preflight', fraction: 0});
+    const {files, hashes} = await step(() => stageAssets(projectDir, usedAssets(doc), stageDir));
+
+    let timed = doc, warnings = [];
+    if (doc.brief.narration?.mode === 'tts') {
+      onProgress({step: 'narration', fraction: 0.02});
+      ({doc: timed, warnings} = await step(() => addNarration({doc, workDir: path.join(cacheDir, 'tts'), stageDir, files, synthesize: d.synthesize, signal: control.signal})));
+      for (const scene of timed.timeline.scenes) {
+        let next = 0;
+        for (const line of scene.narration ?? []) next = (line.at ?? next) + (line.seconds ?? 0);
+        if (next > scene.duration + 0.05) warnings.push({code: 'NARRATION_OVERRUN', sceneId: scene.id, message: `narration needs ${next.toFixed(1)} s but the scene lasts ${scene.duration} s`});
+      }
+    }
+
+    onProgress({step: 'bundle', fraction: 0.05});
+    renderer = await step(() => d.createRenderer({publicDir: stageDir, bundleDir: path.join(workDir, 'bundle'), signal: control.signal, concurrency, timeoutInMilliseconds: 120_000}));
+
+    const artifacts = [];
+    const add = async (name, kind, format) => artifacts.push({name, kind, ...(format ? {format} : {}), bytes: statSync(path.join(outDir, name)).size, sha256: await hashFile(path.join(outDir, name))});
+    const text = async (name, kind, content) => { writeFileSync(path.join(outDir, name), content); await add(name, kind); };
+
+    // Sound first: it is the same for every shape.
+    onProgress({step: 'sound', fraction: 0.08});
+    const mixed = path.join(workDir, 'sound.wav');
+    const full = {doc: timed, format: formats[0], files, mode: 'audio'};
+    await step(() => renderer.audio({props: full, output: mixed}));
+    const sound = await step(() => normalize(mixed, timed.audio.mix, d.ffmpeg, control.signal));
+
+    const engine = d.engineHash();
+    const scenes = sceneFrames(timed);
+    const total = scenes.length * formats.length;
+    const record = [];
+    let done = 0;
+    for (const format of formats) {
+      const segmentDir = path.join(cacheDir, 'segments', format);
+      mkdirSync(segmentDir, {recursive: true});
+      const segments = [];
+      for (const {scene} of scenes) {
+        check();
+        const slice = sliceScene(timed, scene.id);
+        const staged = Object.fromEntries(slice.doc.assets.map((a) => [a.id, files[a.id]]));
+        // Asset paths in the slice are replaced by the staged names, which carry the content hash.
+        slice.doc.assets = slice.doc.assets.map((a) => ({...a, file: staged[a.id], sha256: hashes[a.id]}));
+        const props = {...slice, format, files: staged, mode: 'picture'};
+        const key = segmentKey({props, scale: settings.scale, crf: settings.crf, engine});
+        const file = path.join(segmentDir, `${key}.mp4`);
+        const reused = existsSync(file);
+        // The renderer reports every frame; a job record only needs each tenth of a scene.
+        let told = -1;
+        const report = (part) => {
+          if (Math.floor(part * 10) === told) return;
+          told = Math.floor(part * 10);
+          onProgress({step: 'render', format, sceneId: scene.id, done, total, fraction: 0.1 + (0.8 * (done + part)) / total, reused});
+        };
+        report(0);
+        if (reused) utimesSync(file, new Date(), new Date());
+        else {
+          // Written under another name first, so a stopped run never leaves a half file that looks finished.
+          const partial = path.join(segmentDir, `${key}.${process.pid}.partial.mp4`);
+          try {
+            await step(() => renderer.picture({props, output: partial, scale: settings.scale, crf: settings.crf, onProgress: report}));
+            renameSync(partial, file);
+          } finally {
+            rmSync(partial, {force: true});
+          }
+        }
+        done++;
+        segments.push(file);
+        record.push({sceneId: scene.id, format, key, reused});
+      }
+
+      onProgress({step: 'join', format, fraction: 0.1 + (0.8 * done) / total});
+      const list = path.join(workDir, `${format}.txt`);
+      writeFileSync(list, segments.map((s) => `file '${s.replaceAll('\\', '/').replaceAll("'", "'\\''")}'\n`).join(''));
+      const name = `video-${format}.mp4`;
+      const partial = path.join(outDir, `partial-${name}`);
+      await step(() => d.ffmpeg(['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list, '-i', sound.file, '-map', '0:v', '-map', '1:a',
+        '-c:v', 'copy', '-c:a', 'aac', '-b:a', settings.audioBitrate, '-movflags', '+faststart', partial], {signal: control.signal}));
+      renameSync(partial, path.join(outDir, name));
+      await add(name, 'video', format);
+
+      const poster = `poster-${format}.png`;
+      await step(() => renderer.still({props: {doc: timed, format, files, mode: 'picture'}, frame: posterFrame(timed), output: path.join(outDir, poster), scale: settings.scale}));
+      await add(poster, 'poster', format);
+      prune(segmentDir, new Set(segments));
+    }
+
+    onProgress({step: 'package', fraction: 0.95});
+    const cues = cuesFor(timed);
+    // Sidecar files are written even when captions are not drawn on the picture.
+    const spoken = cues.length ? cues : cuesFor({...timed, brief: {...timed.brief, captions: {enabled: true}}});
+    if (spoken.length) {
+      await text('captions.srt', 'captions', toSrt(spoken));
+      await text('captions.vtt', 'captions', toVtt(spoken));
+      await text('transcript.txt', 'transcript', toTranscriptText(spoken));
+    }
+    await text('credits.txt', 'credits', await step(() => credits(doc, d.creditsFor)));
+    await text('manifest.json', 'manifest', JSON.stringify({
+      schemaVersion: 1, documentHash: contentHash(doc), engine, quality, formats,
+      fps: timed.timeline.fps, frames: totalFrames(timed), seconds: totalSeconds(timed), loudness: sound.loudness, scenes: record, warnings,
+      assets: usedAssets(doc).map((a) => ({id: a.id, sha256: hashes[a.id], rights: a.rights ?? {status: 'unverified'}})),
+      files: artifacts,
+    }, null, 2) + '\n');
+    onProgress({step: 'done', fraction: 1});
+    return artifacts;
+  } catch (error) {
+    // A step interrupted by the abort reports its own error; the reason for stopping is the useful one.
+    throw control.signal.aborted ? control.signal.reason : error;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', cancel);
+    await renderer?.close().catch(() => {});
+    if (workDir) rmSync(workDir, {recursive: true, force: true});
+  }
+};

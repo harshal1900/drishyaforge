@@ -1,0 +1,138 @@
+// The versioned project document shared by the CLI, MCP server, web studio and AI planner.
+// A document is plain JSON: brief, assets, a scene-based timeline, audio tracks and transcripts.
+// Field reference: docs/ARCHITECTURE.md.
+
+export const SCHEMA_VERSION = 1;
+
+export const FORMATS = ['landscape', 'portrait', 'vertical', 'square'];
+export const GENRES = ['explainer', 'tutorial', 'product-demo', 'character-story', 'presentation', 'documentary', 'marketing', 'creator'];
+export const STYLES = ['creator', 'restrained', 'cinematic', 'warm-commercial'];
+export const LAYER_TYPES = ['video', 'image', 'color', 'text', 'title', 'kinetic', 'callout', 'lowerThird', 'cta', 'endCard', 'diagram', 'particles', 'character', 'logo'];
+export const SHOT_ROLES = ['hook', 'establishing', 'hero', 'detail', 'action', 'lifestyle', 'explain', 'demo', 'payoff', 'reveal', 'cta'];
+export const TRANSITIONS = ['cut', 'fade', 'slide', 'zoom', 'wipe'];
+export const EASINGS = ['linear', 'easeIn', 'easeOut', 'easeInOut', 'spring'];
+export const ANIMATIONS = ['none', 'fade', 'rise', 'slideLeft', 'slideRight', 'pop', 'zoomIn', 'zoomOut', 'typewriter', 'wordByWord', 'mask'];
+export const NARRATION_MODES = ['original', 'recorded', 'tts', 'none'];
+export const DELIVERIES = ['conversational', 'quiet', 'whisper', 'excited', 'serious', 'sad', 'emphatic'];
+
+export class EngineError extends Error {
+  /** `code` is stable and safe to show a client; `details` is a list of {path, message}. */
+  constructor(code, message, details) {
+    super(message);
+    this.name = 'EngineError';
+    this.code = code;
+    if (details) this.details = details;
+  }
+}
+
+export const ID = /^[a-z0-9][a-z0-9_-]{0,63}$/i;
+
+export const emptyDocument = (brief = {}) => ({
+  schemaVersion: SCHEMA_VERSION,
+  brief: {
+    genre: 'explainer', goal: '', audience: 'general', durationTargetSeconds: 60, formats: ['landscape'], language: 'en',
+    style: 'restrained', captions: {enabled: true}, narration: {mode: 'none', voice: 'am_puck', speed: 1, delivery: 'conversational'}, brand: {},
+    ...brief,
+  },
+  assets: [],
+  timeline: {fps: 30, scenes: []},
+  audio: {music: [], sfx: [], mix: {duckDb: -12, targetLufs: -16, truePeakDb: -1}},
+  transcripts: {},
+});
+
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const inUnit = (b) => isObject(b) && [b.x, b.y, b.w, b.h].every(Number.isFinite) && b.w > 0 && b.h > 0 && b.x >= 0 && b.y >= 0 && b.x + b.w <= 1.0001 && b.y + b.h <= 1.0001;
+
+/** Every problem in a document as {path, message}; an empty list means it can be rendered. */
+export const validateDocument = (doc) => {
+  const problems = [];
+  const need = (ok, path, message) => { if (!ok) problems.push({path, message}); return ok; };
+  const oneOf = (v, list, path) => need(list.includes(v), path, `must be one of: ${list.join(', ')}`);
+  const optional = (v, list, path) => v === undefined || oneOf(v, list, path);
+  const num = (v, path, min, max) => need(Number.isFinite(v) && v >= min && v <= max, path, `must be a number from ${min} to ${max}`);
+  const optionalNum = (v, path, min, max) => v === undefined || num(v, path, min, max);
+  const list = (v, path) => (need(Array.isArray(v), path, 'must be a list') ? v : []);
+
+  if (!need(isObject(doc), '', 'document must be an object')) return problems;
+  need(doc.schemaVersion === SCHEMA_VERSION, 'schemaVersion', `this engine reads schema ${SCHEMA_VERSION}`);
+  if (!need(isObject(doc.brief) && isObject(doc.timeline) && isObject(doc.audio), '', 'brief, timeline and audio are required')) return problems;
+
+  const {brief} = doc;
+  oneOf(brief.genre, GENRES, 'brief.genre');
+  oneOf(brief.style, STYLES, 'brief.style');
+  for (const [i, f] of list(brief.formats, 'brief.formats').entries()) oneOf(f, FORMATS, `brief.formats.${i}`);
+  need(brief.formats?.length, 'brief.formats', 'choose at least one format');
+  oneOf(brief.narration?.mode, NARRATION_MODES, 'brief.narration.mode');
+  optional(brief.narration?.delivery, DELIVERIES, 'brief.narration.delivery');
+
+  const assets = new Map();
+  for (const [i, a] of list(doc.assets, 'assets').entries()) {
+    const at = `assets.${i}`;
+    need(ID.test(a?.id ?? '') && !assets.has(a.id), at, 'needs a unique id');
+    need(['video', 'image', 'audio', 'font', 'document'].includes(a?.kind), `${at}.kind`, 'unknown asset kind');
+    need(typeof a?.file === 'string' && !a.file.startsWith('/') && !a.file.split(/[\\/]/).includes('..') && !/^[a-z]+:/i.test(a.file), `${at}.file`, 'must be a relative path inside the project');
+    assets.set(a?.id, a);
+  }
+  const assetOf = (id, kinds, path) => need(assets.has(id) && kinds.includes(assets.get(id).kind), path, `needs an imported ${kinds.join(' or ')} asset`);
+
+  oneOf(doc.timeline.fps, [24, 25, 30, 60], 'timeline.fps');
+  const ids = new Set();
+  const unique = (id, path) => { need(ID.test(id ?? '') && !ids.has(id), path, 'needs a unique id'); ids.add(id); };
+  for (const [i, s] of list(doc.timeline.scenes, 'timeline.scenes').entries()) {
+    const at = `timeline.scenes.${i}`;
+    if (!need(isObject(s), at, 'must be an object')) continue;
+    unique(s.id, `${at}.id`);
+    num(s.duration, `${at}.duration`, 0.1, 3600);
+    optional(s.role, SHOT_ROLES, `${at}.role`);
+    if (s.transitionIn) { oneOf(s.transitionIn.type, TRANSITIONS, `${at}.transitionIn.type`); optionalNum(s.transitionIn.seconds, `${at}.transitionIn.seconds`, 0, 3); }
+    for (const [j, l] of list(s.layers ?? [], `${at}.layers`).entries()) {
+      const p = `${at}.layers.${j}`;
+      if (!need(isObject(l), p, 'must be an object')) continue;
+      unique(l.id, `${p}.id`);
+      oneOf(l.type, LAYER_TYPES, `${p}.type`);
+      if (l.type === 'video' || l.type === 'image' || l.type === 'logo') assetOf(l.assetId, l.type === 'video' ? ['video'] : ['image'], `${p}.assetId`);
+      if (['text', 'title', 'kinetic', 'callout', 'lowerThird', 'cta'].includes(l.type)) need(typeof l.text === 'string' && l.text.length > 0 && l.text.length <= 500, `${p}.text`, 'needs 1 to 500 characters');
+      optionalNum(l.at, `${p}.at`, 0, s.duration);
+      optionalNum(l.duration, `${p}.duration`, 0.05, 3600);
+      optionalNum(l.in, `${p}.in`, 0, 86400);
+      optionalNum(l.speed, `${p}.speed`, 0.25, 4);
+      optionalNum(l.volume, `${p}.volume`, 0, 2);
+      optionalNum(l.opacity, `${p}.opacity`, 0, 1);
+      for (const key of ['box', 'crop']) if (l[key] !== undefined) need(inUnit(l[key]), `${p}.${key}`, 'x, y, w, h must lie within 0 to 1');
+      for (const [f, o] of Object.entries(l.formats ?? {})) {
+        oneOf(f, FORMATS, `${p}.formats`);
+        for (const key of ['box', 'crop']) if (o?.[key] !== undefined) need(inUnit(o[key]), `${p}.formats.${f}.${key}`, 'x, y, w, h must lie within 0 to 1');
+      }
+      for (const key of ['enter', 'exit']) if (l[key]) { oneOf(l[key].type, ANIMATIONS, `${p}.${key}.type`); optional(l[key].easing, EASINGS, `${p}.${key}.easing`); }
+    }
+    for (const [j, n] of list(s.narration ?? [], `${at}.narration`).entries()) {
+      const p = `${at}.narration.${j}`;
+      unique(n?.id, `${p}.id`);
+      need(typeof n?.text === 'string' && n.text.length <= 2000, `${p}.text`, 'needs text of at most 2000 characters');
+      optional(n?.delivery, DELIVERIES, `${p}.delivery`);
+      optionalNum(n?.at, `${p}.at`, 0, s.duration);
+      if (n?.assetId) assetOf(n.assetId, ['audio'], `${p}.assetId`);
+    }
+  }
+  for (const kind of ['music', 'sfx']) for (const [i, t] of list(doc.audio[kind], `audio.${kind}`).entries()) {
+    const p = `audio.${kind}.${i}`;
+    unique(t?.id, `${p}.id`);
+    assetOf(t?.assetId, ['audio'], `${p}.assetId`);
+    optionalNum(t?.start, `${p}.start`, 0, 86400);
+    optionalNum(t?.gainDb, `${p}.gainDb`, -60, 12);
+  }
+  for (const [assetId, t] of Object.entries(doc.transcripts ?? {})) {
+    let last = 0;
+    for (const [i, w] of list(t?.segments, `transcripts.${assetId}.segments`).entries()) {
+      need(Number.isFinite(w?.start) && Number.isFinite(w?.end) && w.end >= w.start && w.start >= last - 0.001 && typeof w.text === 'string', `transcripts.${assetId}.segments.${i}`, 'segments need ordered start, end and text');
+      last = w?.end ?? last;
+    }
+  }
+  return problems;
+};
+
+export const assertValid = (doc) => {
+  const problems = validateDocument(doc);
+  if (problems.length) throw new EngineError('VALIDATION_FAILED', `${problems.length} problem(s): ${problems.slice(0, 3).map((p) => `${p.path} ${p.message}`).join('; ')}`, problems);
+  return doc;
+};

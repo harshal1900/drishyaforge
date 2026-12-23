@@ -1,0 +1,13 @@
+[
+  {"op": "addScene", "scene": {"id": "hook", "role": "hook", "duration": 4, "layers": [
+    {"id": "hook-title", "type": "title", "text": "Before you share a video", "enter": {"type": "rise"}}
+  ]}},
+  {"op": "addScene", "scene": {"id": "checks", "role": "explain", "duration": 10, "transitionIn": {"type": "fade", "seconds": 0.4}, "layers": [
+    {"id": "check-sound", "type": "text", "text": "Listen once with headphones", "at": 0.5, "box": {"x": 0.08, "y": 0.22, "w": 0.84, "h": 0.12}, "enter": {"type": "fade"}},
+    {"id": "check-phone", "type": "text", "text": "Read it on a small screen", "at": 3.5, "box": {"x": 0.08, "y": 0.42, "w": 0.84, "h": 0.12}, "enter": {"type": "fade"}},
+    {"id": "check-rights", "type": "text", "text": "Confirm you may use every file", "at": 6.5, "box": {"x": 0.08, "y": 0.62, "w": 0.84, "h": 0.12}, "enter": {"type": "fade"}}
+  ]}},
+  {"op": "addScene", "scene": {"id": "close", "role": "cta", "duration": 5, "transitionIn": {"type": "fade", "seconds": 0.4}, "layers": [
+    {"id": "close-card", "type": "endCard", "text": "Check, then share", "enter": {"type": "pop"}}
+  ]}}
+]
