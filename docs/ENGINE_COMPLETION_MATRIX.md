@@ -168,3 +168,15 @@ Requirement: Screening, TTS advisories, setup and doctor, documentation.
 | SEC-10 | open | | | |
 | SEC-11 | open | | | |
 | SEC-12 | open | | | |
+
+## Resume notes (2026-12-23)
+
+Merged from `df-engine/audio` (46 mock tests passed in the worker; not yet re-run or reviewed): measured-narration layout, narration edit helpers, per-line cache, timing import.
+
+Lead hooks still needed, so split, trim and cut are NOT fixed in the app yet:
+- `engine/ops.mjs`: call `splitNarration`, `trimNarration` and `cutNarration` from `engine/narration-edit.mjs` in split, trim and cutRanges.
+- `engine/index.mjs`: export `sourceTimeMap`, `toEditedTimes`, `unheardWords`, `alignWords`, `mouthCues`.
+- `engine/schema.mjs`: validate `brief.narration.hardTargetSeconds`.
+- Not done: direct-from-files mix rules in the timeline render path. Nothing stores or renders imported timings.
+
+Other worker branches to merge and review: `df-engine/render`, `df-engine/assets`.
