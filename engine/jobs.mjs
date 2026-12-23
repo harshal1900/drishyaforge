@@ -49,9 +49,9 @@ export const updateJob = (projectDir, id, changes) => {
   }
 };
 
-export const createJob = (projectDir, {projectId, revision, hash, formats, quality = 'preview', media}) => {
+export const createJob = (projectDir, {projectId, revision, hash, formats, quality = 'preview', media, timeoutMs, resumedFrom}) => {
   const id = `job-${Date.now().toString(36)}-${randomBytes(3).toString('hex')}`;
-  writeJson(jobFile(projectDir, id), {id, projectId, revision, hash, formats, quality, state: 'queued', progress: {}, artifacts: [], problems: [], pid: null, createdAt: new Date().toISOString(), ...(media ? {media} : {})});
+  writeJson(jobFile(projectDir, id), {id, projectId, revision, hash, formats, quality, state: 'queued', progress: {}, artifacts: [], problems: [], pid: null, createdAt: new Date().toISOString(), ...(media ? {media} : {}), ...(timeoutMs ? {timeoutMs} : {}), ...(resumedFrom ? {resumedFrom} : {})});
   return id;
 };
 
@@ -72,4 +72,19 @@ export const cancelJob = (projectDir, id) => {
     try { process.kill(process.platform === 'win32' ? next.pid : -next.pid, 'SIGTERM'); } catch { /* already gone */ }
   }
   return next;
+};
+
+/**
+ * Queues a stopped, failed or abandoned job again; answers the new job's id. Scenes it finished are still in the
+ * cache, so only the rest is drawn. Consent to paid voices belonged to the old request and is not carried over.
+ */
+export const resumeJob = (projectDir, id) => {
+  const job = readJob(projectDir, id);
+  if (job.state === 'done') throw new EngineError('BAD_REQUEST', 'the job finished; there is nothing to resume');
+  if (!FINISHED.includes(job.state)) {
+    if (!job.stale) throw new EngineError('BAD_REQUEST', 'the job is still queued or running');
+    updateJob(projectDir, id, {state: 'failed', problems: [{code: 'WORKER_LOST', message: 'the render process stopped unexpectedly'}]});
+  }
+  const {projectId, revision, hash, formats, quality, timeoutMs} = job;
+  return createJob(projectDir, {projectId, revision, hash, formats, quality, timeoutMs, resumedFrom: id});
 };

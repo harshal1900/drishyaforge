@@ -32,7 +32,8 @@ export const runJob = async (projectDir, id, {render, env = process.env} = {}) =
     const artifacts = await render({
       ...(localVoiceOnly ? {localVoiceOnly} : {}),
       projectDir, doc: record.doc, formats: job.formats, quality: job.quality, outDir: path.join(projectDir, 'exports', id),
-      signal: controller.signal,
+      signal: controller.signal, ...(job.timeoutMs ? {timeoutMs: job.timeoutMs} : {}),
+      onCheckpoint: ({done, total, ...segment}) => updateJob(projectDir, id, (now) => ({checkpoint: {done, total, segments: [...(now.checkpoint?.segments ?? []), segment]}})),
       // A cancellation whose signal never arrived is still noticed in the record.
       onProgress: (progress) => { if (updateJob(projectDir, id, {progress}).state === 'cancelled') controller.abort(); },
     });

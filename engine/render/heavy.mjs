@@ -18,10 +18,14 @@ const run = (args, {signal, env, code = 'FFMPEG_FAILED'} = {}) => new Promise((r
   const keep = (text, chunk) => (text + chunk).slice(-100_000);
   child.stdout.on('data', (c) => { stdout = keep(stdout, c); });
   child.stderr.on('data', (c) => { stderr = keep(stderr, c); });
-  const stop = () => { try { if (group) process.kill(-child.pid, 'SIGTERM'); else child.kill(); } catch { /* already gone */ } };
+  const kill = (how) => { try { if (group) process.kill(-child.pid, how); else child.kill(how); } catch { /* already gone */ } };
+  // A process that ignores the polite request is ended.
+  let force;
+  const stop = () => { kill('SIGTERM'); force = setTimeout(kill, 5000, 'SIGKILL'); };
   signal?.addEventListener('abort', stop, {once: true});
   child.on('error', reject);
   child.on('close', (status) => {
+    clearTimeout(force);
     signal?.removeEventListener('abort', stop);
     if (signal?.aborted) reject(new EngineError('CANCELLED', 'cancelled'));
     else if (status === 0) resolve({stdout, stderr});
