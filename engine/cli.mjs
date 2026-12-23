@@ -19,12 +19,41 @@ df cuts <project> <assetId>              propose jump cuts from the transcript
 df template <project> <templateId> [script.txt] [assetId...]
 df templates
 df plan <project> "<request>" [--context file.json]
-                                         propose a plan with the offline planner or a configured model`;
+                                         propose a plan with the offline planner or a configured model
+df route <project> "<request>" [--context file.json]
+                                         which model plan would call and why; nothing is sent
+df models [config.json]                  configured models, their record and whether they are paused
+df models refresh [config.json] --consent [--write]
+                                         update OpenRouter prices and limits from its public model list`;
 
 const json = (file) => (file ? JSON.parse(readFileSync(file, 'utf8')) : undefined);
 
 // `df plan`, `template` and `cuts` print {ops, …}; that output can be given to propose and apply as it is.
 const opsFrom = (file) => { const value = json(file); return value?.ops ?? value; };
+
+// `<request words…> [--context file.json]`
+const asked = (words) => {
+  const flag = words.indexOf('--context');
+  const context = flag < 0 ? undefined : json(words.splice(flag, 2)[1]);
+  return {request: words.join(' '), context};
+};
+
+const models = async (args) => {
+  const brain = await import('./brain/index.mjs');
+  const flags = args.filter((a) => a.startsWith('--'));
+  const [first, ...others] = args.filter((a) => !a.startsWith('--'));
+  const refresh = first === 'refresh';
+  const file = (refresh ? others[0] : first) ?? process.env.DRISHYAFORGE_BRAIN_CONFIG;
+  if (!file) throw Object.assign(new Error('name a model config file, or set DRISHYAFORGE_BRAIN_CONFIG'), {code: 'BRAIN_CONFIG'});
+  const config = brain.loadRouterConfig(file);
+  if (!refresh) return brain.createRouter(config, {state: brain.stateFromEnv()}).models();
+  brain.createRouter(config, {env: {}}); // refuse a broken file before asking for anything
+  const data = await brain.fetchOpenRouterModels({consent: flags.includes('--consent') ? brain.REFRESH_CONSENT : undefined});
+  const {config: next, changes, warnings} = brain.refreshRegistry(config, data);
+  const write = flags.includes('--write') && changes.length > 0;
+  if (write) (await import('./store.mjs')).writeJson(file, next);
+  return {changes, warnings, written: write};
+};
 
 export const run = async (argv, engine = createEngine()) => {
   const [command, a, b, ...rest] = argv;
@@ -63,13 +92,9 @@ export const run = async (argv, engine = createEngine()) => {
       const {buildFromTemplate} = await import('./templates/index.mjs');
       return buildFromTemplate(b, {doc: engine.getProject(a).doc, script: rest[0] ? readFileSync(rest[0], 'utf8') : undefined, assetIds: rest.slice(1)});
     },
-    plan: async () => {
-      const {planRequest} = await import('./brain/index.mjs');
-      const words = [b, ...rest];
-      const flag = words.indexOf('--context');
-      const context = flag < 0 ? undefined : json(words.splice(flag, 2)[1]);
-      return planRequest({project: engine.getProject(a), request: words.join(' '), context});
-    },
+    plan: async () => (await import('./brain/index.mjs')).planRequest({project: engine.getProject(a), ...asked([b, ...rest])}),
+    route: async () => (await import('./brain/index.mjs')).explainRoute({project: engine.getProject(a), ...asked([b, ...rest])}),
+    models: () => models(argv.slice(1)),
   };
   if (!Object.hasOwn(commands, command)) return HELP;
   return commands[command]();
