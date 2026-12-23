@@ -13,13 +13,16 @@ const filesUnder = (target) => (!existsSync(target) ? [] : statSync(target).isDi
   ? readdirSync(target).sort().flatMap((f) => filesUnder(path.join(target, f))) : [target]);
 
 /** Only what draws a timeline picture: an edit to the episode templates does not throw these scenes away. */
-export const ENGINE_SOURCES = ['src/timeline', 'src/characters', 'src/studio/dialogue.ts', 'characters', 'config/studio.json', 'engine/timing.mjs', 'engine/style.mjs', 'engine/render/heavy.mjs', 'src/index.ts', 'src/Root.tsx', 'package-lock.json'];
+export const ENGINE_SOURCES = ['src/timeline', 'src/characters', 'src/studio/dialogue.ts', 'characters', 'config/studio.json', 'engine/timing.mjs', 'engine/style.mjs', 'engine/render/heavy.mjs', 'engine/render/audio.mjs', 'src/index.ts', 'src/Root.tsx', 'package-lock.json'];
 export const engineHash = (base = root, sources = ENGINE_SOURCES, platform = `${process.platform}-${process.arch}`) => {
   // Installed fonts and the browser differ between systems, so a copied cache is not taken as this machine's.
   const hash = createHash('sha256').update(platform).update('\0');
   for (const file of sources.flatMap((s) => filesUnder(path.join(base, s)))) hash.update(path.relative(base, file)).update('\0').update(readFileSync(file)).update('\0');
   return hash.digest('hex').slice(0, 16);
 };
+
+/** A name for anything else kept between renders, from all that goes into it. */
+export const cacheKey = (value) => createHash('sha256').update(JSON.stringify(stable(value))).digest('hex').slice(0, 24);
 
 export const segmentKey = ({props, canvas, scale, crf, engine}) =>
   createHash('sha256').update(JSON.stringify(stable({props, canvas, scale, crf, engine}))).digest('hex').slice(0, 24);
@@ -32,7 +35,7 @@ export const prune = (dir, keep, {maxAgeMs = 14 * 24 * 3600 * 1000, now = Date.n
     const file = path.join(dir, name);
     // Another render may rename or remove a file between the listing and here.
     const seen = statSync(file, {throwIfNoEntry: false});
-    if (keep.has(file) || !/\.mp4$/.test(name) || !seen || now - seen.mtimeMs < maxAgeMs) continue;
+    if (keep.has(file) || !/\.(mp4|wav|png|json)$/.test(name) || !seen || now - seen.mtimeMs < maxAgeMs) continue;
     rmSync(file, {force: true});
     removed++;
   }

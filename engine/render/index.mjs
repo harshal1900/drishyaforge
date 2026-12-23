@@ -1,7 +1,7 @@
 // Renders a project document into the chosen formats. Each scene is rendered on its own and kept, the sound is
 // mixed once over the whole timeline, and the two are joined without re-encoding the picture.
 import {randomBytes} from 'node:crypto';
-import {existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, statSync, utimesSync, writeFileSync} from 'node:fs';
+import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {creditsText} from '../assets/rights.mjs';
 import {chapterManifest} from '../chapters.mjs';
@@ -11,7 +11,7 @@ import {EngineError} from '../schema.mjs';
 import {contentHash, hashFile} from '../store.mjs';
 import {toSrt, toTranscriptText, toVtt, totalSeconds} from '../timing.mjs';
 import {normalize} from './audio.mjs';
-import {clearWorkDirs, engineHash, prune, segmentKey} from './cache.mjs';
+import {cacheKey, clearWorkDirs, engineHash, prune, segmentKey} from './cache.mjs';
 import * as heavy from './heavy.mjs';
 import {acquire} from './lock.mjs';
 import {addNarration} from './narration.mjs';
@@ -47,7 +47,9 @@ export const posterFrame = (doc) => {
  * `[{name, kind, format?, bytes, sha256}]`, every file written in `outDir`. `deps` replaces heavy steps in tests.
  */
 export const render = async (options, deps = {}) => {
-  const {projectDir, doc, quality = 'preview', outDir, signal, onProgress = () => {}} = options;
+  const {projectDir, doc, quality = 'preview', outDir, signal} = options;
+  let reached = 0;
+  const onProgress = (progress) => { reached = Math.max(reached, progress.fraction); options.onProgress?.({...progress, fraction: reached}); };
   const d = {createRenderer: heavy.createRenderer, ffmpeg: heavy.ffmpeg, synthesize: heavy.synthesize, engineHash, ...deps};
   const formats = checkRequest({doc, formats: options.formats, quality});
   // A final render is drawn at the document's chosen resolution; a preview is always small.
@@ -96,8 +98,14 @@ export const render = async (options, deps = {}) => {
       }
     }
 
-    onProgress({step: 'bundle', fraction: 0.05});
-    renderer = await step(() => d.createRenderer({publicDir: stageDir, bundleDir: path.join(workDir, 'bundle'), signal: control.signal, concurrency, timeoutInMilliseconds: 120_000}));
+    // Started only for something that is not kept from an earlier render.
+    const draw = async () => {
+      if (renderer) return renderer;
+      onProgress({step: 'bundle', fraction: 0.05}); // never steps progress back
+      renderer = await step(() => d.createRenderer({publicDir: stageDir, bundleDir: path.join(workDir, 'bundle'), signal: control.signal, concurrency, timeoutInMilliseconds: 120_000}));
+      return renderer;
+    };
+    const engine = d.engineHash();
 
     const artifacts = [];
     const add = async (name, kind, format) => artifacts.push({name, kind, ...(format ? {format} : {}), bytes: statSync(path.join(outDir, name)).size, sha256: await hashFile(path.join(outDir, name))});
@@ -105,10 +113,40 @@ export const render = async (options, deps = {}) => {
 
     // Sound first: it is the same for every shape.
     onProgress({step: 'sound', fraction: 0.08});
-    const mixed = path.join(workDir, 'sound.wav');
     const full = {doc: timed, format: formats[0], files, mode: 'audio'};
-    await step(() => renderer.audio({props: full, output: mixed}));
-    const sound = await step(() => normalize(mixed, timed.audio.mix, d.ffmpeg, control.signal));
+    // Recorded lines keep their names between takes, so the bytes of every staged file are part of the sound.
+    const staged = await step(async () => Object.fromEntries(await Promise.all(Object.entries(files).map(async ([id, file]) => [id, await hashFile(path.join(stageDir, file))]))));
+    const soundDir = path.join(cacheDir, 'sound');
+    mkdirSync(soundDir, {recursive: true});
+    const soundKeys = new Set();
+    /** `extension` files of one key, made in the work folder and moved in complete; the last one marks them whole. */
+    const kept = async (dir, key, extensions, make) => {
+      const found = extensions.map((e) => path.join(dir, `${key}.${e}`));
+      if (found.every((f) => existsSync(f) && statSync(f).size > 0)) {
+        for (const f of found) utimesSync(f, new Date(), new Date());
+      } else {
+        const made = await make();
+        found.forEach((f, i) => {
+          // Ends in the extension, so pruning also finds one left by a killed process.
+          const partial = f.replace(/\.(\w+)$/, `.${process.pid}-${randomBytes(3).toString('hex')}.partial.$1`);
+          copyFileSync(made[i], partial);
+          renameSync(partial, f);
+        });
+      }
+      return found;
+    };
+    const audioKey = (stem) => cacheKey({doc: timed, files, staged, stem, engine});
+    const [soundFile, soundInfo] = await kept(soundDir, audioKey(), ['wav', 'json'], async () => {
+      const mixed = path.join(workDir, 'sound.wav');
+      const drawing = await draw();
+      await step(() => drawing.audio({props: full, output: mixed}));
+      const {file, loudness} = await step(() => normalize(mixed, timed.audio.mix, d.ffmpeg, control.signal));
+      const info = path.join(workDir, 'sound.json');
+      writeFileSync(info, JSON.stringify({loudness}));
+      return [file, info];
+    });
+    soundKeys.add(soundFile).add(soundInfo);
+    const sound = {file: soundFile, loudness: JSON.parse(readFileSync(soundInfo, 'utf8')).loudness};
 
     if (doc.brief.export?.stems) {
       // Each as it sits in the mix, before loudness correction, so together they are the uncorrected mix.
@@ -120,15 +158,22 @@ export const render = async (options, deps = {}) => {
       for (const [stem, has] of Object.entries(present)) {
         if (!has) continue;
         const name = `stem-${stem}.wav`;
-        await step(() => renderer.audio({props: {...full, stem}, output: path.join(outDir, name)}));
+        const [file] = await kept(soundDir, audioKey(stem), ['wav'], async () => {
+          const made = path.join(workDir, name);
+          const drawing = await draw();
+          await step(() => drawing.audio({props: {...full, stem}, output: made}));
+          return [made];
+        });
+        soundKeys.add(file);
+        copyFileSync(file, path.join(outDir, name));
         await add(name, 'stem');
       }
     }
 
-    const engine = d.engineHash();
+    prune(soundDir, soundKeys);
     const scenes = sceneFrames(timed);
     const total = scenes.length * formats.length;
-    const record = [];
+    const record = [], stills = new Set();
     let done = 0;
     for (const format of formats) {
       const segmentDir = path.join(cacheDir, 'segments', format);
@@ -162,7 +207,8 @@ export const render = async (options, deps = {}) => {
           // Written under another name first, so a stopped run never leaves a half file that looks finished.
           const partial = path.join(segmentDir, `${key}.${process.pid}-${randomBytes(3).toString('hex')}.partial.mp4`);
           try {
-            await step(() => renderer.picture({props, output: partial, scale: settings.scale, crf: settings.crf, onProgress: report}));
+            const drawing = await draw();
+            await step(() => drawing.picture({props, output: partial, scale: settings.scale, crf: settings.crf, onProgress: report}));
             renameSync(partial, file);
           } finally {
             rmSync(partial, {force: true});
@@ -184,10 +230,24 @@ export const render = async (options, deps = {}) => {
       await add(name, 'video', format);
 
       const poster = `poster-${format}.png`;
-      await step(() => renderer.still({props: {doc: timed, format, files, mode: 'picture'}, frame: posterFrame(timed), output: path.join(outDir, poster), scale: settings.scale}));
+      // The poster is one frame of one scene, so it is kept under that scene's key.
+      const frame = posterFrame(timed);
+      const at = scenes.findLastIndex((s) => s.from <= frame);
+      const stillDir = path.join(cacheDir, 'stills');
+      mkdirSync(stillDir, {recursive: true});
+      const [still] = await kept(stillDir, `${record[record.length - scenes.length + at].key}-${frame - scenes[at].from}`, ['png'], async () => {
+        const made = path.join(workDir, poster);
+        const drawing = await draw();
+        await step(() => drawing.still({props: {doc: timed, format, files, mode: 'picture'}, frame, output: made, scale: settings.scale}));
+        return [made];
+      });
+      copyFileSync(still, path.join(outDir, poster));
+      stills.add(still);
       await add(poster, 'poster', format);
       prune(segmentDir, new Set(segments));
     }
+
+    if (existsSync(path.join(cacheDir, 'stills'))) prune(path.join(cacheDir, 'stills'), stills);
 
     onProgress({step: 'package', fraction: 0.95});
     const cues = cuesFor(timed);

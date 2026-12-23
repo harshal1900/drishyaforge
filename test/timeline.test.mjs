@@ -180,7 +180,7 @@ test('render returns hashed artifacts for the asked formats only and reuses unch
   document.timeline.scenes[1].narration[0].text = 'other words';
   await render(options, deps);
   assert.equal(calls.picture, 3, 'only the edited scene');
-  assert.equal(calls.closed, 3);
+  assert.equal(calls.closed, 2, 'no renderer was started when everything was kept');
   assert.equal(readFileSync(path.join(dir, 'sources/p.png'), 'utf8'), 'placeholder');
 });
 

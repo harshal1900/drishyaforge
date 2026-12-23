@@ -4,8 +4,9 @@ import {spawn} from 'node:child_process';
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import path from 'node:path';
-import {root} from '../../scripts/lib/workspace.mjs';
+import {root, ws} from '../../scripts/lib/workspace.mjs';
 import {EngineError} from '../schema.mjs';
+import {bundleKey, prepareBundle} from './bundle.mjs';
 
 /** Runs a Node program in its own process group, so cancelling also stops whatever it started. */
 const run = (args, {signal, env, code = 'FFMPEG_FAILED'} = {}) => new Promise((resolve, reject) => {
@@ -32,11 +33,14 @@ export const ffmpeg = (args, options) => {
   return run([cli, 'ffmpeg', ...args], options);
 };
 
-/** One bundle and one browser for a whole job. */
+/** One browser for a whole job, serving a copy of the kept bundle with this job's files. */
 export const createRenderer = async ({publicDir, bundleDir, signal, concurrency, timeoutInMilliseconds}) => {
   const fromCli = createRequire(createRequire(import.meta.url).resolve('@remotion/cli/package.json'));
   const renderer = fromCli('@remotion/renderer');
-  const serveUrl = await fromCli('@remotion/bundler').bundle({entryPoint: path.join(root, 'src/index.ts'), publicDir, outDir: bundleDir});
+  const {bundle} = fromCli('@remotion/bundler');
+  await prepareBundle({cacheRoot: ws('cache/bundles'), key: bundleKey(), publicDir, dest: bundleDir,
+    build: (where) => bundle({entryPoint: path.join(root, 'src/index.ts'), ...where})});
+  const serveUrl = bundleDir;
   if (signal.aborted) throw new EngineError('CANCELLED', 'cancelled');
   const browser = await renderer.openBrowser('chrome', {logLevel: 'error'});
   const {cancelSignal, cancel} = renderer.makeCancelSignal();

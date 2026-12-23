@@ -6,6 +6,7 @@ import path from 'node:path';
 import {test} from 'node:test';
 import {emptyDocument} from '../engine/schema.mjs';
 import {canvasSize} from '../engine/output.mjs';
+import {prepareBundle} from '../engine/render/bundle.mjs';
 import {clearWorkDirs, engineHash, ENGINE_SOURCES} from '../engine/render/cache.mjs';
 import {acquire} from '../engine/render/lock.mjs';
 import {root} from '../scripts/lib/workspace.mjs';
@@ -113,4 +114,41 @@ test('only the working folders of gone processes are cleared', (t) => {
   for (const name of [`render-${GONE}-a`, `render-${process.pid}-b`, 'segments']) mkdirSync(path.join(dir, name));
   clearWorkDirs(dir);
   assert.deepEqual(readdirSync(dir).sort(), [`render-${process.pid}-b`, 'segments']);
+});
+
+test('a fully kept render starts no renderer and writes the same files', async (t) => {
+  const dir = temp(t);
+  const options = {projectDir: dir, doc: document(), formats: ['landscape'], outDir: path.join(dir, 'one')};
+  const first = await render(options, fakes());
+  const second = await render({...options, outDir: path.join(dir, 'two')}, {...fakes(), createRenderer: async () => assert.fail('started')});
+  const files = (list) => list.filter((a) => a.name !== 'manifest.json').map((a) => [a.name, a.sha256]);
+  assert.deepEqual(files(second), files(first));
+});
+
+test('the bundle is built once and each job adds only its own files to its own copy', async (t) => {
+  const dir = temp(t), cacheRoot = path.join(dir, 'bundles');
+  let builds = 0;
+  const build = async ({publicDir, outDir}) => {
+    builds++;
+    assert.deepEqual(readdirSync(publicDir), []);
+    mkdirSync(path.join(outDir, 'public'), {recursive: true});
+    writeFileSync(path.join(outDir, 'index.html'), 'page');
+  };
+  const job = async (name, key = 'k') => {
+    const publicDir = path.join(dir, name, 'public'), dest = path.join(dir, name, 'bundle');
+    mkdirSync(publicDir, {recursive: true});
+    writeFileSync(path.join(publicDir, name), name);
+    await prepareBundle({cacheRoot, key, publicDir, dest, build});
+    return readdirSync(path.join(dest, 'public'));
+  };
+  mkdirSync(path.join(cacheRoot, `old.${GONE}-ab.partial`), {recursive: true});
+  assert.deepEqual(await job('one'), ['one']);
+  assert.deepEqual(await job('two'), ['two']);
+  assert.equal(builds, 1);
+  assert.deepEqual(readdirSync(cacheRoot), ['k']);
+  assert.deepEqual(readdirSync(path.join(cacheRoot, 'k/public')), []);
+  await job('three', 'changed');
+  assert.equal(builds, 2);
+  await assert.rejects(prepareBundle({cacheRoot, key: 'broken', publicDir: dir, dest: path.join(dir, 'x'), build: async () => { throw new Error('no'); }}), /no/);
+  assert.deepEqual(readdirSync(cacheRoot).sort(), ['changed', 'k']);
 });
