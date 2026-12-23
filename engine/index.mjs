@@ -226,13 +226,13 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
      * read. The folder is on this computer, so only the person's own command line offers this.
      */
     async importEpisode(folder, {name} = {}) {
-      const episode = (await import('./legacy.mjs')).readEpisode(folder);
+      const episode = (await import('./legacy.mjs')).readEpisode(folder, {sounds: deps.publicDir});
       const {id} = store.create(migrateDocument({name: name ?? episode.name, brief: episode.brief}));
       const assetIds = {}, failed = [];
-      for (const {key, file} of episode.media) {
+      for (const {key, file, kind, rights} of episode.media) {
         try {
-          assetIds[key] = (await take(id, file, {origin: 'legacy episode'})).asset.id;
-        } catch (error) { failed.push(`picture "${path.basename(file)}" was not imported: ${error.message}`); }
+          assetIds[key] = (await take(id, file, {origin: 'legacy episode', rights})).asset.id;
+        } catch (error) { failed.push(`${kind === 'audio' ? 'sound' : 'picture'} "${path.basename(file)}" was not imported: ${error.message}`); }
       }
       const {revision} = store.apply(id, episode.build(assetIds), {summary: 'Imported a legacy episode'});
       return {projectId: id, revision, unmapped: [...episode.unmapped(), ...failed], sources: episode.sources};
