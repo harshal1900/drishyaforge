@@ -133,7 +133,7 @@ IDs (not individually mappable): SEC-06, SEC-07, SEC-10–SEC-12.
 | Audio, rights, offline planner, routing, provider consent | `test/audio-ducking.test.mjs`, `test/assets.test.mjs`, `test/brain.test.mjs`, `test/router-money.test.mjs`, `test/render-consent.test.mjs` | real audio and providers |
 | MCP, REST, CLI parity | `test/mcp.test.mjs`, `test/surfaces.test.mjs`, `test/parity.test.mjs` | real clients |
 
-Checked after the third round: every test file that imports anything changed since `9a58c25` (84 files, 368 pass, 0 fail, 0 skipped), typecheck and plugin package validation, on macOS only. Nothing rendered; no FFmpeg, speech, model or provider run. CI has not run on any commit after `9a58c25`.
+Checked after the third round: every test file that imports anything changed since `9a58c25` (84 files, 371 pass, 0 fail, 0 skipped), typecheck and plugin package validation, on macOS only. Nothing rendered; no FFmpeg, speech, model or provider run. CI has not run on any commit after `9a58c25`.
 
 ## Unresolved external dependencies
 

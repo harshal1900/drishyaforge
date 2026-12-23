@@ -85,3 +85,12 @@ Six workers run in the reused worktrees: core/continuity/approvals (`editorial`)
 - `5646377` and the commit after it: independent review of all six merged (catalogue voice rights, hosted framing running operator ffmpeg, `rig:`/`voice:` confirmations, ramp size cap); lead added consent check before synthesis and track id rules. 355 tests in 80 affected files, tsc, package validation pass.
 - Known, not fixed: derived files count twice against quota; a very large inline FFmpeg filter graph may exceed the Windows command-line limit; catalogue reuse keeps the first import's other rights; a hosted embedder that never calls `requireScanning` gets no forced scan.
 - Running: gap workers (visual review loop, research fetch, RTL, provider counts in `editorial`; legacy adapter and parity in `render`).
+- `43661fe` gap work and its review merged. 44 requirements complete, 11 partial, 0 missing. 371 tests in 84 affected files, tsc, package validation and package tests pass on macOS.
+
+### Exact next steps (start here)
+
+1. The owner publishes local `main` to GitHub (the repo guard stops agents). This is the first CI run for everything after `9a58c25`; `test/creative.test.mjs` has not been run locally in this round, and Windows and Ubuntu are untested. Fix whatever fails. Do not dispatch the acceptance workflow.
+2. After `git ls-remote` shows the same SHA, the six worktrees under `../drishyaforge-worktrees/` (branches `wave1/*`, all merged) may be removed. Keep `opencode-integrations`.
+3. Partial rows that can still be developed: more legacy visuals in the adapter; one mixer for projects without tracks (needs media to verify); CJK wrapping; child CPU/RSS outside Linux; count derived files once against quota; apply `DRISHYAFORGE_BRAIN_MAX_*` caps to model frame review.
+4. The rest of the partial rows need real runs, user-installed tools or network installs.
+5. Owner decisions: whether hosted manifests may show provider USD totals.
