@@ -1,6 +1,6 @@
 # Requirements check (2026-12-23)
 
-The development requirements for the open engine, checked against the code at `3c3c314`. Section-by-section detail is in [ENGINE_COMPLETION_MATRIX.md](ENGINE_COMPLETION_MATRIX.md). Requirements for applications built on the engine are tracked with those applications.
+The development requirements for the open engine, checked against the code at `3c3c314`. This is a snapshot; [ENGINE_COMPLETION_MATRIX.md](ENGINE_COMPLETION_MATRIX.md) is newer and wins where they differ. Requirements for applications built on the engine are tracked with those applications.
 
 **Status:** Implemented (code is there and connected), Partial (some of it), Not implemented, Blocked (needs something only a person can provide).
 **Checked by:** *mock* = a unit test with fakes passed in this pass; *static* = read, type check or syntax check only; *not run* = nothing executed. Nothing has been rendered, synthesised, sent to a provider or opened in a browser, so no row means "works for real".
@@ -59,10 +59,10 @@ The development requirements for the open engine, checked against the code at `3
 | Malware and moderation scanning | Partial | mock | A fail-closed hook; no scanner ships |
 | Mock publishing with approval safeguards | Implemented | static | Tests exist, not run in this pass |
 | Browser studio | Outside this repository | | Built on the REST API |
-| One-command setup and doctor | Implemented | not run | |
+| One-command setup and doctor | Implemented | mock | Flags and report tested with stand-ins; setup itself not run |
 | Licence inventory and notices | Implemented | static | [THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES.md) |
 | Official Remotion agent plugin | Implemented | static | Installed on the development machine as `remotion@remotion` 4.0.560 (the engine pins 4.0.550); not vendored or declared here |
 | VA-001 voice add-on advisories | Partial | static | Overrides unverified: [VA-001.md](VA-001.md) |
 | Cross-agent consistency run | Not implemented | not run | Needs separate real sessions |
 | Acceptance: tests, renders, listening, creative review | Blocked | not run | Needs the person: [ACCEPTANCE.md](ACCEPTANCE.md) |
-| Integration into `main`, push and branch cleanup | Blocked | | Merge and push need the person; CI renders on push to `main`, so skip it until acceptance |
+| Integration into `main`, push and branch cleanup | Blocked | | CI on `main` renders nothing |

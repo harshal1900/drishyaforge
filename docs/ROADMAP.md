@@ -4,16 +4,18 @@ Everything under "Next" is a plan, not a feature. No step here allows spending, 
 
 ## Today
 
-The table below describes the episode pipeline. The project engine, REST API and agent entry points added on 2026-12-23 have not rendered a real video; see [STATUS.md](STATUS.md).
+The table describes the older episode pipeline, as tried on one Intel Mac at earlier commits. The project engine (timeline, revisions, rigs, REST, MCP, plugins) is written and unit-tested but has never rendered a real video; see the [completion matrix](ENGINE_COMPLETION_MATRIX.md).
 
-| Works (tested on one Intel Mac) | Untested or missing |
+| Episode pipeline: tried | Never tried on any code |
 | --- | --- |
-| Short videos from plain JSON files and npm commands | Videos over a few minutes |
-| Profiles for six genres; four shapes (vertical/square: dialogue only) | Vertical/square on Windows or Linux; CI for this branch |
-| Two-voice character story with captions, optional music, contact sheet, scene preview | How it sounds (needs a person), more than two characters, custom music files |
-| Narration reused when unchanged; scene-by-scene rendering that resumes (`scripts/chunks.mjs`) | Project state, resumable narration, anything over 5 minutes |
+| Short videos from plain JSON files and npm commands | A project-engine render, at any length |
+| Profiles for six genres; four shapes (vertical/square: dialogue only) | Vertical/square on Windows or Linux |
+| Two-voice character story with captions, optional music, contact sheet, scene preview | Real providers, local transcription or alignment, speech-driven lip-sync |
+| Narration reused when unchanged; scene-by-scene rendering that resumes (`scripts/chunks.mjs`) | Cloud notebooks, the manual acceptance workflow, plugin installs in real clients |
 
-Not implemented: cinematic or generative video, acting, accurate lip-sync, sound design or mixing, a web UI, publishing, platform compliance checks.
+Not implemented: generative video or acting, a web UI in this repository, real publishing, platform compliance checks.
+
+The next step is the deferred [acceptance plan](ACCEPTANCE.md), starting with the animated story; what it finds sets the order of the work below. Some items below are already partly written for the project engine, which the matrix records.
 
 ## Resource estimates
 

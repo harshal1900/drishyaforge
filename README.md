@@ -41,7 +41,7 @@ npm run doctor
 npm run df -- capabilities
 ```
 
-The first doctor command may report missing dependencies; setup installs the engine and its headless browser locally. Allow roughly 1.5 GB for the full setup, plus your media and render outputs. No global engine install or AI API key is required.
+The first doctor command may report missing dependencies; setup installs the engine and its headless browser locally. `npm run setup -- --help` lists the variants: `--light` (dependencies only, enough to plan and edit), `--mcp`, `--capture`, `--dry-run`. `npm run doctor -- --json` prints the readiness report as data. Allow roughly 1.5 GB for the full setup, plus your media and render outputs. No global engine install or AI API key is required.
 
 **Why start without the voice add-on?** Its dependency overrides for earlier security advisories have not passed compatibility and rendering verification. Start with captions or your own recorded voice. See [VA-001](docs/VA-001.md) and [Security](SECURITY.md). After resolving that gate, the full setup command is `npm run setup` (the local Kokoro voice model may download approximately 330 MB on first use).
 
@@ -244,6 +244,8 @@ npm run api
 
 Base URL: `http://127.0.0.1:4317/api/v1`. No customer-facing UI is included in this repository. Follow the [REST API guide](docs/REST_API.md) for session cookie, CSRF protection, versioned project endpoints and render jobs. Do not expose local mode to the internet.
 
+A small JavaScript client for that API is in [api/client.mjs](api/client.mjs) (`drishyaforge/client`).
+
 For Node applications, link the engine with `npm install --ignore-scripts /absolute/path/to/drishyaforge` after setting it up, then use the programmatic API:
 
 ```js
@@ -257,16 +259,18 @@ const project = engine.createProject({
 console.log(project.id);
 ```
 
-See [the schema and module contracts](docs/ARCHITECTURE.md). The npm package is not published; it is intended for local integration in this release.
+See [the schema and module contracts](docs/ARCHITECTURE.md). The npm package is private and not published; [the package notes](docs/INTEGRATE.md) say what works from a linked checkout and from a packed tarball.
 
 ## Current limitations and validation
 
-- The December 23 development report records 131 selected mocked/static tests and a passing typecheck. Full current acceptance, rendering, playback and real providers remain unverified.
+- Checks so far are type checks and unit tests with stand-ins. No acceptance run, render, playback review or real provider call has happened on the current code. What is connected, and what is only partly built, is listed per requirement in the [completion matrix](docs/ENGINE_COMPLETION_MATRIX.md).
 - Stock adapters and external generation providers are implemented in source; the engine cannot guarantee photorealistic footage, correct licenses or natural voices. Use your own footage or verified assets first. Local narration cannot reliably perform the full emotional range.
-- Forced alignment is missing. Transcription needs a compatible provider; audio cleanup and other FFmpeg operations require runtime verification. Long-form cache performance, portrait caption readability and real creative quality need testing.
+- Transcription and forced alignment need a provider or local tools you install; audio cleanup and other FFmpeg operations require runtime verification. Long-form cache performance, portrait caption readability and real creative quality need testing.
 - No malware scanner is bundled (ClamAV is used only if you install and switch it on). Do not publish the local API or use it for untrusted public uploads.
 - The optional TTS dependency gate is still open ([VA-001](docs/VA-001.md)).
 - The project format and interfaces are alpha and can change. Review every preview, rights record, source claim and cost estimate before publishing or spending.
+
+Cloud environments for a later acceptance run (Codespaces, Colab, Kaggle, a manual GitHub workflow) are described in [cloud acceptance](docs/CLOUD_ACCEPTANCE.md); none has been run.
 
 For maintainers: [Development status](docs/STATUS.md) · [Requirements](docs/REQUIREMENTS.md) · [Acceptance guide](docs/ACCEPTANCE.md) · [Compatibility](docs/COMPATIBILITY.md).
 
