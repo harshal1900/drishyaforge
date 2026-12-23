@@ -9,6 +9,7 @@ import {planRenderAudio} from '../audio/render-plan.mjs';
 import {chapterManifest} from '../chapters.mjs';
 import {layoutNarration} from '../narration-layout.mjs';
 import {canvasSize, outputSettings, PREVIEW_SCALE, renderScale} from '../output.mjs';
+import {cinematicProblems} from '../rig-stage.mjs';
 import {cuesFor, sceneFrames, sliceScene, totalFrames} from '../../src/timeline/plan.ts';
 import {EngineError} from '../schema.mjs';
 import {contentHash, hashFile} from '../store.mjs';
@@ -95,6 +96,9 @@ export const render = async (options, deps = {}) => {
     const rights = quality === 'final' ? assertDeliverable(doc, {
       use: doc.brief.intendedUse ?? 'commercial', confirmations: existsSync(confirmed) ? JSON.parse(readFileSync(confirmed, 'utf8')) : [],
     }) : undefined;
+    // The composition refuses this too, but only once every line has been recorded, perhaps by a paid voice.
+    const unready = quality === 'final' ? cinematicProblems(doc) : [];
+    if (unready.length) throw new EngineError('NOT_READY', `not ready for a final render: ${unready.map((p) => p.message).join('; ')}`, unready);
     const {files, hashes} = await step(() => stageAssets(projectDir, usedAssets(doc), stageDir));
 
     let timed = doc, warnings = [];
@@ -152,13 +156,14 @@ export const render = async (options, deps = {}) => {
       }
       return found;
     };
-    const audioKey = (stem) => cacheKey({doc: timed, files, staged, stem, engine});
     // Extra audio tracks are only heard through the FFmpeg mix; without them the composition makes the sound.
     const tracked = !!timed.audio.tracks?.length;
     const planned = tracked ? planRenderAudio(timed, {
       files: Object.fromEntries(Object.entries(files).map(([id, file]) => [id, path.join(stageDir, file)])),
       hashes: staged, outputDir: workDir, filters: deps.filters,
     }) : undefined;
+    // The mix key covers the whole filter graph, so a change to the mixing rules is not answered with an old mix.
+    const audioKey = (stem) => cacheKey({doc: timed, files, staged, stem, engine, mix: planned?.mix.key});
     if (planned) warnings = [...warnings, ...planned.warnings.map((w) => (typeof w === 'string' ? {code: 'AUDIO_MIX', message: w} : w))];
     const [soundFile, soundInfo] = await kept(soundDir, audioKey(), ['wav', 'json'], async () => {
       let mixed = path.join(workDir, 'sound.wav');

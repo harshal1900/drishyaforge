@@ -47,7 +47,7 @@ export const inspectRender = async ({outDir, doc, manifest, artifacts, revision,
   const mix = doc.audio?.mix ?? {};
   const target = {targetLufs: mix.targetLufs ?? -16, truePeakDb: mix.truePeakDb ?? -1};
   const spoken = doc.timeline.scenes.some((s) => s.narration?.some((n) => n.assetId));
-  const sounding = spoken || !!doc.audio?.music?.length || !!doc.audio?.sfx?.length;
+  const sounding = spoken || ['music', 'sfx', 'tracks'].some((kind) => doc.audio?.[kind]?.some((t) => t.assetId && !t.muted));
   const fps = manifest.fps, slack = Math.max(0.1, 2 / fps);
 
   for (const format of manifest.formats) {
@@ -98,7 +98,7 @@ export const inspectRender = async ({outDir, doc, manifest, artifacts, revision,
 
   const unverified = manifest.assets.filter((a) => !a.rights?.status || a.rights.status === 'unverified').map((a) => a.id);
   expect('rights', !unverified.length, unverified.length ? `unverified: ${unverified.join(', ')}` : 'every used asset has recorded rights', 'record where each came from before publishing', undefined, 'warn');
-  for (const [i, warning] of (manifest.warnings ?? []).entries()) add(`render-warning-${i + 1}`, 'warn', String(warning));
+  for (const [i, warning] of (manifest.warnings ?? []).entries()) add(`render-warning-${i + 1}`, 'warn', typeof warning === 'string' ? warning : `${warning.code}: ${warning.message}`);
 
   return {
     schemaVersion: 1, status: overall(checks), ...(revision ? {revision} : {}), documentHash: manifest.documentHash, engine: manifest.engine, quality: manifest.quality,

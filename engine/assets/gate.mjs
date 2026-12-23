@@ -25,7 +25,8 @@ export const confirmUse = ({assetId, sha256, use, accepts, by, note, permission}
 
 /**
  * {ok, use, items, blocked, credits}. `modify` is whether the video changes the assets (crops, mixes, composites);
- * it defaults to true. Confirmations come from `confirmations` and from asset.rights.confirmations.
+ * it defaults to true. Only `confirmations` count: an asset's own record is
+ * written by whoever imported the file, which may be an agent, so nothing in it stands for a person's word.
  */
 export const deliverableReport = (doc, {use = 'commercial', modify = true, confirmations = []} = {}) => {
   if (!INTENDED_USES.includes(use)) throw new EngineError('BAD_REQUEST', `intended use must be ${INTENDED_USES.join(' or ')}`);
@@ -35,8 +36,7 @@ export const deliverableReport = (doc, {use = 'commercial', modify = true, confi
     // What the licence forbids outright needs a separate permission, not just an acknowledgement.
     const forbidden = new Set(problems.map((p) => p.code).filter((c) => ['NC', 'ND', 'terms'].includes(c)));
     const needed = new Set([...forbidden, ...['NC', 'ND', 'SA'].filter((f) => license?.id.split('-').includes(f)), ...(problems.some((p) => p.code === 'unknown') ? ['unknown'] : [])]);
-    const mine = [...(Array.isArray(rights?.confirmations) ? rights.confirmations : []), ...confirmations]
-      .filter((c) => valid(c) && c.assetId === asset.id && c.sha256 === asset.sha256 && c.use === use);
+    const mine = confirmations.filter((c) => valid(c) && c.assetId === asset.id && c.sha256 === asset.sha256 && c.use === use);
     const missing = [...needed].filter((code) => !mine.some((c) => c.accepts.includes(code) && (!forbidden.has(code) || text(c.permission))));
     const incomplete = problems.filter((p) => p.code === 'record').map((p) => p.message);
     const reasons = [...incomplete, ...missing.map((code) => problems.find((p) => p.code === code)?.message ?? `the ${code} condition has not been confirmed`)];

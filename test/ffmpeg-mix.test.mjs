@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {BUNDLED_FILTERS, detectFilters, ffmpegMixArgs, mixDocumentArgs, parseFilterList, planMix, planRenderAudio, stemNames, trackGain} from '../engine/audio/index.mjs';
+import {emptyDocument, validateDocument} from '../engine/schema.mjs';
 
 const doc = () => ({
   brief: {narration: {mode: 'tts'}}, transcripts: {},
@@ -50,6 +51,14 @@ test('crop and speed are trimmed from the source', () => {
   assert.match(mixDocumentArgs(d, files, 'out.wav').filter, /atrim=start=0\.5:duration=8,asetpts=PTS-STARTPTS,atempo=2,atempo=2,/);
 });
 
+test('speeds, crops and lengths of sounds are checked before they reach the mixer', () => {
+  for (const [list, bad] of [['music', {speed: 0}], ['sfx', {fadeIn: 'x'}], ['tracks', {speed: -1}], ['tracks', {in: -2}]]) {
+    const d = {...emptyDocument(), assets: [{id: 'a', kind: 'audio', file: 'sources/a.wav'}]};
+    d.audio[list] = [{id: 't', kind: 'sfx', assetId: 'a', ...bad}];
+    assert.ok(validateDocument(d).some((p) => p.path === `audio.${list}.0.${Object.keys(bad)[0]}`), `${list} ${JSON.stringify(bad)}`);
+  }
+});
+
 test('stems keep the ducking, silence is written for none, missing filters are reported', () => {
   const plan = planMix(doc());
   const music = ffmpegMixArgs(plan, files, 'out.wav', {stem: 'music', normalize: true});
@@ -94,6 +103,12 @@ test('an audio crossfade overlaps the clips at equal power, and both curves matc
   }
   assert.ok(Math.abs(trackGain(plan, one, 4.5) - Math.SQRT1_2) < 1e-6);
   assert.equal(planMix(clips({type: 'crossfade', audio: false})).tracks[0].end, 4);
+});
+
+test('a clip longer than its scene is not heard over the next one', () => {
+  const d = clips();
+  d.timeline.scenes[0].layers[0].duration = 60;
+  assert.equal(planMix(d).tracks[0].end, planMix(clips()).tracks[0].end);
 });
 
 test('clean-up runs where the filter exists and is reported where it does not', () => {

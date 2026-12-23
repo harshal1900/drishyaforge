@@ -135,7 +135,7 @@ const parsePdf = (buf) => {
   const bytes = (object) => {
     if (!object?.stream) return '';
     const data = buf.subarray(object.stream.from, object.stream.to);
-    const filter = object.dict.match(/\/Filter\s*(\[[^\]]*\]|\/\w+)/)?.[1];
+    const filter = object.dict.match(/\/Filter\s*(\[[^\][]*\]|\/\w+)/)?.[1];
     if (!filter) return data.toString('latin1');
     return /^\[?\s*\/FlateDecode\s*\]?$/.test(filter) ? read(inflateSync, data).toString('latin1') : '';
   };
@@ -149,7 +149,8 @@ const parsePdf = (buf) => {
     }
   }
   if ([...objects.values()].some((o) => /\/Subtype\s*\/Type0\b/.test(o.dict))) refuse('This PDF uses composite fonts, whose text cannot be read reliably here.');
-  const refs = (dict, key) => (dict.match(new RegExp(`/${key}\\s*(\\[[^\\]]*\\]|\\d+\\s+\\d+\\s+R)`))?.[1].match(/\d+(?=\s+\d+\s+R)/g) ?? []).map(Number);
+  // Numbers are bounded and lists stop at the next bracket, so a crafted file cannot make the search quadratic.
+  const refs = (dict, key) => (dict.match(new RegExp(`/${key}\\s*(\\[[^\\][]*\\]|\\d{1,10}\\s{1,9}\\d{1,5}\\s{1,9}R)`))?.[1].match(/\b\d{1,10}(?=\s{1,9}\d{1,5}\s{1,9}R)/g) ?? []).map(Number);
   const pages = [], seen = new Set();
   const walk = (id) => {
     const dict = objects.get(id)?.dict;

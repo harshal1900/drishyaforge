@@ -79,3 +79,15 @@ test('a render writes its report, and the benchmark reuses what did not change',
   const rows = await runBench({minutes: [1], deps: fakes});
   assert.deepEqual(rows.map((r) => [r.scenario, r.segments - r.reused]), [['cold', 10], ['warm', 0], ['one-line', 1], ['one-shot', 1]]);
 });
+
+test('a silent video whose only sound is an extra track fails, and warnings are readable', async (t) => {
+  const silent = '{"input_i":"-inf","input_tp":"-inf","input_lra":"0","input_thresh":"-70","target_offset":"inf"}';
+  const report = async (muted) => inspectRender({outDir: temp(t), artifacts: [], doc: {...doc, timeline: {fps: 25, scenes: []}, audio: {music: [], sfx: [], tracks: [{id: 't', kind: 'ambience', assetId: 'r', muted}]}},
+    manifest: {formats: ['landscape'], fps: 25, frames: 50, seconds: 2, output: {landscape: {width: 1920, height: 1080}}, assets: [], warnings: [{code: 'NARRATION_MOVED', message: 'line "n" starts later'}, 'plain']},
+    probe: async () => ({streams: []}), ffmpeg: async () => ({stderr: silent})});
+  const status = (r) => r.checks.find((c) => c.id === 'loudness').status;
+  const first = await report(false);
+  assert.equal(status(first), 'fail');
+  assert.equal(status(await report(true)), 'pass');
+  assert.deepEqual(first.checks.filter((c) => c.id.startsWith('render-warning')).map((c) => c.detail), ['NARRATION_MOVED: line "n" starts later', 'plain']);
+});

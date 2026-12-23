@@ -64,4 +64,8 @@ test('only a person approves a storyboard, and an edit leaves the approval behin
   approveStoryboard(dir, doc, {by: 'Asha', confirm: true, hash});
   assert.equal(storyboardState(dir, doc).state, 'approved');
   assert.equal(storyboardState(dir, applyOps(doc, [{op: 'removeScene', sceneId: 'a'}])).state, 'stale');
+  // Another place or another look for a character is another picture.
+  for (const ops of [[{op: 'setSets', sets: [{id: 'room', name: 'Room'}]}], [{op: 'setCast', cast: [{id: 'sam', name: 'Sam', rig: 'pip'}]}], [{op: 'updateScene', sceneId: 'a', changes: {camera: {shot: 'close'}}}]]) {
+    assert.equal(storyboardState(dir, applyOps(doc, ops)).state, 'stale', ops[0].op);
+  }
 });

@@ -6,7 +6,9 @@ import path from 'node:path';
 import {after, test} from 'node:test';
 import {createEngine} from '../engine/index.mjs';
 import {addNarration} from '../engine/render/narration.mjs';
+import {resumeJob} from '../engine/jobs.mjs';
 import {runJob} from '../engine/worker.mjs';
+import {tenantEngines} from '../mcp/remote-tools.mjs';
 
 const temps = [];
 const temp = () => { const d = mkdtempSync(path.join(tmpdir(), 'df-consent-')); temps.push(d); return d; };
@@ -47,4 +49,17 @@ test('localOnly narration never touches a remote service and says so', async () 
   const synthesize = async ({spec}) => { asked = spec; throw new Error('stop before any audio'); };
   await assert.rejects(addNarration({doc, workDir: temp(), stageDir: temp(), files: {}, synthesize, speaker, localOnly: true}), /stop before any audio/);
   assert.equal(Object.values(asked.cast)[0].voice, 'am_puck');
+});
+
+test('a remote tenant never spends the operator\'s money on voices, also when a render is resumed', async () => {
+  const engine = tenantEngines(temp())('tenant-a');
+  const {id} = engine.createProject({name: 'p', brief: {narration: {mode: 'tts'}, formats: ['landscape']}});
+  engine.applyEdit(id, [{op: 'addScene', scene: {id: 'a', duration: 4, narration: [{id: 'l1', text: 'hello'}]}}], {baseRevision: 1});
+  const local = [];
+  // The operator has consented to and configured a paid service for their own use.
+  const run = (jobId) => runJob(engine.projectDir(id), jobId, {render: async (o) => { local.push(o.localVoiceOnly); throw new Error('stop'); }, env: {...env, DRISHYAFORGE_BILLING_REQUIRED: ''}});
+  const job = engine.requestRender(id, {start: false, media: {consent: true, maxUsd: 100}});
+  await run(job.id);
+  await run(resumeJob(engine.projectDir(id), job.id));
+  assert.deepEqual(local, [true, true]);
 });

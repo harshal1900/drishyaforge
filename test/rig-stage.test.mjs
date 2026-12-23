@@ -9,7 +9,7 @@ import rig from '../src/characters/rigs/adult.json' with {type: 'json'};
 const set = {id: 'cafe', name: 'Cafe', background: [{color: '#202840'}, {assetId: 'wall'}], props: [{id: 'cup', at: {x: 0.5, y: 0.7}, size: {w: 0.05, h: 0.08}, shapes: [{kind: 'rect', x: 0, y: 0, w: 100, h: 100, fill: '#fff'}]}], lighting: [{color: '#ffaa66', opacity: 0.2}]};
 
 test('sets are data only and a missing one has no stand-in', () => {
-  assert.deepEqual(sceneryProblems({sets: [set], timeline: {scenes: [{setId: 'cafe'}]}}), []);
+  assert.deepEqual(sceneryProblems({assets: [{id: 'wall', kind: 'image'}], sets: [set], timeline: {scenes: [{setId: 'cafe'}]}}), []);
   assert.equal(setFor({sets: [set]}, {id: 's'}), undefined);
   assert.throws(() => setFor({sets: []}, {id: 's', setId: 'cafe'}), /does not have/);
   assert.throws(() => setFor({sets: [{id: 'x', background: [{color: 'url(//evil)'}]}]}, {id: 's', setId: 'x'}), /hex colour/);
@@ -41,4 +41,9 @@ test('a rig stands on the floor of its box, and points convert back into it', ()
   const rect = {x: 100, y: 50, w: 800, h: 600};
   assert.deepEqual(placement(rect, rig.size), {scale: 1, x: 300, y: 50});
   assert.deepEqual(toRigSpace({x: 500, y: 650}, rect, rig.size), {x: 200, y: 600});
+});
+
+test('a set may only show pictures the project has imported', () => {
+  const doc = {assets: [{id: 'wall', kind: 'image'}, {id: 'clip', kind: 'video'}], sets: [{id: 's', name: 'S', background: [{assetId: 'wall'}], props: [{id: 'p', assetId: 'clip'}], foreground: [{assetId: 'gone'}]}], timeline: {scenes: []}};
+  assert.deepEqual(sceneryProblems(doc).map((p) => p.path), ['sets.0.props.0.assetId', 'sets.0.foreground.0.assetId']);
 });

@@ -9,10 +9,15 @@ import {EngineError} from './schema.mjs';
 const file = (projectDir) => path.join(projectDir, 'storyboard-approvals.json');
 const read = (projectDir) => (existsSync(file(projectDir)) ? JSON.parse(readFileSync(file(projectDir), 'utf8')) : []);
 
-/** What a person looks at when approving: the plan and the words, pictures and timing of each scene. */
+/**
+ * What a person looks at when approving: the plan, the words, pictures, staging and timing of each scene, and who and
+ * where it shows. Sound levels, mouth cues and titles may still change.
+ */
 export const storyboardHash = (doc) => contentHash({
   storyboard: doc.storyboard ?? [],
-  scenes: doc.timeline.scenes.map(({id, duration, layers = [], narration = []}) => ({id, duration, layers, narration})),
+  scenes: doc.timeline.scenes.map(({id, duration, layers = [], narration = [], setId, camera, actions, lighting}) => ({id, duration, layers, narration,
+    ...Object.fromEntries(Object.entries({setId, camera, actions, lighting}).filter(([, v]) => v !== undefined))})),
+  sets: doc.sets ?? [], cast: doc.cast ?? [], characters: doc.characters ?? [],
 });
 
 /** {state: 'none' | 'draft' | 'approved' | 'stale', hash, approval?} */

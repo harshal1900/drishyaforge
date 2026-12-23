@@ -57,9 +57,13 @@ export const lightProblems = (lighting, path = 'lighting') => {
   return problems;
 };
 
-/** Every set problem in a document, including a scene naming a set or prop that is not there. */
+/** Every set problem in a document, including a picture, set or prop that is not there. */
 export const sceneryProblems = (doc) => [
-  ...(doc.sets ?? []).flatMap((set, i) => setProblems(set, `sets.${i}`)),
+  ...(doc.sets ?? []).flatMap((set, i) => {
+    const problems = setProblems(set, `sets.${i}`);
+    return problems.length ? problems : GROUPS.flatMap((group) => (set[group] ?? []).flatMap((item, j) => (!item.assetId || (doc.assets ?? []).some((a) => a.id === item.assetId && a.kind === 'image') ? []
+      : [{path: `sets.${i}.${group}.${j}.assetId`, message: `needs an imported image asset "${item.assetId}"`}])));
+  }),
   ...(doc.timeline?.scenes ?? []).flatMap((scene, i) => {
     const set = (doc.sets ?? []).find((s) => s.id === scene.setId);
     const light = lightProblems(scene.lighting, `timeline.scenes.${i}.lighting`);

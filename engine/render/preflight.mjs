@@ -2,6 +2,7 @@
 import {constants, copyFileSync, mkdirSync, realpathSync, statSync} from 'node:fs';
 import path from 'node:path';
 import {hashFile} from '../store.mjs';
+import {stageAssets as sceneryAssets} from '../rig-stage.mjs';
 import {assertValid, EngineError, FORMATS} from '../schema.mjs';
 
 export const checkRequest = ({doc, formats, quality}) => {
@@ -12,16 +13,20 @@ export const checkRequest = ({doc, formats, quality}) => {
   return [...new Set(formats)];
 };
 
-/** Only the assets something on the timeline or the sound tracks actually uses. */
-export const usedAssets = (doc) => {
-  const {logoAssetId, font} = doc.brief.brand ?? {};
-  const ids = new Set([
-    ...doc.timeline.scenes.flatMap((s) => [...(s.layers ?? []).map((l) => l.assetId), ...(s.narration ?? []).map((n) => n.assetId)]),
-    ...doc.audio.music.map((m) => m.assetId), ...doc.audio.sfx.map((m) => m.assetId),
-    ...(doc.audio.tracks ?? []).map((t) => t.assetId),
+/** The ids of everything the timeline, its sets and characters, the brand or the sound tracks name. */
+export const usedAssetIds = (doc) => {
+  const {logoAssetId, font} = doc.brief?.brand ?? {};
+  return new Set([
+    ...doc.timeline.scenes.flatMap((s) => [...(s.layers ?? []).map((l) => l.assetId), ...(s.narration ?? []).map((n) => n.assetId), ...sceneryAssets(doc, s)]),
+    ...['music', 'sfx', 'tracks'].flatMap((kind) => (doc.audio?.[kind] ?? []).map((t) => t.assetId)),
     logoAssetId, font,
-  ]);
-  if (logoAssetId && !doc.assets.some((a) => a.id === logoAssetId && a.kind === 'image')) throw new EngineError('VALIDATION_FAILED', 'brand.logoAssetId needs an imported image');
+  ].filter(Boolean));
+};
+
+/** Only the assets something in the video actually uses. Staging, the rights gate and the credits all go by this. */
+export const usedAssets = (doc) => {
+  const ids = usedAssetIds(doc), logo = doc.brief.brand?.logoAssetId;
+  if (logo && !doc.assets.some((a) => a.id === logo && a.kind === 'image')) throw new EngineError('VALIDATION_FAILED', 'brand.logoAssetId needs an imported image');
   return doc.assets.filter((a) => ids.has(a.id));
 };
 

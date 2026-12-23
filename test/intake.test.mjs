@@ -74,3 +74,13 @@ test('capture settings hold only listed steps and no output is invented', () => 
   assert.equal(made.ops[0].scene.layers[0].zoom[1].scale, 2);
   assert.equal(made.missing.length, 1);
 });
+
+test('a crafted pdf cannot stall the reader', async (t) => {
+  // Both took minutes when the search for references was quadratic.
+  for (const body of ['/Contents ['.repeat(40_000), `/Contents [${'1'.repeat(400_000)}]`]) {
+    const file = save(t, 'slow.pdf', `%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]>>endobj\n3 0 obj<</Type/Page ${body}>>endobj\n`);
+    const started = Date.now();
+    await assert.rejects(readPresentation(file), {code: 'BAD_SOURCE'});
+    assert.ok(Date.now() - started < 3000);
+  }
+});
