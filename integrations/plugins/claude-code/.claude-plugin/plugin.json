@@ -1,0 +1,34 @@
+{
+  "name": "drishyaforge",
+  "displayName": "DrishyaForge Video Engine",
+  "version": "0.1.0-alpha.1",
+  "description": "Connect Claude Code to a locally installed DrishyaForge engine for creating and revising video projects with human approval. No API key is required; the engine and MCP server must already be installed on your machine.",
+  "author": {
+    "name": "harshal1900",
+    "url": "https://github.com/harshal1900"
+  },
+  "homepage": "https://github.com/harshal1900/drishyaforge",
+  "repository": "https://github.com/harshal1900/drishyaforge",
+  "license": "MIT",
+  "keywords": ["video", "mcp", "local-engine", "editing"],
+  "userConfig": {
+    "drishyaforge_home": {
+      "type": "directory",
+      "title": "DrishyaForge engine checkout",
+      "description": "Absolute path to the DrishyaForge repository with mcp/server.mjs installed",
+      "required": true
+    },
+    "df_workspace": {
+      "type": "directory",
+      "title": "Video workspace",
+      "description": "Folder outside the engine checkout for projects, cache and exports",
+      "required": true
+    },
+    "df_import_roots": {
+      "type": "string",
+      "title": "Import roots",
+      "description": "Optional system-path-separated folders that asset_import may read",
+      "required": false
+    }
+  }
+}

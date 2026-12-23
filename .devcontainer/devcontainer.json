@@ -1,0 +1,22 @@
+{
+  "name": "DrishyaForge acceptance (headless)",
+  "build": {
+    "dockerfile": "integrations/cloud/Dockerfile",
+    "context": ".."
+  },
+  "workspaceFolder": "/workspaces/drishyaforge",
+  "remoteUser": "dev",
+  "containerEnv": {
+    "DRISHYAFORGE_HOME": "/workspaces/drishyaforge",
+    "DRISHYAFORGE_WORKSPACE": "/workspaces/.drishyaforge",
+    "ONNXRUNTIME_NODE_INSTALL_CUDA": "skip"
+  },
+  "forwardPorts": [4317],
+  "postCreateCommand": "bash integrations/cloud/scripts/df-cloud-setup.sh --check-only",
+  "mounts": ["source=df-npm-cache,target=/home/dev/.npm,type=volume"],
+  "customizations": {
+    "vscode": {
+      "extensions": ["dbaeumer.vscode-eslint"]
+    }
+  }
+}

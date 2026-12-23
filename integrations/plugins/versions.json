@@ -1,0 +1,68 @@
+{
+  "schemaVersion": 1,
+  "version": "0.1.0-alpha.1",
+  "engineVersion": "0.1.0-alpha",
+  "publicBaseline": "ab0a569",
+  "license": "MIT",
+  "status": "Development-only packaging. No live client, remote MCP endpoint or marketplace submission has been verified.",
+  "packages": [
+    {
+      "id": "claude-code",
+      "name": "drishyaforge",
+      "version": "0.1.0-alpha.1",
+      "manifest": "integrations/plugins/claude-code/.claude-plugin/plugin.json",
+      "marketplace": ".claude-plugin/marketplace.json",
+      "transport": "stdio",
+      "prerequisites": ["Node.js 22.18+", "engine checkout with npm ci --ignore-scripts --prefix mcp", "DRISHYAFORGE_WORKSPACE"],
+      "status": "local marketplace ready; not verified in Claude Code"
+    },
+    {
+      "id": "chatgpt",
+      "name": "drishyaforge-chatgpt",
+      "version": "0.1.0-alpha.1",
+      "manifest": "integrations/plugins/chatgpt/plugin.json",
+      "mcpConfig": "integrations/plugins/chatgpt/mcp.json",
+      "transport": "stdio",
+      "prerequisites": ["Node.js 22.18+", "engine checkout with mcp dependencies", "DRISHYAFORGE_HOME", "DRISHYAFORGE_WORKSPACE", "OpenAI partner allowlist for local MCP directory submission"],
+      "status": "local packaging only; public directory requires hosted remote MCP and partner approval"
+    },
+    {
+      "id": "codex",
+      "name": "drishyaforge-codex",
+      "version": "0.1.0-alpha.1",
+      "manifest": "integrations/plugins/codex/plugin.json",
+      "compatibilityManifest": "integrations/plugins/codex/.codex-plugin/plugin.json",
+      "mcpConfig": "integrations/plugins/codex/mcp.json",
+      "transport": "stdio",
+      "prerequisites": ["Node.js 22.18+", "engine checkout with mcp dependencies", "DRISHYAFORGE_HOME", "DRISHYAFORGE_WORKSPACE"],
+      "status": "local packaging only; not verified in Codex"
+    },
+    {
+      "id": "gemini",
+      "name": "drishyaforge",
+      "version": "0.1.0-alpha.1",
+      "manifest": "integrations/plugins/gemini/drishyaforge/gemini-extension.json",
+      "transport": "stdio",
+      "prerequisites": ["Node.js 22.18+", "engine checkout with mcp dependencies", "DRISHYAFORGE_HOME", "DRISHYAFORGE_WORKSPACE"],
+      "status": "local extension packaging; not verified in Gemini CLI"
+    },
+    {
+      "id": "mcp-client",
+      "name": "drishyaforge-mcp-client",
+      "version": "0.1.0-alpha.1",
+      "manifest": "integrations/plugins/mcp-client/mcp-servers.json",
+      "transport": "stdio",
+      "prerequisites": ["Node.js 22.18+", "engine checkout with mcp dependencies", "DRISHYAFORGE_HOME", "DRISHYAFORGE_WORKSPACE"],
+      "status": "config templates; not verified with any named client"
+    },
+    {
+      "id": "shared",
+      "name": "drishyaforge-shared",
+      "version": "0.1.0-alpha.1",
+      "manifest": "integrations/plugins/shared/AGENTS.md",
+      "transport": "none",
+      "prerequisites": ["engine checkout for skill references"],
+      "status": "reusable instruction files"
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "drishyaforge": {
+      "type": "streamable-http",
+      "url": "https://mcp.example.invalid/drishyaforge"
+    }
+  }
+}

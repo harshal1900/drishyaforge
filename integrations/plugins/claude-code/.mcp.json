@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "drishyaforge": {
+      "command": "node",
+      "args": ["${user_config.drishyaforge_home}/mcp/server.mjs"],
+      "env": {
+        "DRISHYAFORGE_WORKSPACE": "${user_config.df_workspace}",
+        "DRISHYAFORGE_IMPORT_ROOTS": "${user_config.df_import_roots}"
+      }
+    }
+  }
+}

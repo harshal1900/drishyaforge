@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "drishyaforge": {
+      "command": "node",
+      "args": ["${PLUGIN_ROOT}/launcher.mjs"],
+      "cwd": "${PLUGIN_ROOT}"
+    }
+  }
+}

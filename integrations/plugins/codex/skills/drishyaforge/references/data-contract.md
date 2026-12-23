@@ -1,0 +1,31 @@
+# Data contract
+
+Full field list: `$DRISHYAFORGE_HOME/docs/ARCHITECTURE.md`; the checks are in `$DRISHYAFORGE_HOME/engine/schema.mjs`. `schemaVersion` is 1. Times are seconds; boxes are fractions 0 to 1.
+
+A project holds a `brief`, imported `assets`, a `timeline` of scenes (each with `layers`, back to front, and `narration` lines), `audio` (music, effects, mix) and `transcripts` in source time. Ids are unique, up to 64 letters, digits, `-` or `_`.
+
+You never write the document. You send operations; all apply or none do.
+
+| Operation | Arguments |
+| --- | --- |
+| `updateBrief` | `changes` |
+| `addScene` / `removeScene` / `moveScene` | `scene, index?` / `sceneId` / `sceneId, index` |
+| `updateScene` / `splitScene` | `sceneId, changes` / `sceneId, at, newId?` |
+| `cutSourceRanges` | `sceneId, layerId, ranges[{from,to}]` in source seconds |
+| `addLayer` / `updateLayer` | `sceneId, layer, index?` / `sceneId, layerId, changes` |
+| `removeLayer` / `moveLayer` | `sceneId, layerId` / `sceneId, layerId, index` |
+| `setNarration` | `sceneId, lines[]` |
+| `addAudio` / `updateAudio` / `removeAudio` | `track, item` / `track, id, changes` / `track, id` |
+| `updateMix` | `changes` |
+| `setTranscript` | `assetId, segments[{start,end,text}], source?` |
+| `trimScene` / `duplicateScene` / `duplicateLayer` | `sceneId, from?, to?, allowRemoval?` (needed if narration would be lost) / `sceneId, newId?, index?` / `sceneId, layerId, newId?, toSceneId?` |
+| `updateNarration` / `updateTranscriptSegment` | `sceneId, lineId, changes` / `assetId, index, changes` |
+| `setTransform` | `sceneId, layerId, format?, box?, crop?, focus?, scale?, rotation?, opacity?, fit?` |
+| `setTextStyle` / `setCaptionStyle` | `sceneId, layerId, style` / `changes` |
+| `setAnimation` / `setZoom` / `freezeFrame` | `sceneId, layerId, enter?, exit?` / `sceneId, layerId, keys` / `sceneId, layerId, at` |
+| `setTransition` / `setExport` | `sceneId, type?, seconds?, audio?` / `resolution?, fps?, sizes?, stems?` |
+| `speedRamp` | `sceneId, from?, to, steps?` |
+
+Field rules for these are in `$DRISHYAFORGE_HOME/docs/REST_API.md`.
+
+A patch is shallow: a given key replaces the whole value and `null` removes it. Assets enter only through import. Example operation files: `$DRISHYAFORGE_HOME/integrations/quickstart/ops/`.

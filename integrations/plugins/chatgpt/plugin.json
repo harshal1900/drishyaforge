@@ -1,0 +1,25 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "drishyaforge-chatgpt",
+  "version": "0.1.0-alpha.1",
+  "description": "Reusable DrishyaForge workflow and local stdio MCP connection for ChatGPT desktop. Requires a local DrishyaForge engine checkout; no API key is needed for the engine.",
+  "author": {
+    "name": "harshal1900",
+    "url": "https://github.com/harshal1900"
+  },
+  "homepage": "https://github.com/harshal1900/drishyaforge",
+  "repository": "https://github.com/harshal1900/drishyaforge",
+  "license": "MIT",
+  "keywords": ["video", "mcp", "local-engine", "editing"],
+  "extensions": {
+    "com.openai": {
+      "requires_local_executor": true,
+      "interface": {
+        "displayName": "DrishyaForge Video Engine",
+        "shortDescription": "Local video creation and revision with human approval.",
+        "developerName": "harshal1900",
+        "category": "Productivity"
+      }
+    }
+  }
+}

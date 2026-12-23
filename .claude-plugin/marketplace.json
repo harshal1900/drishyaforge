@@ -1,0 +1,18 @@
+{
+  "name": "drishyaforge-plugins",
+  "version": "0.1.0-alpha.1",
+  "description": "Original DrishyaForge plugin catalog for local video production with human approval.",
+  "owner": {
+    "name": "harshal1900",
+    "url": "https://github.com/harshal1900"
+  },
+  "plugins": [
+    {
+      "name": "drishyaforge",
+      "source": "./integrations/plugins/claude-code",
+      "description": "Local DrishyaForge MCP tools and video skill for Claude Code; requires an installed engine checkout and workspace.",
+      "category": "Video",
+      "tags": ["video", "mcp", "local"]
+    }
+  ]
+}

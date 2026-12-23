@@ -1,0 +1,30 @@
+{
+  "name": "drishyaforge",
+  "version": "0.1.0-alpha.1",
+  "description": "Gemini CLI extension for a locally installed DrishyaForge engine: MCP tools over stdio, context instructions and the DrishyaForge skill. No API key is required for the engine.",
+  "contextFileName": "GEMINI.md",
+  "settings": [
+    {
+      "name": "DrishyaForge engine checkout",
+      "description": "Absolute path to the DrishyaForge repository containing mcp/server.mjs.",
+      "envVar": "DRISHYAFORGE_HOME"
+    },
+    {
+      "name": "Video workspace",
+      "description": "Folder outside the engine checkout for projects, cache and exports.",
+      "envVar": "DRISHYAFORGE_WORKSPACE"
+    },
+    {
+      "name": "Import roots",
+      "description": "Optional system-path-separated folders that asset_import may read.",
+      "envVar": "DRISHYAFORGE_IMPORT_ROOTS"
+    }
+  ],
+  "mcpServers": {
+    "drishyaforge": {
+      "command": "node",
+      "args": ["${extensionPath}${/}launcher.mjs"],
+      "cwd": "${extensionPath}"
+    }
+  }
+}

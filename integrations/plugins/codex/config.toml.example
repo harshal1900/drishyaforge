@@ -1,0 +1,11 @@
+# Untested example for Codex CLI, IDE extension or ChatGPT desktop config.toml.
+# Merge into ~/.codex/config.toml (or a trusted project's .codex/config.toml).
+# Set DRISHYAFORGE_HOME in your shell, or replace the launcher with the direct server path below.
+[mcp_servers.drishyaforge]
+command = "node"
+args = ["/absolute/path/to/drishyaforge/mcp/server.mjs"]
+cwd = "/absolute/path/to/drishyaforge"
+
+[mcp_servers.drishyaforge.env]
+DRISHYAFORGE_WORKSPACE = "/absolute/path/to/your-video-workspace"
+DRISHYAFORGE_IMPORT_ROOTS = "/absolute/path/to/your-project/footage"

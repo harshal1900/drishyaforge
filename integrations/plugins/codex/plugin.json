@@ -1,0 +1,14 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "drishyaforge-codex",
+  "version": "0.1.0-alpha.1",
+  "description": "DrishyaForge skill and local stdio MCP connection for Codex CLI, IDE extension and ChatGPT desktop. Requires an installed DrishyaForge engine checkout.",
+  "author": {
+    "name": "harshal1900",
+    "url": "https://github.com/harshal1900"
+  },
+  "homepage": "https://github.com/harshal1900/drishyaforge",
+  "repository": "https://github.com/harshal1900/drishyaforge",
+  "license": "MIT",
+  "keywords": ["video", "mcp", "local-engine", "editing"]
+}

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json",
+  "mcpServers": {
+    "drishyaforge": {
+      "type": "streamable-http",
+      "url": "https://mcp.example.invalid/drishyaforge",
+      "extensions": {
+        "com.openai": {
+          "urlTemplates": ["https://{host}/drishyaforge"],
+          "auth": { "type": "none" }
+        }
+      }
+    }
+  }
+}

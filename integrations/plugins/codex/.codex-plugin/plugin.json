@@ -1,0 +1,13 @@
+{
+  "name": "drishyaforge-codex",
+  "version": "0.1.0-alpha.1",
+  "description": "Compatibility manifest for local Codex plugin loading; requires local execution and an installed DrishyaForge engine checkout.",
+  "skills": "./skills/",
+  "requires_local_executor": true,
+  "interface": {
+    "displayName": "DrishyaForge Video Engine",
+    "shortDescription": "Local video creation and revision with human approval.",
+    "developerName": "harshal1900",
+    "category": "Productivity"
+  }
+}
