@@ -7,14 +7,20 @@ import {fileURLToPath} from 'node:url';
 
 export const root = fileURLToPath(new URL('../../', import.meta.url));
 
+/** True for workspace/ and for folders that neither contain the repository nor sit elsewhere inside it. */
+export const allowedWorkspace = (repo, dir, p = path) => {
+  // Across Windows drives `relative` answers with an absolute path, which means "not related".
+  const within = (from, to) => { const r = p.relative(from, to); return r === '..' || r.startsWith(`..${p.sep}`) || p.isAbsolute(r) ? null : r; };
+  if (within(dir, repo) !== null) return false;
+  const inside = within(repo, dir);
+  return inside === null || inside.split(p.sep)[0] === 'workspace';
+};
+
 export const workspaceDir = (env = process.env) => {
   const settings = path.join(root, 'drishyaforge.local.json');
   const chosen = env.DRISHYAFORGE_WORKSPACE || (existsSync(settings) ? JSON.parse(readFileSync(settings, 'utf8')).workspace : '') || 'workspace';
   const dir = path.resolve(root, chosen);
-  const inside = path.relative(root, dir);
-  const outside = inside === '..' || inside.startsWith(`..${path.sep}`) || path.isAbsolute(inside);
-  const wrapsRepository = !path.relative(dir, root).startsWith('..');
-  if (wrapsRepository || (!outside && inside.split(path.sep)[0] !== 'workspace')) throw new Error(`The workspace must be workspace/ or a folder outside the repository, not ${dir}`);
+  if (!allowedWorkspace(root, dir)) throw new Error(`The workspace must be workspace/ or a folder outside the repository, not ${dir}`);
   return dir;
 };
 
