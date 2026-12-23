@@ -40,6 +40,7 @@ The adapters in `engine/providers/` and `engine/assets/` contain no vendor code.
 | --- | --- |
 | OpenAI, OpenRouter, ElevenLabs | rights to generated output on your plan, permitted uses, voice consent, whether your input is kept or trains models |
 | Pexels, Pixabay | free to use, but no resale of unaltered files; people, brands and trademarks may need separate permission; API terms ask for credit or a link |
+| Wikimedia Commons, Freesound | each item has its own licence; some forbid commercial use or changes, and the record must be checked at the source |
 | Openverse | each item has its own Creative Commons licence; some forbid commercial use or changes, and the record must be checked at the source |
 
 H.264, H.265 and AAC may carry patent licences separate from any software licence.

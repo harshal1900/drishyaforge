@@ -5,6 +5,7 @@ import {existsSync, readFileSync, rmSync, statSync} from 'node:fs';
 import path from 'node:path';
 import {ws} from '../../scripts/lib/workspace.mjs';
 import {safeFetch} from '../assets/net.mjs';
+import {screeningFromEnv} from '../assets/screen.mjs';
 import {narrationEstimate} from '../render/narration.mjs';
 import {sourcePath} from '../render/preflight.mjs';
 import {EngineError} from '../schema.mjs';
@@ -20,7 +21,7 @@ import {VOICE_IDS, voiceFromEnv} from './voice.mjs';
 
 export {setBillingHook} from './budget.mjs';
 
-export const STOCK_IDS = ['openverse', 'pexels', 'pixabay'];
+export const STOCK_IDS = ['openverse', 'wikimedia', 'freesound', 'pexels', 'pixabay'];
 export const KINDS = ['voice', ...GENERATOR_KINDS];
 const ASPECTS = ['landscape', 'portrait', 'vertical', 'square'];
 const CACHE_MS = 24 * 3600 * 1000; // Pixabay asks for this; it suits the others too
@@ -117,6 +118,7 @@ export const createMediaService = ({env = process.env, dir = ws('providers'), bi
       return {
         consent: env.DRISHYAFORGE_MEDIA_CONSENT === MEDIA_CONSENT,
         limits: {maxRequestUsd: limits.maxRequestUsd, budgetUsd: limits.budgetUsd, period: limits.period}, spentUsd: openLedger(dir, {now}).spent(limits.period),
+        screening: screeningFromEnv(env).report,
         stock: STOCK_IDS.map((id) => { const found = stockFromEnv(id, env, {}); return {id, configured: !!found, kinds: found?.kinds ?? [], paid: false}; }),
         voice: [...VOICE_IDS.map((id) => {
           const p = voiceFromEnv(id, env, {});

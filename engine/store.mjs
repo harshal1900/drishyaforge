@@ -3,6 +3,8 @@
 import {createHash, randomBytes} from 'node:crypto';
 import {chmodSync, constants, copyFileSync, createReadStream, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
+import {screeningFromEnv} from './assets/screen.mjs';
+import {sanitizeSvg, SVG_LIMITS} from './assets/svg.mjs';
 import {assertValid, emptyDocument, EngineError, ID, SCHEMA_VERSION} from './schema.mjs';
 import {applyOps, diffDocuments} from './ops.mjs';
 import {normalizeRights} from './assets/rights.mjs';
@@ -31,7 +33,7 @@ const slug = (name) => String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').re
 const revisionFile = (n) => `${String(n).padStart(6, '0')}.json`;
 
 /**
- * The installation's own malware or moderation check, when it has one. None ships. It answers {allowed, reason?};
+ * The installation's own malware or moderation check, or the ClamAV one in assets/screen.mjs when switched on. It answers {allowed, reason?};
  * anything but a clear yes, including a failure of the checker, refuses the file.
  */
 const screen = async (scan, file, about) => {
@@ -181,25 +183,33 @@ export const openStore = (dir) => {
       if (!stat.size || stat.size > maxBytes) throw new EngineError('BAD_SOURCE', `the source must be between 1 byte and ${maxBytes} bytes`);
       const extension = path.extname(source).toLowerCase();
       if (!/^\.[a-z0-9]{1,5}$/.test(extension)) throw new EngineError('BAD_SOURCE', 'the source needs a simple file extension');
-      const digest = await hashFile(source);
+      // An SVG is stored only as the cleaner rewrites it; its hash and size are those of the stored file.
+      if (extension === '.svg' && stat.size > SVG_LIMITS.bytes) throw new EngineError('BAD_SOURCE', 'the SVG file is too large');
+      const cleaned = extension === '.svg' ? sanitizeSvg(readFileSync(source)).data : null;
+      const digest = cleaned ? createHash('sha256').update(cleaned).digest('hex') : await hashFile(source);
       const current = revision(id);
       const known = current.doc.assets.find((a) => a.sha256 === digest);
       if (known) return {asset: known, project: store.get(id), reused: true};
       const relative = `sources/${digest.slice(0, 16)}${extension}`;
       const target = path.join(folder(id), relative);
       mkdirSync(path.dirname(target), {recursive: true});
-      if (!existsSync(target)) copyFileSync(source, target, constants.COPYFILE_EXCL);
+      if (!existsSync(target)) {
+        if (cleaned) writeFileSync(target, cleaned, {flag: 'wx'});
+        else copyFileSync(source, target, constants.COPYFILE_EXCL);
+      }
       let facts;
       try {
         facts = await inspect(target);
-        if (scan) await screen(scan, target, {projectId: id, name: path.basename(source), kind: facts.kind, origin});
+        // A caller's own check replaces the configured one.
+        const check = scan ?? screeningFromEnv().scan;
+        if (check) await screen(check, target, {projectId: id, name: path.basename(source), kind: facts.kind, origin});
       } catch (error) {
         rmSync(target, {force: true});
         throw error;
       }
       chmodSync(target, 0o444);
       const asset = {
-        id: `a-${digest.slice(0, 12)}`, ...facts, file: relative, sha256: digest, bytes: stat.size, origin,
+        id: `a-${digest.slice(0, 12)}`, ...facts, file: relative, sha256: digest, bytes: cleaned?.length ?? stat.size, origin,
         name: path.basename(source).slice(0, 120), importedAt: now(), rights: normalizeRights(rights),
       };
       commit(id, applyOps(current.doc, [{op: 'addAsset', asset}]), {baseRevision: current.revision, summary: `Imported ${asset.name}`});

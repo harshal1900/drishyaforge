@@ -1,10 +1,11 @@
 // Decides what an imported file really is, from its bytes, before anything else reads it. The extension must
 // agree with the content. Only listed types pass: archives, SVG (it can carry scripts and links), playlists and
-// anything unrecognised are refused. Video and audio facts come from the ffprobe that ships with Remotion.
+// anything unrecognised are refused (SVG passes only in the cleaned form engine/assets/svg.mjs writes). Video and audio facts come from the ffprobe that ships with Remotion.
 import {execFile} from 'node:child_process';
 import {closeSync, lstatSync, openSync, readFileSync, readSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import path from 'node:path';
+import {sanitizeSvg, SVG_LIMITS} from '../assets/svg.mjs';
 import {EngineError} from '../schema.mjs';
 
 const MB = 1024 ** 2;
@@ -130,7 +131,15 @@ const checkSize = ({width, height}, kind) => {
 /** `ffprobe` is injectable: (args, {signal}) -> Promise<JSON text>. */
 export const probe = async (file, {ffprobe = bundledFfprobe, signal} = {}) => {
   const extension = path.extname(file).toLowerCase();
-  if (!Object.hasOwn(TYPES, extension)) throw bad(extension === '.svg' ? 'SVG is not accepted (it can carry scripts and links); export it as PNG' : `"${extension}" files are not accepted`);
+  if (extension === '.svg') {
+    const stat = lstatSync(file);
+    if (!stat.isFile() || stat.size > SVG_LIMITS.bytes) throw bad('SVG refused: not a regular file within the size limit');
+    const data = readFileSync(file);
+    const made = sanitizeSvg(data);
+    if (!made.data.equals(data)) throw bad('SVG refused: it has not been through the cleaner; import it with the engine');
+    return {kind: 'image', width: made.width, height: made.height};
+  }
+  if (!Object.hasOwn(TYPES, extension)) throw bad(`"${extension}" files are not accepted`);
   const [kind, allowed] = TYPES[extension];
   let stat;
   try { stat = lstatSync(file); } catch { throw bad('the file cannot be read'); }

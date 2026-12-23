@@ -264,7 +264,7 @@ See [the schema and module contracts](docs/ARCHITECTURE.md). The npm package is 
 - The December 23 development report records 131 selected mocked/static tests and a passing typecheck. Full current acceptance, rendering, playback and real providers remain unverified.
 - Stock adapters and external generation providers are implemented in source; the engine cannot guarantee photorealistic footage, correct licenses or natural voices. Use your own footage or verified assets first. Local narration cannot reliably perform the full emotional range.
 - Forced alignment is missing. Transcription needs a compatible provider; audio cleanup and other FFmpeg operations require runtime verification. Long-form cache performance, portrait caption readability and real creative quality need testing.
-- The malware scan hook has no bundled scanner. Do not publish the local API or use it for untrusted public uploads.
+- No malware scanner is bundled (ClamAV is used only if you install and switch it on). Do not publish the local API or use it for untrusted public uploads.
 - The optional TTS dependency gate is still open ([VA-001](docs/VA-001.md)).
 - The project format and interfaces are alpha and can change. Review every preview, rights record, source claim and cost estimate before publishing or spending.
 

@@ -24,7 +24,7 @@ Keys come from the environment only. They are never written to a project, the re
 | Speech recognition, OpenAI-compatible (also local servers) | `DRISHYAFORGE_TRANSCRIBE_MODEL`; `_BASE_URL` (default OpenAI), `_API_KEY` (`OPENAI_API_KEY` is used for api.openai.com only), `_USD_PER_MINUTE` |
 | Narration order | `DRISHYAFORGE_VOICE_PROVIDERS=elevenlabs,openai-speech`. The built-in local voice is always last. |
 | Music and sound effects (ElevenLabs) | `ELEVENLABS_API_KEY`; `DRISHYAFORGE_ELEVENLABS_MUSIC_USD_PER_MINUTE`, `_SFX_USD_PER_REQUEST`, `_MUSIC_MODEL`, `_TERMS` |
-| Stock | Openverse needs no key; `PEXELS_API_KEY`; `PIXABAY_API_KEY` |
+| Stock | Openverse needs no key; Wikimedia Commons needs none; `FREESOUND_API_KEY`; `PEXELS_API_KEY`; `PIXABAY_API_KEY` |
 | Pictures | `DRISHYAFORGE_IMAGE_BASE_URL` (`https://openrouter.ai/api/v1`, `https://api.openai.com/v1` or a compatible server), `_MODEL`; `_API_KEY` (or `OPENROUTER_API_KEY` / `OPENAI_API_KEY` for their own hosts), `_USD_PER_IMAGE`, `_TERMS` |
 | Video (OpenRouter) | `OPENROUTER_API_KEY`, `DRISHYAFORGE_VIDEO_MODEL`, `_USD_PER_SECOND`; `_BASE_URL`, `_API_KEY`, `_TERMS` |
 
@@ -51,6 +51,8 @@ Generated files are named `ai-…`, imported with origin `ai-generated` and a ri
 | Service | Commercial use and restrictions |
 | --- | --- |
 | Openverse | Per item: Creative Commons licences as Openverse reports them; some forbid commercial use or changes and many need credit. Confirm on the item's page. |
+| Wikimedia Commons | Per file, images and audio. CC0, public-domain mark and unported CC licences only; anything else is dropped. Unverified against the live API. |
+| Freesound | Per sound: CC0, CC BY, CC BY-NC; other licences are dropped. Only the preview MP3 is downloaded. Unverified against the live API. |
 | Pexels | Licence allows commercial use and changes without credit. Not allowed: selling or redistributing unaltered copies, use in trademarks, implied endorsement. API guidelines ask for a visible link to Pexels. |
 | Pixabay | Content License allows use and adaptation without credit. Not allowed: distributing files as they are, use in trademarks; care with brands and people. The API requires 24 hour caching and forbids systematic mass downloads. |
 | Built-in voice (Kokoro) | Apache-2.0 model and library; its pronunciation dependency builds on GPL-3.0 eSpeak NG. See [THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES.md) before redistributing it. |
