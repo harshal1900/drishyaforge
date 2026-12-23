@@ -39,6 +39,7 @@
     "typecheck": "tsc --noEmit",
     "df": "node engine/cli.mjs",
     "mcp": "node mcp/server.mjs",
+    "mcp:http": "node mcp/serve-http.mjs",
     "api": "node api/server.mjs",
     "test": "node --test test/*.test.mjs"
   },
