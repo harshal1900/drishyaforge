@@ -13,7 +13,8 @@ export const providerRoutes = ({route, body, P, create = createMediaService}) =>
     if (typeof ctx.billingFor !== 'function') fail('NOT_ENTITLED', 'outside media services are not offered on this service');
     const billing = ctx.billingFor(ctx.user);
     if (typeof billing?.reserve !== 'function') fail('NOT_ENTITLED', 'your plan does not include outside media services');
-    return create({env: ctx.env, billing, dir: path.join(path.dirname(ctx.engine.projectDir(id)), '.providers')});
+    // The local limit of a hosted customer is a monthly one unless the operator says otherwise.
+    return create({env: {DRISHYAFORGE_MEDIA_BUDGET_PERIOD: 'month', ...ctx.env}, billing, dir: path.join(path.dirname(ctx.engine.projectDir(id)), '.providers')});
   };
   const on = (ctx, id) => projectMedia(service(ctx, id), ctx.engine, id);
 

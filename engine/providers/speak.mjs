@@ -3,9 +3,8 @@
 import {createHash} from 'node:crypto';
 import {existsSync, readFileSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
-import {ws} from '../../scripts/lib/workspace.mjs';
 import {EngineError} from '../schema.mjs';
-import {limitsFromEnv, openLedger, requireConsent, spend} from './budget.mjs';
+import {ledgerDirFromEnv, limitsFromEnv, openLedger, requireConsent, spend} from './budget.mjs';
 import {readWav, save} from './files.mjs';
 import {generatedRights, termsFrom} from './rights.mjs';
 import {TERMS, voiceChain} from './voice.mjs';
@@ -39,7 +38,7 @@ export const createSpeaker = ({env = process.env, cacheDir, ledgerDir, chain, bi
     }
     if (provider.remote) requireConsent(env, 'the narration text');
     const {text, voice, delivery, speed} = take;
-    const account = {ledger: openLedger(ledgerDir ?? ws('providers')), limits, billing, env};
+    const account = {ledger: openLedger(ledgerDir ?? ledgerDirFromEnv(env)), limits, billing, env};
     const sound = await spend(account, {provider: provider.id, kind: 'voice', usd: provider.cost(text)},
       () => provider.synthesize({text, voice, delivery, speed, signal}));
     const {file} = save(cacheDir, sound.data, {prefix: 'ai-voice', extension: '.wav'});

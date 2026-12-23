@@ -13,6 +13,7 @@ import {existsSync, mkdirSync, readFileSync, rmdirSync, statSync} from 'node:fs'
 import path from 'node:path';
 import {EngineError} from '../schema.mjs';
 import {writeJson} from '../store.mjs';
+import {ws} from '../../scripts/lib/workspace.mjs';
 
 export const MEDIA_CONSENT = 'send-media-requests';
 const amount = (value, fallback) => (value !== undefined && value !== '' && Number(value) >= 0 && Number.isFinite(Number(value)) ? Number(value) : fallback);
@@ -21,7 +22,13 @@ export const limitsFromEnv = (env = {}) => ({
   maxRequestUsd: amount(env.DRISHYAFORGE_MEDIA_MAX_COST_USD, 0.5),
   budgetUsd: amount(env.DRISHYAFORGE_MEDIA_BUDGET_USD, 5),
   timeoutMs: amount(env.DRISHYAFORGE_MEDIA_TIMEOUT_MS, 180_000) || 180_000,
+  // What the budget covers: a UTC 'day' or 'month', or everything recorded. Anything else means everything.
+  period: ['day', 'month'].includes(env.DRISHYAFORGE_MEDIA_BUDGET_PERIOD) ? env.DRISHYAFORGE_MEDIA_BUDGET_PERIOD : 'total',
 });
+
+/** Where the spending record lives: one folder per customer. A render worker sets it for the customer it serves. */
+export const ledgerDirFromEnv = (env = {}) => env.DRISHYAFORGE_MEDIA_LEDGER_DIR || ws('providers');
+const PERIOD_CHARS = {day: 10, month: 7, total: 0};
 
 /** Data leaves this machine only after the person has configured consent. */
 export const requireConsent = (env, what) => {
@@ -36,7 +43,11 @@ export const openLedger = (dir, {now = () => new Date().toISOString()} = {}) => 
   const file = path.join(dir, 'ledger.json');
   const lock = path.join(dir, 'ledger.lock');
   const entries = () => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).entries : []);
-  const spent = (list = entries()) => list.reduce((sum, e) => sum + e.usd, 0);
+  const spent = (period = 'total', list = entries()) => {
+    const chars = PERIOD_CHARS[period] ?? 0;
+    const current = now().slice(0, chars);
+    return list.reduce((sum, e) => sum + (e.at.slice(0, chars) === current ? e.usd : 0), 0);
+  };
   /** One writer at a time, so two processes cannot both fit under the budget. */
   const update = (change) => {
     mkdirSync(dir, {recursive: true});
@@ -55,11 +66,12 @@ export const openLedger = (dir, {now = () => new Date().toISOString()} = {}) => 
     } finally { rmdirSync(lock); }
   };
   return {
-    entries, spent: () => spent(),
-    reserve({provider, kind, usd}, {maxRequestUsd, budgetUsd}) {
+    entries, spent,
+    reserve({provider, kind, usd}, {maxRequestUsd, budgetUsd, period = 'total'}) {
       if (usd > maxRequestUsd) throw new EngineError('BUDGET_EXCEEDED', `this request is estimated at $${usd.toFixed(4)}, above the per-request limit of $${maxRequestUsd}`);
       return update((list) => {
-        if (spent(list) + usd > budgetUsd + 1e-9) throw new EngineError('BUDGET_EXCEEDED', `the media budget of $${budgetUsd} would be exceeded ($${spent(list).toFixed(4)} already used)`);
+        const used = spent(period, list);
+        if (used + usd > budgetUsd + 1e-9) throw new EngineError('BUDGET_EXCEEDED', `the media budget of $${budgetUsd} would be exceeded ($${used.toFixed(4)} already used${period === 'total' ? '' : ` this ${period}`})`);
         const id = randomBytes(8).toString('hex');
         list.push({id, at: now(), provider, kind, usd, estimated: true});
         return id;
