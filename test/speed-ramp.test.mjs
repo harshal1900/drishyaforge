@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {planMix} from '../engine/audio/plan.mjs';
 import {applyOps} from '../engine/ops.mjs';
-import {rampPieces, sourceSeconds, speedAt, timeAtSource} from '../engine/ramp.mjs';
+import {MAX_PIECES, rampPieces, sourceSeconds, speedAt, timeAtSource} from '../engine/ramp.mjs';
 import {ENGINE_SOURCES} from '../engine/render/cache.mjs';
 import {emptyDocument, validateDocument} from '../engine/schema.mjs';
 import {captionCues, sourceTimeMap} from '../engine/timing.mjs';
@@ -63,4 +63,11 @@ test('a ramp that cannot be played is refused, and the composition draws one tha
   assert.deepEqual(validateDocument(ramped()), []);
   assert.match(readFileSync('src/timeline/Layers.tsx', 'utf8'), /sourceSeconds\(layer, t\)/);
   assert.ok(ENGINE_SOURCES.includes('engine/ramp.mjs'));
+});
+
+test('a very long ramp stays within a bounded number of sound pieces and still covers its source', () => {
+  const layer = {ramp: [{t: 0, speed: 0.25}, {t: 3600, speed: 4}]};
+  const pieces = rampPieces(layer, 3600 * 30, 30);
+  assert.ok(pieces.length <= MAX_PIECES);
+  assert.ok(Math.abs(pieces.reduce((n, p) => n + (p.speed * p.frames) / 30, 0) - sourceSeconds(layer, 3600)) < 0.5);
 });

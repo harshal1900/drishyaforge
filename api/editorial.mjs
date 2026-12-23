@@ -31,7 +31,10 @@ export const editorialRoutes = ({route, body, P, shape, proposal}) => {
       const input = await body(ctx, {use: 'string', accepts: 'array', note: 'string', 'permission?': 'string', 'by?': 'string', confirm: 'boolean'});
       text(input.note, 'note', 500);
       text(input.permission, 'permission', 500);
-      return ctx.engine.confirmAssetRights(id, assetId, {...input, by: ctx.hosted ? String(ctx.user.userId) : input.by});
+      // "rig:..." and "voice:..." arrive percent-encoded from clients that encode each path part.
+      let target;
+      try { target = decodeURIComponent(assetId); } catch { fail('BAD_REQUEST', 'the asset id is not valid'); }
+      return ctx.engine.confirmAssetRights(id, target, {...input, by: ctx.hosted ? String(ctx.user.userId) : input.by});
     }),
     route('GET', `projects/${P}/voice-consents`, (ctx, id) => ctx.engine.listVoiceConsents(id)),
     route('POST', `projects/${P}/voice-consents`, async (ctx, id) => {
@@ -59,8 +62,12 @@ export const editorialRoutes = ({route, body, P, shape, proposal}) => {
     })),
     route('POST', `projects/${P}/beat-edits`, async (ctx, id) => shown(ctx, id, await ctx.engine.proposeBeatEdits(id, await body(ctx, {trackId: 'string', 'maxShift?': 'number', 'minGap?': 'number'})))),
     route('POST', `projects/${P}/music-cue`, async (ctx, id) => shown(ctx, id, await ctx.engine.cueMusic(id, await body(ctx, {trackId: 'string', 'cueSeconds?': 'number', 'atSeconds?': 'number', 'sceneId?': 'string'})))),
-    route('POST', `projects/${P}/framing`, async (ctx, id) => shown(ctx, id, await ctx.engine.proposeFraming(id,
-      await body(ctx, {sceneId: 'string', layerId: 'string', 'subjects?': 'array', 'motion?': 'array', 'analyse?': 'boolean', 'smoothing?': 'number'})))),
+    route('POST', `projects/${P}/framing`, async (ctx, id) => {
+      const input = await body(ctx, {sceneId: 'string', layerId: 'string', 'subjects?': 'array', 'motion?': 'array', 'analyse?': 'boolean', 'smoothing?': 'number'});
+      // Like sound analysis, measuring motion runs a program on the operator's machine.
+      if (ctx.hosted && input.analyse) fail('NOT_ENTITLED', 'motion analysis is not offered on this service; supply the motion');
+      return shown(ctx, id, await ctx.engine.proposeFraming(id, input));
+    }),
     route('GET', `projects/${P}/assets/${P}/timemap`, (ctx, id, assetId) => ctx.engine.getSourceTimeMap(id, assetId)),
     route('GET', `projects/${P}/storyboard`, (ctx, id) => ctx.engine.getStoryboard(id)),
     route('POST', `projects/${P}/storyboard`, async (ctx, id) => {
