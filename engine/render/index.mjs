@@ -366,7 +366,9 @@ export const render = async (options, deps = {}) => {
     await text('manifest.json', 'manifest', JSON.stringify(manifest, null, 2) + '\n');
     onProgress({step: 'qa', fraction: 0.97});
     const report = await step(() => inspectRender({outDir, doc: timed, manifest, artifacts, revision: options.revision, probe: d.ffprobe, ffmpeg: d.ffprobe ? d.ffmpeg : undefined, signal: control.signal,
-      deliverable: rights ?? deliverableReport(doc, clearance)}));
+      deliverable: rights ?? deliverableReport(doc, {
+        use: doc.brief.intendedUse ?? 'commercial', confirmations: recorded('rights-confirmations.json'), consents: recorded('voice-consents.json'), takes: voices,
+      })}));
     await text('qa.json', 'qa', JSON.stringify(report, null, 2) + '\n');
     pruneCache(cacheDir, {maxBytes: options.cacheMaxBytes ?? (Number(process.env.DRISHYAFORGE_CACHE_MAX_BYTES) || undefined)});
     onProgress({step: 'done', fraction: 1});
