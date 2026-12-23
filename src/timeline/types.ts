@@ -20,7 +20,7 @@ export type Scene = {id: string; duration: number; role?: string; title?: string
 export type Asset = {id: string; kind: string; file: string; sha256?: string; width?: number; height?: number; duration?: number; hasAudio?: boolean};
 export type AudioItem = {id: string; assetId: string; start?: number; gainDb?: number; fadeIn?: number; fadeOut?: number; loop?: boolean; muted?: boolean};
 export type Doc = {
-  brief: {style?: string; captions?: {enabled?: boolean; position?: 'bottom' | 'middle' | 'top'; background?: string; uppercase?: boolean} & TypeStyle; narration?: {mode?: string}; brand?: {name?: string; colors?: Record<string, string>; font?: string; logoAssetId?: string; tagline?: string; cta?: string}};
+  brief: {export?: {resolution?: string; stems?: boolean; sizes?: Partial<Record<Format, {width: number; height: number}>>}; style?: string; captions?: {enabled?: boolean; position?: 'bottom' | 'middle' | 'top'; background?: string; uppercase?: boolean} & TypeStyle; narration?: {mode?: string}; brand?: {name?: string; colors?: Record<string, string>; font?: string; logoAssetId?: string; tagline?: string; cta?: string}};
   assets: Asset[];
   timeline: {fps: number; scenes: Scene[]};
   audio: {music?: AudioItem[]; sfx?: AudioItem[]; mix?: {duckDb?: number; targetLufs?: number; truePeakDb?: number}};

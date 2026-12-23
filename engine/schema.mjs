@@ -86,7 +86,15 @@ export const validateDocument = (doc) => {
   if (brief.captions?.background !== 'none') colour(brief.captions?.background, 'brief.captions.background');
   flag(brief.captions?.uppercase, 'brief.captions.uppercase');
   if (brief.export !== undefined && need(isObject(brief.export), 'brief.export', 'must be an object')) {
-    need(Object.keys(brief.export).every((k) => k === 'resolution'), 'brief.export', 'holds only resolution; the frame rate is timeline.fps');
+    need(Object.keys(brief.export).every((k) => ['resolution', 'sizes', 'stems'].includes(k)), 'brief.export', 'holds resolution, sizes and stems; the frame rate is timeline.fps');
+    need(brief.export.stems === undefined || typeof brief.export.stems === 'boolean', 'brief.export.stems', 'must be true or false');
+    for (const [format, size] of Object.entries(brief.export.sizes ?? {})) {
+      const {width: w, height: h} = size ?? {};
+      // The short side stays at most 1080, so plan limits on resolution still hold, and at least 720 for the type.
+      const fits = [w, h].every((v) => Number.isInteger(v) && v % 2 === 0 && v <= 2560) && Math.min(w, h) >= 720 && Math.min(w, h) <= 1080;
+      const shaped = format === 'landscape' ? w > h : format === 'square' ? w / h >= 0.9 && w / h <= 1.1 : h > w;
+      need(FORMATS.includes(format) && fits && shaped, `brief.export.sizes.${format}`, 'needs even sides, a short side of 720 to 1080, at most 2560, shaped like the format');
+    }
     optional(brief.export.resolution, RESOLUTION_IDS, 'brief.export.resolution');
   }
 

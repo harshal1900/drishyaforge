@@ -213,3 +213,15 @@ test('cancelling stops the render, closes the browser and keeps no half segment'
 test('preview keeps even sides in every shape', () => {
   for (const {width, height} of Object.values(size)) for (const side of [width, height]) assert.equal(Math.round(side * QUALITY.preview.scale) % 2, 0);
 });
+
+test('stems and chapters are written when asked for, one stem per kind of sound present', async (t) => {
+  const {document, deps, options} = project(t);
+  document.brief.export = {stems: true};
+  document.brief.narration = {mode: 'none'};
+  const names = (await render(options, deps)).map((a) => a.name);
+  assert.ok(names.includes('chapters.json'));
+  assert.ok(!names.some((n) => n.startsWith('stem-')), 'no recorded sound, so no stem');
+  document.assets.push({id: 'm', kind: 'audio', file: 'sources/p.png', sha256: document.assets[0].sha256, duration: 2});
+  document.audio.music = [{id: 'mu', assetId: 'm'}];
+  assert.deepEqual((await render(options, deps)).map((a) => a.name).filter((n) => n.startsWith('stem-')), ['stem-music.wav']);
+});

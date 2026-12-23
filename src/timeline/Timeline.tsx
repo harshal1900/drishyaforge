@@ -21,6 +21,8 @@ export type TimelineProps = {
   cues?: Cue[]; frames?: number;
   /** Given with a slice that crossfades in: the scene it fades from and that scene's length. */
   outgoing?: {scene: Scene; frames: number};
+  /** One kind of sound on its own, for a stem. */
+  stem?: 'source' | 'narration' | 'music' | 'sfx';
 };
 
 export const emptyTimeline: TimelineProps = {doc: {brief: {}, assets: [], timeline: {fps: 30, scenes: []}, audio: {}}, format: 'landscape', files: {}};
@@ -28,6 +30,7 @@ export const emptyTimeline: TimelineProps = {doc: {brief: {}, assets: [], timeli
 export const timelineMetadata: CalculateMetadataFunction<TimelineProps> = ({props}) => ({
   durationInFrames: Math.max(1, props.frames ?? totalFrames(props.doc)),
   fps: props.doc.timeline.fps,
+  ...props.doc.brief.export?.sizes?.[props.format],
 });
 
 const useBrandFont = (file: string | undefined) => {
@@ -40,7 +43,7 @@ const useBrandFont = (file: string | undefined) => {
   }, [file, handle]);
 };
 
-export const Timeline = ({doc, format, files, mode = 'all', cues, outgoing}: TimelineProps) => {
+export const Timeline = ({doc, format, files, mode = 'all', cues, outgoing, stem}: TimelineProps) => {
   const {fps} = useVideoConfig();
   const colors = palette(doc);
   useBrandFont(doc.brief.brand?.font ? files[doc.brief.brand.font] : undefined);
@@ -64,7 +67,7 @@ export const Timeline = ({doc, format, files, mode = 'all', cues, outgoing}: Tim
         );
       })}
       {mode !== 'audio' && doc.brief.captions?.enabled !== false && <Captions cues={cues ?? cuesFor(doc)} format={format} fps={fps} settings={doc.brief.captions} colors={colors} />}
-      {mode !== 'picture' && <Soundtrack doc={doc} files={files} />}
+      {mode !== 'picture' && <Soundtrack doc={doc} files={files} stem={stem} />}
     </AbsoluteFill>
   );
 };

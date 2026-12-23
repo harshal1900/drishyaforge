@@ -5,7 +5,9 @@ import {totalFrames} from './plan';
 import {fileSrc} from './source';
 import type {Doc} from './types';
 
-export const Soundtrack = ({doc, files}: {doc: Doc; files: Record<string, string>}) => {
+export const Soundtrack = ({doc, files, stem}: {doc: Doc; files: Record<string, string>; stem?: 'source' | 'narration' | 'music' | 'sfx'}) => {
+  // A stem keeps the gains and ducking of the full mix; it only leaves the other kinds out.
+  const wanted = (kind: string) => !stem || stem === kind;
   const {fps} = useVideoConfig();
   const total = totalFrames(doc) / fps;
   const speech = speechIntervals(doc);
@@ -19,7 +21,7 @@ export const Soundtrack = ({doc, files}: {doc: Doc; files: Record<string, string
   const frames = (seconds: number) => Math.round(seconds * fps);
   return (
     <>
-      {clipAudio(doc).map(({layer: l, from, frames: length, gain}) => {
+      {wanted('source') && clipAudio(doc).map(({layer: l, from, frames: length, gain}) => {
         // An inserted clip's own sound gives way to narration; footage that is the speech does not.
         const ducks = !doc.transcripts?.[l.assetId!] && doc.brief.narration?.mode !== 'original';
         return (
@@ -28,10 +30,10 @@ export const Soundtrack = ({doc, files}: {doc: Doc; files: Record<string, string
           </Sequence>
         );
       })}
-      {narrationTimes(doc).filter((n) => n.line.assetId && !isSilent(n.line)).map((n) => (
+      {wanted('narration') && narrationTimes(doc).filter((n) => n.line.assetId && !isSilent(n.line)).map((n) => (
         <Sequence key={n.line.id} from={frames(n.start)}><Audio src={src(n.line.assetId!)} volume={n.line.volume ?? 1} /></Sequence>
       ))}
-      {(['music', 'sfx'] as const).flatMap((track) => (doc.audio[track] ?? []).map((item) => {
+      {(['music', 'sfx'] as const).filter(wanted).flatMap((track) => (doc.audio[track] ?? []).map((item) => {
         const from = frames(item.start ?? 0);
         const end = itemEnd(item, asset(item.assetId)?.duration, total);
         if (frames(end) <= from) return null;

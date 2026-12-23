@@ -3,6 +3,7 @@
 import {existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, statSync, utimesSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {creditsText} from '../assets/rights.mjs';
+import {chapterManifest} from '../chapters.mjs';
 import {outputSettings, PREVIEW_SCALE, renderScale} from '../output.mjs';
 import {cuesFor, sceneFrames, sliceScene, totalFrames} from '../../src/timeline/plan.ts';
 import {EngineError} from '../schema.mjs';
@@ -101,6 +102,21 @@ export const render = async (options, deps = {}) => {
     await step(() => renderer.audio({props: full, output: mixed}));
     const sound = await step(() => normalize(mixed, timed.audio.mix, d.ffmpeg, control.signal));
 
+    if (doc.brief.export?.stems) {
+      // Each as it sits in the mix, before loudness correction, so together they are the uncorrected mix.
+      const present = {
+        source: timed.timeline.scenes.some((s) => s.layers?.some((l) => l.type === 'video')),
+        narration: timed.timeline.scenes.some((s) => s.narration?.some((n) => n.assetId)),
+        music: !!timed.audio.music.length, sfx: !!timed.audio.sfx.length,
+      };
+      for (const [stem, has] of Object.entries(present)) {
+        if (!has) continue;
+        const name = `stem-${stem}.wav`;
+        await step(() => renderer.audio({props: {...full, stem}, output: path.join(outDir, name)}));
+        await add(name, 'stem');
+      }
+    }
+
     const engine = d.engineHash();
     const scenes = sceneFrames(timed);
     const total = scenes.length * formats.length;
@@ -169,6 +185,7 @@ export const render = async (options, deps = {}) => {
       await text('captions.vtt', 'captions', toVtt(spoken));
       await text('transcript.txt', 'transcript', toTranscriptText(spoken));
     }
+    await text('chapters.json', 'chapters', JSON.stringify(chapterManifest(timed), null, 2) + '\n');
     await text('credits.txt', 'credits', await step(() => credits(doc, d.creditsFor)));
     await text('manifest.json', 'manifest', JSON.stringify({
       schemaVersion: 1, documentHash: contentHash(doc), engine, quality, formats,

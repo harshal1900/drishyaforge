@@ -94,6 +94,36 @@ const split = (doc, sceneId, at, newId) => {
   return second;
 };
 
+/**
+ * A speed ramp as equal steps: the scene is split, and each part plays its share of the source at its own speed.
+ * The change is stepped, not continuous.
+ */
+const speedRamp = (doc, {sceneId, from = 1, to, steps = 5}) => {
+  const {scene} = sceneAt(doc, sceneId);
+  const videos = (scene.layers ?? []).filter((l) => l.type === 'video');
+  if (videos.length !== 1 || videos[0].freezeAt !== undefined || videos[0].at || videos[0].duration !== undefined || scene.narration?.length) fail('a speed ramp needs a scene with one full-length moving clip and no narration');
+  if (![from, to].every((v) => Number.isFinite(v) && v >= 0.25 && v <= 4) || !Number.isInteger(steps) || steps < 2 || steps > 12) fail('speeds are 0.25 to 4 and steps 2 to 12');
+  const base = videos[0].speed ?? 1;
+  const length = round(scene.duration / steps);
+  if (length < 0.2) fail('the scene is too short for that many steps');
+  const ids = [sceneId];
+  for (let i = 1; i < steps; i++) {
+    const fresh = freshId(doc, `${sceneId}-ramp`);
+    split(doc, ids.at(-1), length, fresh);
+    ids.push(fresh);
+  }
+  for (const [i, id] of ids.entries()) {
+    const part = sceneAt(doc, id).scene;
+    const speed = round(from + ((to - from) * i) / (steps - 1));
+    const stretch = base / speed;
+    part.duration = round(part.duration * stretch);
+    for (const layer of part.layers ?? []) {
+      if (layer.type === 'video') layer.speed = speed;
+      for (const key of ['at', 'duration']) if (layer[key] !== undefined) layer[key] = round(layer[key] * stretch);
+    }
+  }
+};
+
 /** Keeps only `from` to `to` seconds of a scene. Ids stay, and a narration line stays if it starts in that range. */
 const trim = (doc, {sceneId, from = 0, to}) => {
   const {scene} = sceneAt(doc, sceneId);
@@ -154,6 +184,7 @@ const cutRanges = (doc, {sceneId, layerId, ranges}) => {
 };
 
 export const OPERATIONS = {
+  speedRamp,
   updateBrief: (doc, {changes}) => patch(doc.brief, changes),
   addScene: (doc, {scene, index}) => insert(doc.timeline.scenes, {layers: [], narration: [], ...structuredClone(scene)}, index),
   removeScene: (doc, {sceneId}) => doc.timeline.scenes.splice(sceneAt(doc, sceneId).index, 1),
@@ -282,9 +313,9 @@ export const OPERATIONS = {
     if (type === undefined && !scene.transitionIn) fail('give a transition type');
     patchChild(scene, 'transitionIn', Object.fromEntries(Object.entries({type, seconds, audio}).filter(([, v]) => v !== undefined)));
   },
-  setExport: (doc, {resolution, fps}) => {
-    if (resolution === undefined && fps === undefined) fail('give resolution or fps');
-    if (resolution !== undefined) patchChild(doc.brief, 'export', {resolution});
+  setExport: (doc, {resolution, fps, sizes, stems}) => {
+    if ([resolution, fps, sizes, stems].every((v) => v === undefined)) fail('give resolution, fps, sizes or stems');
+    for (const [key, value] of Object.entries({resolution, sizes, stems})) if (value !== undefined) patchChild(doc.brief, 'export', {[key]: value});
     if (fps !== undefined) doc.timeline.fps = fps;
   },
   addAsset: (doc, {asset}) => {

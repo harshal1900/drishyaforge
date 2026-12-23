@@ -107,7 +107,8 @@ Every part of `context` is optional. `selection` may hold `sceneId`, `layerId`, 
 | `setAnimation` | `sceneId`, `layerId`, `enter?`, `exit?` | Animation type, length, easing |
 | `setZoom` | `sceneId`, `layerId`, `keys` | Camera move on a picture or clip |
 | `freezeFrame` | `sceneId`, `layerId`, `at` | Hold the picture shown `at` seconds into the scene; `null` plays it |
-| `setExport` | `resolution?`, `fps?` | Output size and frame rate |
+| `setExport` | `resolution?`, `fps?`, `sizes?`, `stems?` | Output size and frame rate; `sizes` overrides a format (`{landscape: {width, height}}`, short side 720 to 1080); `stems` adds `stem-*.wav` per kind of sound |
+| `speedRamp` | `sceneId`, `from?`, `to`, `steps?` | Stepped speed change over a one-clip scene without narration |
 | `setNarration` | `sceneId`, `lines` | Replace a scene's lines |
 | `updateNarration` | `sceneId`, `lineId`, `changes` | Edit one line: `text`, `at`, `delivery`, `voice`, `speed`, `muted`, `volume` |
 | `addAudio` | `track` (`music` or `sfx`), `item` | |
