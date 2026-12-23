@@ -3,6 +3,8 @@
 import {createHash, randomBytes} from 'node:crypto';
 import {chmodSync, constants, copyFileSync, createReadStream, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
+import {checkAtlas, checkFont} from './assets/data.mjs';
+import {quarantine, QUARANTINE_CODES} from './assets/quarantine.mjs';
 import {screeningFromEnv} from './assets/screen.mjs';
 import {sanitizeSvg, SVG_LIMITS} from './assets/svg.mjs';
 import {approvalBinding, approvalMatches} from './contracts.mjs';
@@ -45,6 +47,22 @@ const screen = async (scan, file, about) => {
     throw new EngineError('SCAN_FAILED', 'the file could not be checked, so it was not accepted');
   }
   if (verdict?.allowed !== true) throw new EngineError('FILE_REFUSED', String(verdict?.reason ?? 'the file was refused').slice(0, 300));
+};
+
+/**
+ * Checks for files that are data for a renderer. A font is parsed and its embedding flag recorded; a .json file
+ * shaped like a sprite atlas must be a valid one for an image already imported into the project.
+ */
+const checkData = (file, facts, doc) => {
+  if (facts.kind === 'font') return {...facts, embedding: checkFont(readFileSync(file)).embedding};
+  if (facts.kind !== 'document' || path.extname(file) !== '.json') return facts;
+  let data;
+  try { data = JSON.parse(readFileSync(file, 'utf8')); } catch { return facts; }
+  if (!data?.frames || !data.image) return facts;
+  const image = doc.assets.find((a) => a.kind === 'image' && a.name === data.image);
+  if (!image?.width) throw new EngineError('BAD_MEDIA', `import the atlas image "${String(data.image).slice(0, 80)}" before its atlas`);
+  checkAtlas(data, image);
+  return {...facts, atlasImage: image.id};
 };
 
 export const openStore = (dir) => {
@@ -142,13 +160,13 @@ export const openStore = (dir) => {
      * A person's correction of what is recorded about an asset's rights. Deliberately not an operation, so no planner
      * or agent can send it. What a provider recorded (terms, limitations, source) is kept; history keeps the old record.
      */
-    setAssetRights(id, assetId, {status, license, source, author, consent} = {}, {baseRevision} = {}) {
+    setAssetRights(id, assetId, {status, license, source, author, consent, expiresAt, voiceType} = {}, {baseRevision} = {}) {
       if (!['owned', 'licensed', 'public-domain', 'unverified'].includes(status)) throw new EngineError('BAD_REQUEST', 'say whether this is owned, licensed, public-domain or unverified');
       const doc = structuredClone(revision(id).doc);
       const asset = doc.assets.find((a) => a.id === assetId);
       if (!asset) throw new EngineError('NOT_FOUND', 'no such asset');
       const {evidence, ...kept} = asset.rights ?? {};
-      const given = Object.fromEntries(Object.entries({license, source, creator: author, consent}).filter(([, v]) => v !== undefined && v !== ''));
+      const given = Object.fromEntries(Object.entries({license, source, creator: author, consent, expiresAt, voiceType}).filter(([, v]) => v !== undefined && v !== ''));
       if (source) given.sourcePage = source;
       asset.rights = normalizeRights({...kept, ...given, status, declaredBy: 'person',
         evidence: {note: 'changed by a person in the project', checkedAt: now(), method: status === 'owned' ? 'declared' : 'reported'}});
@@ -205,7 +223,7 @@ export const openStore = (dir) => {
      * Copies a file into the project as an immutable source. The original is only read.
      * `inspect` returns media facts and rejects broken or unsupported files (engine/media).
      */
-    async importAsset(id, file, {rights, inspect, scan, origin = 'supplied', maxBytes = 4 * 1024 ** 3} = {}) {
+    async importAsset(id, file, {rights, inspect, scan, origin = 'supplied', maxBytes = 4 * 1024 ** 3, requireScanner = false, name = path.basename(path.resolve(file))} = {}) {
       const source = path.resolve(file);
       const stat = existsSync(source) ? lstatSync(source) : null;
       if (!stat?.isFile()) throw new EngineError('BAD_SOURCE', 'the source must be a regular file (not a link or folder)');
@@ -214,7 +232,13 @@ export const openStore = (dir) => {
       if (!/^\.[a-z0-9]{1,5}$/.test(extension)) throw new EngineError('BAD_SOURCE', 'the source needs a simple file extension');
       // An SVG is stored only as the cleaner rewrites it; its hash and size are those of the stored file.
       if (extension === '.svg' && stat.size > SVG_LIMITS.bytes) throw new EngineError('BAD_SOURCE', 'the SVG file is too large');
-      const cleaned = extension === '.svg' ? sanitizeSvg(readFileSync(source)).data : null;
+      let cleaned = null;
+      try {
+        if (extension === '.svg') cleaned = sanitizeSvg(readFileSync(source)).data;
+      } catch (error) {
+        if (QUARANTINE_CODES.includes(error.code)) quarantine(folder(id), source, {name, error, origin, copy: true});
+        throw error;
+      }
       const digest = cleaned ? createHash('sha256').update(cleaned).digest('hex') : await hashFile(source);
       const current = revision(id);
       const known = current.doc.assets.find((a) => a.sha256 === digest);
@@ -228,18 +252,19 @@ export const openStore = (dir) => {
       }
       let facts;
       try {
-        facts = await inspect(target);
+        facts = checkData(target, await inspect(target), current.doc);
         // A caller's own check replaces the configured one.
-        const check = scan ?? screeningFromEnv().scan;
-        if (check) await screen(check, target, {projectId: id, name: path.basename(source), kind: facts.kind, origin});
+        const check = scan ?? screeningFromEnv(process.env, {remote: requireScanner}).scan;
+        if (check) await screen(check, target, {projectId: id, name, kind: facts.kind, origin});
       } catch (error) {
+        if (QUARANTINE_CODES.includes(error.code)) quarantine(folder(id), target, {name, error, origin});
         rmSync(target, {force: true});
         throw error;
       }
       chmodSync(target, 0o444);
       const asset = {
         id: `a-${digest.slice(0, 12)}`, ...facts, file: relative, sha256: digest, bytes: cleaned?.length ?? stat.size, origin,
-        name: path.basename(source).slice(0, 120), importedAt: now(), rights: normalizeRights(rights),
+        name: name.slice(0, 120), importedAt: now(), rights: normalizeRights(rights),
       };
       commit(id, applyOps(current.doc, [{op: 'addAsset', asset}]), {baseRevision: current.revision, summary: `Imported ${asset.name}`});
       return {asset, project: store.get(id), reused: false};

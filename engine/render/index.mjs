@@ -32,13 +32,13 @@ import {COPY_VIDEO, copyProblem, reencodeVideo} from './streams.mjs';
 export const QUALITY = {preview: {scale: PREVIEW_SCALE, crf: 30, audioBitrate: '128k'}, final: {scale: 1, crf: 18, audioBitrate: '320k'}};
 const DEFAULT_TIMEOUT_MS = 6 * 3600 * 1000;
 
-const credits = async (doc, creditsFor) => {
+const credits = async (doc, creditsFor, voices) => {
   let make = creditsFor;
   if (!make) {
     try { make = (await import('../assets/index.mjs')).creditsFor; } catch (error) { if (error.code !== 'ERR_MODULE_NOT_FOUND') throw error; }
   }
   if (make) {
-    const made = await make(doc);
+    const made = await make(doc, voices);
     return typeof made === 'string' ? made : creditsText(made);
   }
   // Without the asset library, list exactly what the import recorded and nothing more.
@@ -97,16 +97,18 @@ export const render = async (options, deps = {}) => {
     onProgress({step: 'preflight', fraction: 0});
     // A final export is refused while any used asset is not cleared for the intended use. Previews are free.
     // Confirmations are written by a person, through the CLI or the authenticated API, next to the project.
-    const confirmed = path.join(projectDir, 'rights-confirmations.json');
-    const clearance = {use: doc.brief.intendedUse ?? 'commercial', confirmations: existsSync(confirmed) ? JSON.parse(readFileSync(confirmed, 'utf8')) : []};
-    const rights = quality === 'final' ? assertDeliverable(doc, clearance) : undefined;
+    const recorded = (name) => { const file = path.join(projectDir, name); return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : []; };
+    const gate = (takes = []) => assertDeliverable(doc, {
+      use: doc.brief.intendedUse ?? 'commercial', confirmations: recorded('rights-confirmations.json'), consents: recorded('voice-consents.json'), takes,
+    });
+    let rights = quality === 'final' ? gate() : undefined;
     // The composition refuses this too, but only once every line has been recorded, perhaps by a paid voice.
     const unready = quality === 'final' ? cinematicProblems(doc) : [];
     if (unready.length) throw new EngineError('NOT_READY', `not ready for a final render: ${unready.map((p) => p.message).join('; ')}`, unready);
     if (quality === 'final') assertContinuity(doc);
     const {files, hashes} = await step(() => stageAssets(projectDir, usedAssets(doc), stageDir));
 
-    let timed = doc, warnings = [], voiceUse = {providers: {}, localLines: 0, localReused: 0};
+    let timed = doc, warnings = [], voices = [], voiceUse = {providers: {}, localLines: 0, localReused: 0};
     if (doc.brief.narration?.mode === 'tts') {
       onProgress({step: 'narration', fraction: 0.02});
       // The recorder reads and writes fixed names in cache/tts, so one render of a project records at a time.
@@ -115,8 +117,10 @@ export const render = async (options, deps = {}) => {
       // Let go when the recorder has stopped, which after a cancellation can be later than this render gives up.
       recording.then(release, release);
       let usage;
-      ({doc: timed, warnings, usage} = await step(() => recording));
+      ({doc: timed, warnings, usage, voices = []} = await step(() => recording));
       voiceUse = usage ?? voiceUse;
+      // The voices are known only now; one that is not cleared stops the export before anything is drawn.
+      if (quality === 'final' && voices.length) rights = gate(voices);
     }
     const laid = layoutNarration(timed);
     timed = laid.doc;
@@ -345,13 +349,17 @@ export const render = async (options, deps = {}) => {
       await text('transcript.txt', 'transcript', toTranscriptText(spoken));
     }
     await text('chapters.json', 'chapters', JSON.stringify(chapterManifest(timed), null, 2) + '\n');
-    await text('credits.txt', 'credits', await step(() => credits(doc, d.creditsFor)));
-    if (rights) await text('obligations.txt', 'credits', obligationsText(rights));
+    await text('credits.txt', 'credits', await step(() => credits(doc, d.creditsFor, voices)));
+    if (rights) {
+      await text('obligations.txt', 'credits', obligationsText(rights));
+      await text('rights-report.json', 'credits', JSON.stringify(rights, null, 2) + '\n');
+    }
     const manifest = {
       schemaVersion: 1, documentHash: contentHash(doc), engine, quality, formats,
       output: Object.fromEntries(formats.map((f) => [f, outputSettings(timed, f, quality)])), encoding: settings,
       fps: timed.timeline.fps, frames: totalFrames(timed), seconds: totalSeconds(timed), loudness: sound.loudness, chapterMarks: marks.length, scenes: record, joins, warnings,
       assets: usedAssets(doc).map((a) => ({id: a.id, sha256: hashes[a.id], rights: a.rights ?? {status: 'unverified'}})),
+      ...(voices.length ? {voices: voices.map(({lineId, provider, model, voice}) => ({lineId, provider, model, voice, aiGenerated: true}))} : {}),
       files: artifacts,
       metrics: {...watch.read(), ...used(), voice: voiceUse, concurrency, rendererStarted, segments: record.length, segmentsReused: record.filter((r) => r.reused).length},
     };

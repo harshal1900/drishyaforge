@@ -20,6 +20,7 @@ export const REMOTE_TOOLS = [
 export const LOCAL_ONLY = {
   asset_import: 'reads a path on the server; remote clients upload through a signed URL',
   asset_search: 'uses the operator\'s shared catalogue and network',
+  catalog_add: 'reads the operator\'s shared catalogue',
   provider_status: 'outside providers use the operator\'s keys and budget; needs a per-tenant billing hook',
   media_search: 'same', media_add: 'same', media_estimate: 'same', media_generate: 'same', media_job: 'same',
   asset_derive: 'long media processing on the server; needs a worker queue and per-tenant quota',
@@ -35,7 +36,7 @@ export const LOCAL_ONLY = {
 export const tenantEngines = (tenantsDir, options = {}) => {
   const engines = new Map();
   return (tenant) => {
-    if (!engines.has(tenant)) engines.set(tenant, createEngine({limits: limitsFromEnv(process.env, REMOTE_LIMITS), ...options, dir: path.join(tenantsDir, tenant, 'projects'), localVoiceOnly: true}));
+    if (!engines.has(tenant)) engines.set(tenant, createEngine({limits: limitsFromEnv(process.env, REMOTE_LIMITS), ...options, dir: path.join(tenantsDir, tenant, 'projects'), localVoiceOnly: true, remote: true}));
     return engines.get(tenant);
   };
 };

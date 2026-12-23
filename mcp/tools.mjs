@@ -20,6 +20,8 @@ const rights = z.strictObject({
   status: z.enum(['unverified', 'owned', 'licensed', 'public-domain']),
   license: line.optional(), version: line.optional(), creator: line.optional(), source: line.optional(), sourceUrl: line.optional(),
   attribution: line.optional(), evidence: line.optional(),
+  expiresAt: line.optional().describe('The date the licence ends, when it has one'),
+  voiceType: z.enum(['synthetic', 'cloned', 'user']).optional().describe('For speech: cloned or user (a real person\'s own voice) needs that person\'s consent before a final render'),
 }).describe('Only what the person told you or a source actually states. Never infer or invent a licence.');
 
 const editorContext = z.strictObject({
@@ -121,6 +123,13 @@ export const TOOLS = [
       return searchAssets(query, {kind, limit, signal, catalog: openCatalog?.(ws('assets'))});
     }, {...read, openWorldHint: true}),
 
+  tool('catalog_add', 'Import a catalogued item (from asset_search) into a project with the rights recorded for it. Creates a new revision.',
+    {projectId: id, key: z.string().min(1).max(300).describe('The item\'s sha256 or provider item id')},
+    async ({projectId, key}, {engine}) => {
+      const {asset, project, reused} = await engine.addFromCatalog(projectId, key);
+      return {asset, revision: project.revision, reused};
+    }),
+
   tool('provider_status', 'Which outside voice, music, stock, picture and video services the person configured, their limits and what has been spent. No keys are shown.', {},
     async (_, context) => (await service(context)).status(), read),
   tool('media_search', 'Search a stock service (openverse and wikimedia need no key). Nothing is downloaded; show the results and their licences to the person.',
@@ -196,7 +205,7 @@ export const TOOLS = [
   tool('sound_find', 'Music or ambience for a mood from held material whose licence allows adapting it. Downloads nothing.',
     {projectId: id, type: z.enum(['music', 'ambience']).default('music'), mood: z.string().min(1).max(200), minSeconds: z.number().min(0).max(3600).optional()},
     ({projectId, ...wanted}, {engine}) => engine.findSound(projectId, wanted), read),
-  tool('deliverable_report', 'Which assets the video uses are cleared for a use and what blocks the rest. Only the person can confirm a condition. Not legal advice.',
+  tool('deliverable_report', 'The final rights report: which assets, character rigs and voices the video uses, whether each is cleared for a use, credits, and what blocks the rest. Only the person can confirm a condition or record a voice consent. Not legal advice.',
     {projectId: id, use: z.enum(['noncommercial', 'commercial']).default('commercial')},
     ({projectId, use}, {engine}) => engine.deliverableReport(projectId, {use}), read),
   tool('rig_propose', 'Check the text of a character rig file and propose adding it. Applies nothing; use edit_apply.',

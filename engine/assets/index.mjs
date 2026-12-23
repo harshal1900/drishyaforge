@@ -2,7 +2,8 @@
 import {EngineError} from '../schema.mjs';
 import {checkRights} from './rights.mjs';
 
-export {checkRights, creditsFor, creditsText, licenseName, normalizeRights, parseLicense, rightsDetail} from './rights.mjs';
+export {checkRights, creditsFor, creditsText, licenseName, normalizeRights, parseLicense, rightsDetail, rigDetail, usedRigs} from './rights.mjs';
+export {consentFor, makeConsent, needsConsent, voiceKey} from './voice.mjs';
 export {assertDeliverable, confirmUse, deliverableReport, obligationsText} from './gate.mjs';
 export {openCatalog} from './catalog.mjs';
 export {planAssets, relevance, TIERS} from './discovery.mjs';

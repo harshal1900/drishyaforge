@@ -1,4 +1,5 @@
 // Brings in a rig from someone else: plain JSON only, size and nesting limited, validated before anything keeps it.
+import {checkAtlas} from './assets/data.mjs';
 import {validateRig} from './rig.mjs';
 import {EngineError} from './schema.mjs';
 
@@ -37,7 +38,11 @@ export const importRig = (doc, content, {replace = false} = {}) => {
   const rig = parseRig(content);
   if (!rig.license?.trim()) fail('say under what licence this rig may be used ("license")');
   for (const atlas of rig.atlases ?? []) {
-    if (!(doc.assets ?? []).some((a) => a.id === atlas.assetId && a.kind === 'image')) fail(`import the image "${atlas.assetId}" before the rig that uses it`);
+    const image = (doc.assets ?? []).find((a) => a.id === atlas.assetId && a.kind === 'image');
+    if (!image) fail(`import the image "${atlas.assetId}" before the rig that uses it`);
+    // The sprites must lie inside the picture that is really there, not only inside the size the rig claims.
+    const frames = Object.fromEntries(Object.entries(atlas.sprites ?? {}));
+    if (image.width && Object.keys(frames).length) checkAtlas({schemaVersion: 1, image: 'atlas.png', frames}, image);
   }
   const rigs = doc.characters ?? [];
   if (!replace && rigs.some((r) => r.id === rig.id)) fail(`this project already has a rig "${rig.id}"; pass replace to change it`);

@@ -43,14 +43,33 @@ export const openCatalog = (dir, {tenant, now = () => Date.now()} = {}) => {
       const known = items.find((x) => same(x, item));
       if (known) {
         const tags = tagList([...(known.tags ?? []), ...(item.tags ?? [])]);
-        // A later copy may add what the first lacked: tags, or the content hash once it was downloaded.
-        const merged = {...known, ...(tags.length ? {tags} : {}), ...(known.sha256 || !item.sha256 ? {} : {sha256: item.sha256})};
+        // A later copy may add what the first lacked: tags, the content hash once it was downloaded, a file, or rights
+        // where none were recorded.
+        const better = known.rights?.status === 'unverified' && item.rights.status !== 'unverified';
+        const merged = {...known, ...(better ? {rights: item.rights, ...(item.expiresAt ? {expiresAt: item.expiresAt} : {})} : {}), ...(known.file || !item.file ? {} : {file: item.file}), ...(tags.length ? {tags} : {}), ...(known.sha256 || !item.sha256 ? {} : {sha256: item.sha256})};
         if (JSON.stringify(merged) !== JSON.stringify(known)) save(items.map((x) => (x === known ? merged : x)));
         return {item: merged, reused: true};
       }
       const made = {...structuredClone(item), ...(item.tags ? {tags: tagList(item.tags)} : {})};
       save([...items, made]);
       return {item: made, reused: false};
+    },
+    /** The kept file of an unexpired item, or null. Only a path inside this catalogue's folder is given out. */
+    fileOf(key) {
+      const found = all().find((x) => matches(x, key));
+      if (!found) throw new EngineError('NOT_FOUND', 'no such catalog item (it may have expired)');
+      const target = found.file ? path.resolve(base, found.file) : null;
+      return {item: found, file: target?.startsWith(base + path.sep) && existsSync(target) ? target : null};
+    },
+    /** Replaces the rights of the item with this content hash, after a person corrected them. */
+    setRights(sha256, rights) {
+      const items = read();
+      const found = items.find((x) => x.sha256 === sha256);
+      if (!found) return false;
+      found.rights = structuredClone(rights);
+      if (Date.parse(rights.expiresAt) > 0) found.expiresAt = rights.expiresAt; else delete found.expiresAt;
+      save(items);
+      return true;
     },
     /** Changes the tags of the item with this content hash or provider item id. */
     tag(key, {add = [], remove = []} = {}) {

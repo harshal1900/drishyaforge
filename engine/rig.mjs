@@ -63,7 +63,8 @@ const checkPalette = (c, value, path, palette) => {
 export const validateRig = (rig, path = 'rig') => {
   const problems = [];
   const c = checker(problems);
-  if (!c.object(rig, path, ['rigVersion', 'id', 'name', 'style', 'size', 'palette', 'atlases', 'parts', 'anchors', 'mouths', 'eyes', 'expressions', 'wardrobe', 'sitDrop', 'license'])) return problems;
+  if (!c.object(rig, path, ['rigVersion', 'id', 'name', 'style', 'size', 'palette', 'atlases', 'parts', 'anchors', 'mouths', 'eyes', 'expressions', 'wardrobe', 'sitDrop', 'license', 'rights'])) return problems;
+  if (rig.rights !== undefined) c.need(isObject(rig.rights), `${path}.rights`, 'must be a rights record');
   c.need(rig.rigVersion === RIG_VERSION, `${path}.rigVersion`, `must be ${RIG_VERSION}`);
   c.need(ID.test(rig.id ?? ''), `${path}.id`, 'needs a plain identifier');
   for (const key of ['name', 'license']) if (rig[key] !== undefined) c.need(typeof rig[key] === 'string' && rig[key].length <= 500, `${path}.${key}`, 'must be short text');

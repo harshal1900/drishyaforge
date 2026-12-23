@@ -2,6 +2,7 @@
 // already has it. Nothing is installed or downloaded, and signatures are not updated. Set DRISHYAFORGE_SCAN:
 //   off (default)  no check          clamav  check when clamscan is found
 //   strict         refuse every import unless clamscan checks it and reports it clean
+// Imports on behalf of remote clients are always strict.
 // Options and exit codes are written from memory of ClamAV's manual, UNVERIFIED against an installed copy.
 import {execFile} from 'node:child_process';
 import {accessSync, constants, statSync} from 'node:fs';
@@ -28,10 +29,11 @@ export const clamavScan = ({binary, run = execFile, timeoutMs = 10 * 60_000}) =>
 };
 
 /** {scan?, report}. `report` says what will really happen to an imported file. */
-export const screeningFromEnv = (env = process.env, {run} = {}) => {
+export const screeningFromEnv = (env = process.env, {run, remote = false} = {}) => {
   const asked = String(env.DRISHYAFORGE_SCAN ?? '').trim().toLowerCase() || 'off';
   // A mistyped mode must not quietly turn checking off.
-  const mode = ['off', 'clamav', 'strict'].includes(asked) ? asked : 'strict';
+  // Files from remote clients are never accepted unchecked, whatever the setting says.
+  const mode = !remote && ['off', 'clamav', 'strict'].includes(asked) ? asked : 'strict';
   const binary = mode === 'off' ? null : findClamscan(env);
   const report = {
     mode, scanner: binary ? 'clamav' : null, available: !!binary,
@@ -40,5 +42,5 @@ export const screeningFromEnv = (env = process.env, {run} = {}) => {
   };
   if (binary) return {scan: clamavScan({binary, run}), report};
   if (mode !== 'strict') return {report};
-  return {scan: async () => ({allowed: false, reason: 'strict screening is on and no scanner was found'}), report};
+  return {scan: async () => ({allowed: false, reason: remote ? 'remote imports need a malware scanner and none was found' : 'strict screening is on and no scanner was found'}), report};
 };

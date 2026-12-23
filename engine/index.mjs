@@ -1,5 +1,5 @@
 // The one programmatic API. CLI, MCP server and REST API call this and hold no engine logic of their own.
-import {existsSync, readFileSync, statSync} from 'node:fs';
+import {constants, copyFileSync, existsSync, mkdirSync, readFileSync, statSync} from 'node:fs';
 import path from 'node:path';
 import {assertContinuity, checkContinuity} from './continuity.mjs';
 import {assertStoryboardApproved} from './editorial-approval.mjs';
@@ -37,11 +37,18 @@ const outlineOf = (slides) => {
  * `localVoiceOnly` marks every render so that no outside voice service reads its narration, for callers who must not
  * spend the operator's money. `catalogDir` is the asset catalogue; only the default single-user engine gets the workspace's, so tenants never share it.
  */
-export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets') : undefined, localVoiceOnly = false, limits = limitsFromEnv(), deps = {}} = {}) => {
+export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets') : undefined, localVoiceOnly = false, limits = limitsFromEnv(), remote = false, deps = {}} = {}) => {
   dir ??= ws('projects');
   const store = openStore(dir);
   const projectDir = (id) => store.projectDir(id);
   const inspect = deps.inspect ?? (async (file) => (await import('./media/probe.mjs')).probe(file));
+  // One-way: once an engine serves remote clients, every import it makes needs a scanner.
+  let strict = remote;
+  const take = async (id, file, {derived = false, ...options} = {}) => {
+    const result = await addFile(id, file, {...options, inspect, scan: deps.scan, requireScanner: strict});
+    if (!derived) await remember(id, result);
+    return result;
+  };
 
   /** Planners propose against the head; applying uses the `baseRevision` returned here. */
   const onHead = (id, plan) => { const project = store.get(id); return Promise.resolve(plan(project.doc, project)).then((result) => ({baseRevision: project.revision, ...result})); };
@@ -78,8 +85,38 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
     if (!catalogDir) throw new EngineError('NOT_AVAILABLE', 'this engine has no asset catalogue');
     return import('./assets/catalog.mjs').then((m) => m.openCatalog(catalogDir));
   };
+  /**
+   * Every import is remembered in the catalogue with a copy of the file, so it can be found and used again. The same
+   * bytes are kept once. A catalogue that cannot be written does not undo the import.
+   */
+  const remember = async (id, {asset, reused}) => {
+    if (!catalogDir || reused || asset.kind === 'document') return;
+    try {
+      const file = `files/${asset.sha256.slice(0, 32)}${path.extname(asset.file)}`;
+      const target = path.join(catalogDir, file);
+      if (!existsSync(target)) {
+        mkdirSync(path.dirname(target), {recursive: true});
+        copyFileSync(path.join(projectDir(id), asset.file), target, constants.COPYFILE_FICLONE);
+      }
+      const {expiresAt} = asset.rights;
+      (await held()).add({kind: asset.kind, title: asset.rights.title ?? asset.name, file, sha256: asset.sha256, rights: asset.rights,
+        ...(Date.parse(expiresAt) > 0 ? {expiresAt} : {})});
+    } catch (error) {
+      console.error(`the asset catalogue was not updated: ${error.message}`);
+    }
+  };
   const confirmationsFile = (id) => path.join(projectDir(id), 'rights-confirmations.json');
   const confirmationsOf = (id) => (existsSync(confirmationsFile(id)) ? JSON.parse(readFileSync(confirmationsFile(id), 'utf8')) : []);
+  const consentsFile = (id) => path.join(projectDir(id), 'voice-consents.json');
+  const consentsOf = (id) => (existsSync(consentsFile(id)) ? JSON.parse(readFileSync(consentsFile(id), 'utf8')) : []);
+  /** What a confirmation is about: an asset, a rig ("rig:<id>") or a narration voice ("voice:<provider>:<voice>"). */
+  const judged = async (doc, assetId) => {
+    if (String(assetId).startsWith('voice:')) return {};
+    if (!String(assetId).startsWith('rig:')) return assetOf(doc, assetId);
+    const rig = (doc.characters ?? []).find((r) => `rig:${r.id}` === assetId);
+    if (!rig) throw new EngineError('NOT_FOUND', 'no such rig');
+    return {sha256: (await import('./assets/gate.mjs')).rigHash(rig)};
+  };
   /** Word times per line: a list of {text, start, end}, or the text of an SRT, VTT or JSON timing file. */
   const wordsOf = async (value) => (await import('./audio/word-timings.mjs')).parseTimings(typeof value === 'string' ? value : JSON.stringify(value));
   /** An aligner's {words, phones} keeps its phone times; anything else is read as word times. */
@@ -132,15 +169,30 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       // The base goes down to the write, so another process cannot slip a change in between.
       return store.apply(id, clientOps(ops), {author, summary, ...(baseRevision === undefined ? {} : {baseRevision})});
     },
-    importAsset: (id, file, {rights, origin, maxBytes} = {}) => addFile(id, file, {rights, origin, maxBytes, inspect, scan: deps.scan}),
-    setAssetRights: (id, assetId, rights, options) => store.setAssetRights(id, assetId, rights, options),
+    importAsset: (id, file, {rights, origin, maxBytes} = {}) => take(id, file, {rights, origin, maxBytes}),
+    requireScanning: () => { strict = true; },
+    listQuarantine: async (id) => (await import('./assets/quarantine.mjs')).listQuarantine(projectDir(id)),
+    /** A person's deletion, like the catalogue's. */
+    purgeQuarantine: async (id) => ({removed: (await import('./assets/quarantine.mjs')).purgeQuarantine(projectDir(id))}),
+    setAssetRights(id, assetId, rights, options) {
+      const project = store.setAssetRights(id, assetId, rights, options);
+      const asset = project.doc.assets.find((a) => a.id === assetId);
+      if (catalogDir && asset?.sha256) import('./assets/catalog.mjs').then((m) => m.openCatalog(catalogDir).setRights(asset.sha256, asset.rights)).catch((error) => console.error(error.message));
+      return project;
+    },
+    /** Imports a catalogued file into a project with the rights recorded for it. `key` is its hash or provider item id. */
+    async addFromCatalog(id, key) {
+      const {item, file} = (await held()).fileOf(key);
+      if (!file) throw new EngineError('ASSET_MISSING', 'the catalogue holds no file for this item; import it again');
+      return take(id, file, {rights: item.rights, origin: 'catalog', name: `${String(item.title).replace(/\.[a-z0-9]{1,5}$/i, '')}${path.extname(file)}`});
+    },
     /** New working media from an asset (see media/derive.mjs). Runs FFmpeg, one job at a time. */
     async deriveAsset(id, assetId, {type, options} = {}, {signal, maxBytes} = {}) {
       const asset = store.get(id).doc.assets.find((a) => a.id === assetId);
       if (!asset) throw new EngineError('NOT_FOUND', 'no such asset');
       const {derive} = await import('./media/derive.mjs');
       return derive({projectDir: projectDir(id), asset, type, options, signal, maxBytes, run: deps.ffmpeg, filters: deps.filters, fullTool: deps.fullFfmpeg,
-        importFile: (file, info) => addFile(id, file, {...info, maxBytes, inspect, scan: deps.scan})});
+        importFile: (file, info) => take(id, file, {...info, maxBytes, derived: true})});
     },
     /** By default the approval covers, for the final render, the shapes of the previews that were finished. */
     approve(id, input) {
@@ -179,7 +231,7 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       const assetIds = {}, failed = [];
       for (const {key, file} of episode.media) {
         try {
-          assetIds[key] = (await store.importAsset(id, file, {inspect, scan: deps.scan, origin: 'legacy episode'})).asset.id;
+          assetIds[key] = (await take(id, file, {origin: 'legacy episode'})).asset.id;
         } catch (error) { failed.push(`picture "${path.basename(file)}" was not imported: ${error.message}`); }
       }
       const {revision} = store.apply(id, episode.build(assetIds), {summary: 'Imported a legacy episode'});
@@ -237,12 +289,12 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
     async importCleared(id, file, declaration) {
       const {clearedImport} = await import('./assets/sound.mjs');
       const cleared = clearedImport(file, declaration);
-      return addFile(id, cleared.file, {rights: cleared.rights, inspect, scan: deps.scan});
+      return take(id, cleared.file, {rights: cleared.rights});
     },
     /** What a person accepts about one asset for one use. It is their statement, kept beside the project, not proof. */
     async confirmAssetRights(id, assetId, {use, accepts, by, note, permission, confirm} = {}) {
       if (confirm !== true) throw new EngineError('BAD_REQUEST', 'a person must confirm');
-      const asset = assetOf(store.get(id).doc, assetId);
+      const asset = await judged(store.get(id).doc, assetId);
       const {confirmUse} = await import('./assets/gate.mjs');
       const made = confirmUse({assetId, sha256: asset.sha256, use, accepts, by, note, permission});
       writeJson(confirmationsFile(id), [...confirmationsOf(id), made]);
@@ -251,7 +303,22 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
     async deliverableReport(id, {use, modify} = {}) {
       const {revision, doc} = store.get(id);
       const {deliverableReport} = await import('./assets/gate.mjs');
-      return {revision, ...deliverableReport(doc, {use, modify, confirmations: confirmationsOf(id)})};
+      // Lines a render will record are judged then, when the voice that speaks them is known.
+      const pendingNarration = doc.brief.narration?.mode === 'tts'
+        ? doc.timeline.scenes.flatMap((s) => s.narration ?? []).filter((n) => !n.assetId && n.text.trim()).length : 0;
+      return {revision, pendingNarration, ...deliverableReport(doc, {use, modify, confirmations: confirmationsOf(id), consents: consentsOf(id)})};
+    },
+    listVoiceConsents: (id) => consentsOf(id),
+    /** A person's record that someone agreed to their voice being used, or its withdrawal. Never offered to agents. */
+    async recordVoiceConsent(id, {confirm, voice, ...declared} = {}) {
+      if (confirm !== true) throw new EngineError('BAD_REQUEST', 'a person must confirm');
+      const {doc} = store.get(id);
+      const {makeConsent, voiceKey} = await import('./assets/voice.mjs');
+      // An asset id names that recording, or the service voice that made it.
+      const asset = doc.assets.find((a) => a.id === voice);
+      const made = makeConsent({...declared, voice: asset ? voiceKey(asset.rights, asset.sha256) : voice});
+      writeJson(consentsFile(id), [...consentsOf(id), made]);
+      return made;
     },
 
     // Rigs, mouth cues and timing.
