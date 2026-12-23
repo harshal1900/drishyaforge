@@ -33,4 +33,6 @@ You never write the document. You send operations; all apply or none do.
 
 Field rules for these are in `$DRISHYAFORGE_HOME/docs/REST_API.md`.
 
+Continuity entries: `cast{id,name?,voiceId?,rig?,wardrobe?}`, `wardrobe{castId,name,sceneIds?}`, `sets{id,name?,sceneIds?}`, `terms{term,avoid[]}`, `chapters{title,sceneIds}`. Check with `continuity_check` (CLI `continuity`); errors block a final render.
+
 A patch is shallow: a given key replaces the whole value and `null` removes it. Assets enter only through import. Example operation files: `$DRISHYAFORGE_HOME/integrations/quickstart/ops/`.

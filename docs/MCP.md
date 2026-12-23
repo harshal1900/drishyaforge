@@ -26,6 +26,7 @@ Examples are in `integrations/mcp/`, all untested. Use absolute paths and set:
 | `template_list`, `plan_request` | Templates and a proposed plan (nothing is applied); `plan_request` takes optional editor `context` |
 | `edit_propose`, `edit_apply` | Operations; applying needs the `baseRevision` you read |
 | `render_start`, `job_status`, `job_list`, `job_cancel` | Renders as jobs |
+| `continuity_check` | Continuity bible and character consistency; errors block a final render |
 | `storyboard_get`, `storyboard_propose`, `research_check`, `broll_plan` | Storyboard from the person's script, claims against supplied sources, missing pictures |
 | `revision_propose`, `variant_propose`, `footage_review`, `footage_analyse` | Follow-up edits (may use a configured model), advertisement variants, local checks |
 | `slides_read`, `slides_propose`, `capture_plan`, `capture_propose` | Presentations and tutorial captures; nothing is run |

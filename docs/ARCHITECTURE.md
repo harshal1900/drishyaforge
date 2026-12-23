@@ -1,6 +1,6 @@
 # Architecture
 
-One engine, many callers. The existing episode pipeline (`scripts/`, `src/`) is unchanged; the project engine in `engine/` adds editing of supplied footage, revisions, approvals and a REST API on top of the same Remotion, FFmpeg and voice tools.
+One engine, many callers. `df episode <folder>` turns a legacy episode into an engine project through ordinary operations (`engine/legacy.mjs`): words, order, cast, pictures and claims carry over, the legacy templates' look does not, and what is left out is listed. The existing episode pipeline (`scripts/`, `src/`) is unchanged; the project engine in `engine/` adds editing of supplied footage, revisions, approvals and a REST API on top of the same Remotion, FFmpeg and voice tools.
 
 ```
 CLI (engine/cli.mjs)   MCP (mcp/)   REST API (api/)   AI planner (engine/brain/)
@@ -26,7 +26,7 @@ Defined and checked in [schema.mjs](../engine/schema.mjs). Times are seconds; bo
 ## Rules
 
 - Changes are [operations](../engine/ops.mjs), listed with their shapes in [REST_API.md](REST_API.md#operations). `propose` shows them; `apply` makes a new revision. Nothing edits a revision or a source file.
-- Approval is a person's act on one content hash. A final render needs an approved preview. Publishing stays outside the engine.
+- Approval is a person's act on one content hash and its outputs (shapes, size, frame rate). A final render needs an approved preview of each requested shape, an approved storyboard when there is one, and no continuity errors. Approvals recorded without outputs no longer allow a final render. Publishing stays outside the engine.
 - Errors are `EngineError` with a stable `code`.
 - Rendering only produces the formats asked for.
 

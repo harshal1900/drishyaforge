@@ -154,6 +154,8 @@ export const TOOLS = [
     {projectId: id, script: z.string().max(20000).optional(), topic: z.string().max(200).optional(), assetIds: z.array(id).max(100).optional(), replace: z.boolean().optional(),
       genre: z.string().max(40).optional(), style: z.string().max(40).optional(), formats: z.array(z.enum(FORMATS)).max(FORMATS.length).optional(), targetSeconds: z.number().min(1).max(3600).optional(), narration: z.string().max(20).optional()},
     ({projectId, ...input}, {engine}) => engine.planStoryboard(projectId, input), read),
+  tool('continuity_check', 'Check the continuity bible and character consistency of the current revision. Errors block a final render. Change the bible with the setContinuity operation.', {projectId: id},
+    ({projectId}, {engine}) => engine.continuityCheck(projectId), read),
   tool('research_check', 'Check claims against source text the person supplied: a claim is supported only by a quote that is really there. Nothing is looked up. With no input, checks the project\'s own words.',
     {projectId: id, sources: z.array(z.looseObject({id: z.string(), title: z.string(), text: z.string().max(100000)})).max(50).optional(), claims: z.array(z.looseObject({text: z.string().max(1000)})).max(200).optional(), script: z.string().max(20000).optional()},
     ({projectId, ...input}, {engine}) => engine.checkResearch(projectId, input), read),
@@ -256,7 +258,7 @@ export const TOOLS = [
       return engine.applyEdit(projectId, ops, {baseRevision, author: 'agent', summary});
     }),
 
-  tool('render_start', 'Queue a local render and return its job at once. Poll with job_status. A final render fails with APPROVAL_REQUIRED until a person approves the preview.',
+  tool('render_start', 'Queue a local render and return its job at once. Poll with job_status. A final render fails with APPROVAL_REQUIRED until a person approves the preview, and the storyboard if the project has one.',
     {projectId: id, quality: z.enum(['preview', 'final']).default('preview'), formats: z.array(z.enum(FORMATS)).min(1).max(FORMATS.length).optional(), revision: revision.optional()},
     async ({projectId, ...options}, {engine, load, signal}) => {
       await need(load, 'render');

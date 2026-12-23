@@ -24,6 +24,8 @@ df templates
 df storyboard <project>                  storyboard, cue list and whether it is approved
 df storyboardPlan <project> <script.txt|input.json>
 df storyboardApprove <project> <hash> <your name>   (a person runs this)
+df episode <episode folder> [name]       new project from a legacy episode; the episode is only read
+df continuity <project>                  continuity bible and character consistency problems
 df research <project> [input.json]       check claims against supplied sources
 df broll <project>                       where held material fits, and what is missing
 df revise <project> "<request>"          a follow-up as a proposal
@@ -135,6 +137,8 @@ export const run = async (argv, engine = createEngine()) => {
       person('approval');
       return engine.approveStoryboard(a, {hash: b, by: rest.join(' '), confirm: true});
     },
+    continuity: () => engine.continuityCheck(a),
+    episode: () => engine.importEpisode(a, {name: b}),
     research: () => engine.checkResearch(a, json(b)),
     broll: () => engine.planBroll(a),
     revise: () => engine.proposeRevision(a, {request: [b, ...rest].join(' ')}),

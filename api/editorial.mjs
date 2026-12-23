@@ -56,6 +56,7 @@ export const editorialRoutes = ({route, body, P, shape, proposal}) => {
       const {hash, by, confirm} = await body(ctx, {hash: 'string', 'by?': 'string', confirm: 'boolean'});
       return ctx.engine.approveStoryboard(id, {hash, confirm, by: ctx.hosted ? String(ctx.user.userId) : by});
     }),
+    route('GET', `projects/${P}/continuity`, (ctx, id) => ctx.engine.continuityCheck(id)),
     route('POST', `projects/${P}/research`, async (ctx, id) => {
       const input = await body(ctx, {'sources?': 'array', 'claims?': 'array', 'script?': 'string'});
       text(input.script, 'script');

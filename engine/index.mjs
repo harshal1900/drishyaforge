@@ -1,6 +1,8 @@
 // The one programmatic API. CLI, MCP server and REST API call this and hold no engine logic of their own.
 import {existsSync, readFileSync, statSync} from 'node:fs';
 import path from 'node:path';
+import {assertContinuity, checkContinuity} from './continuity.mjs';
+import {assertStoryboardApproved} from './editorial-approval.mjs';
 import {cancelJob, createJob, listJobs, readJob, resumeJob, startWorker} from './jobs.mjs';
 import {hashFile, openStore, writeJson} from './store.mjs';
 import {sourceTimeMap} from './timing.mjs';
@@ -120,7 +122,12 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       return derive({projectDir: projectDir(id), asset, type, options, signal, maxBytes, run: deps.ffmpeg, filters: deps.filters,
         importFile: (file, info) => addFile(id, file, {...info, maxBytes, inspect, scan: deps.scan})});
     },
-    approve: (id, input) => store.approve(id, input),
+    /** By default the approval covers, for the final render, the shapes of the previews that were finished. */
+    approve(id, input) {
+      const {hash} = store.get(id, input.revision);
+      const watched = listJobs(projectDir(id)).filter((j) => j.state === 'done' && j.quality === 'preview' && j.hash === hash).flatMap((j) => j.formats);
+      return store.approve(id, {...input, formats: input.formats ?? (watched.length ? watched : undefined)});
+    },
     isApproved: (id, kind, revision) => store.isApproved(id, kind, revision),
     projectDir,
 
@@ -136,6 +143,27 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
     async approveStoryboard(id, input) {
       const {approveStoryboard} = await import('./editorial-approval.mjs');
       return approveStoryboard(projectDir(id), store.get(id).doc, input);
+    },
+    /** The continuity bible and characters across scenes, checked against the current revision. */
+    continuityCheck(id) {
+      const {revision, doc} = store.get(id);
+      return {revision, ...checkContinuity(doc)};
+    },
+    /**
+     * A new project from a legacy episode folder (see legacy.mjs), built with ordinary operations. The episode is only
+     * read. The folder is on this computer, so only the person's own command line offers this.
+     */
+    async importEpisode(folder, {name} = {}) {
+      const episode = (await import('./legacy.mjs')).readEpisode(folder);
+      const {id} = store.create(migrateDocument({name: name ?? episode.name, brief: episode.brief}));
+      const assetIds = {}, failed = [];
+      for (const {key, file} of episode.media) {
+        try {
+          assetIds[key] = (await store.importAsset(id, file, {inspect, scan: deps.scan, origin: 'legacy episode'})).asset.id;
+        } catch (error) { failed.push(`picture "${path.basename(file)}" was not imported: ${error.message}`); }
+      }
+      const {revision} = store.apply(id, episode.build(assetIds), {summary: 'Imported a legacy episode'});
+      return {projectId: id, revision, unmapped: [...episode.unmapped(), ...failed], sources: episode.sources};
     },
     /** With no sources, claims or script, checks the project's own words against its recorded research. */
     checkResearch: (id, {sources, claims, script} = {}) => onHead(id, async (doc) => {
@@ -249,7 +277,8 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
     registerTemplate: async (definition) => (await import('./templates/index.mjs')).registerTemplate(definition),
 
     /**
-     * Queues a render of chosen formats only. A final render needs a person's approval of this exact revision's preview.
+     * Queues a render of chosen formats only. A final render needs a person's approval of this exact revision's preview,
+     * and of its storyboard when it has one.
      * `start: false` leaves the job queued for a separate worker.
      */
     requestRender(id, {formats, quality = 'preview', revision, start = true, media, resume} = {}) {
@@ -261,7 +290,11 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       const chosen = formats ?? (project.doc.brief.formats.length === 1 ? project.doc.brief.formats : null);
       if (!chosen?.length || !chosen.every((f) => FORMATS.includes(f))) throw new EngineError('BAD_REQUEST', `choose formats from: ${FORMATS.join(', ')}`);
       if (!project.doc.timeline.scenes.length) throw new EngineError('NOTHING_TO_RENDER', 'the timeline has no scenes');
-      if (quality === 'final' && !store.isApproved(id, 'preview', project.revision)) throw new EngineError('APPROVAL_REQUIRED', 'a person must approve the preview of this revision first');
+      if (quality === 'final') {
+        assertContinuity(project.doc);
+        assertStoryboardApproved(projectDir(id), project.doc);
+        store.assertFinalApproved(id, {revision: project.revision, formats: chosen});
+      }
       if (old && old.hash !== project.hash) throw new EngineError('STALE_APPROVAL', 'the revision this job rendered has changed; start a new render');
       room(id);
       // Consent to paid voices is only ever the one given with this request.

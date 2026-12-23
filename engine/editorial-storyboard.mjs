@@ -108,9 +108,9 @@ export const cueList = (doc, storyboard) => {
     const start = starts.get(entry.sceneId) ?? 0;
     const cue = (at, kind, rest) => ({time: round(start + at), sceneId: entry.sceneId, kind, ...rest});
     return [
-      ...entry.shots.map((s) => cue(s.at, 'visual', {shotId: s.id, text: s.direction, seconds: s.seconds})),
-      ...entry.turns.map((t) => cue(t.at, 'speech', {text: t.text, ...(t.speaker ? {speaker: t.speaker} : {})})),
-      ...entry.sound.map((s) => cue(s.at, 'sound', {text: s.direction, track: s.kind})),
+      ...(entry.shots ?? []).map((s) => cue(s.at, 'visual', {shotId: s.id, text: s.direction, seconds: s.seconds})),
+      ...(entry.turns ?? []).map((t) => cue(t.at, 'speech', {text: t.text, ...(t.speaker ? {speaker: t.speaker} : {})})),
+      ...(entry.sound ?? []).map((s) => cue(s.at, 'sound', {text: s.direction, track: s.kind})),
     ];
   }).sort((a, b) => a.time - b.time || order[a.kind] - order[b.kind]);
 };
