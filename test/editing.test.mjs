@@ -127,3 +127,22 @@ test('the renderer honours caption size, fades and mute', () => {
   const faded = applyOps(doc, [{op: 'updateLayer', sceneId: 's1', layerId: 'v1', changes: {fadeIn: 1}}]);
   assert.deepEqual(sliceScene(faded, 's1'), sliceScene(doc, 's1')); // sound does not redraw a picture
 });
+
+test('a person can correct an asset\'s rights; it is not an operation', async () => {
+  const {CLIENT_OPERATIONS} = await import('../engine/ops.mjs');
+  assert.ok(!CLIENT_OPERATIONS.some((o) => /rights/i.test(o)));
+  const {createEngine} = await import('../engine/index.mjs');
+  const {mkdtempSync, rmSync, writeFileSync} = await import('node:fs');
+  const {tmpdir} = await import('node:os');
+  const dir = mkdtempSync(`${tmpdir()}/df-rights-`);
+  try {
+    const engine = createEngine({dir: `${dir}/p`, deps: {inspect: async () => ({kind: 'image', width: 1, height: 1})}});
+    const {id} = engine.createProject({name: 'r'});
+    writeFileSync(`${dir}/a.png`, 'mock');
+    const {asset, project} = await engine.importAsset(id, `${dir}/a.png`, {rights: {status: 'unverified', provider: 'p', limitations: ['no resale']}});
+    assert.throws(() => engine.setAssetRights(id, asset.id, {status: 'licensed'}, {baseRevision: 1}), /revision/);
+    const next = engine.setAssetRights(id, asset.id, {status: 'licensed', license: 'CUSTOM', author: 'A'}, {baseRevision: project.revision});
+    const {rights} = next.doc.assets[0];
+    assert.deepEqual([rights.status, rights.creator, rights.provider, rights.limitations, rights.declaredBy], ['licensed', 'A', 'p', ['no resale'], 'person']);
+  } finally { rmSync(dir, {recursive: true, force: true}); }
+});

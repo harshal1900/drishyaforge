@@ -49,6 +49,7 @@ export const createEngine = ({dir = ws('projects'), deps = {}} = {}) => {
       return store.apply(id, clientOps(ops), {author, summary, ...(baseRevision === undefined ? {} : {baseRevision})});
     },
     importAsset: (id, file, {rights, origin, maxBytes} = {}) => store.importAsset(id, file, {rights, origin, maxBytes, inspect}),
+    setAssetRights: (id, assetId, rights, options) => store.setAssetRights(id, assetId, rights, options),
     approve: (id, input) => store.approve(id, input),
     isApproved: (id, kind, revision) => store.isApproved(id, kind, revision),
     projectDir,

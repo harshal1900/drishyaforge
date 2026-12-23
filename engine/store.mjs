@@ -121,6 +121,23 @@ export const openStore = (dir) => {
       commit(id, applyOps(current.doc, ops), {baseRevision: current.revision, ...options});
       return store.get(id);
     },
+    /**
+     * A person's correction of what is recorded about an asset's rights. Deliberately not an operation, so no planner
+     * or agent can send it. What a provider recorded (terms, limitations, source) is kept; history keeps the old record.
+     */
+    setAssetRights(id, assetId, {status, license, source, author, consent} = {}, {baseRevision} = {}) {
+      if (!['owned', 'licensed', 'public-domain', 'unverified'].includes(status)) throw new EngineError('BAD_REQUEST', 'say whether this is owned, licensed, public-domain or unverified');
+      const doc = structuredClone(revision(id).doc);
+      const asset = doc.assets.find((a) => a.id === assetId);
+      if (!asset) throw new EngineError('NOT_FOUND', 'no such asset');
+      const {evidence, ...kept} = asset.rights ?? {};
+      const given = Object.fromEntries(Object.entries({license, source, creator: author, consent}).filter(([, v]) => v !== undefined && v !== ''));
+      if (source) given.sourcePage = source;
+      asset.rights = normalizeRights({...kept, ...given, status, declaredBy: 'person',
+        evidence: {note: 'changed by a person in the project', checkedAt: now(), method: status === 'owned' ? 'declared' : 'reported'}});
+      commit(id, doc, {baseRevision, summary: `Changed the rights of ${asset.name ?? asset.id}`});
+      return store.get(id);
+    },
     /** A restore is a new revision, so history is never rewritten. */
     restore(id, n, options = {}) {
       commit(id, revision(id, n).doc, {baseRevision: meta(id).head, summary: `Restored revision ${n}`, ...options});

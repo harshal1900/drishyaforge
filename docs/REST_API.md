@@ -49,6 +49,7 @@ All paths start with `/api/v1`. `:p` is a project id, `:j` a job id.
 | `POST /projects/:p/transcript` | `{assetId, text, format}` | a proposal |
 | `POST /projects/:p/cuts` | `{assetId}` | a proposal |
 | `POST /projects/:p/assets` | file bytes, header `X-DF-Asset`: base64url JSON `{name, rights: {status, license?, source?, author?, consent?}}` | `{asset, reused, project}` |
+| `PATCH /projects/:p/assets/:assetId` | `{rights: {status, license?, source?, author?, consent?}, baseRevision}` | project (a new revision). For a person correcting a record; there is no operation or MCP tool for it |
 | `GET /projects/:p/assets/:assetId/content` | | the file; `Range` supported |
 | `GET /projects/:p/assets/:assetId/waveform?buckets=n` | | sound peaks ([Waveforms](#waveforms)) |
 | `GET /projects/:p/layout?format=f&time=t&revision=n` | | each layer's on-screen box ([Layer boxes](#layer-boxes-for-direct-manipulation)) |
