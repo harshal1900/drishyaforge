@@ -212,14 +212,21 @@ export const validateDocument = (doc) => {
         optional(l.motion.easing, EASINGS, `${p}.motion.easing`);
       }
       if (l.grading !== undefined && need(isObject(l.grading), `${p}.grading`, 'must be an object')) {
-        for (const key of ['contrast', 'brightness', 'saturation', 'temperature']) optionalNum(l.grading[key], `${p}.grading.${key}`, -2, 2);
+        const known = ['contrast', 'brightness', 'saturation', 'temperature'];
+        for (const key of known) optionalNum(l.grading[key], `${p}.grading.${key}`, -2, 2);
+        need(Object.keys(l.grading).every((key) => known.includes(key)), `${p}.grading`, `holds ${known.join(', ')}; a LUT is applied to the media (asset derive, type lut)`);
       }
-      if (l.blend !== undefined) optional(l.blend.mode, ['normal', 'screen', 'multiply', 'overlay', 'lighten', 'darken'], `${p}.blend.mode`);
+      need(l.lut === undefined, `${p}.lut`, 'a LUT is applied to the media: derive the asset with type lut');
+      if (l.blend !== undefined && need(isObject(l.blend), `${p}.blend`, 'must be {mode}')) optional(l.blend.mode, ['normal', 'screen', 'multiply', 'overlay', 'lighten', 'darken'], `${p}.blend.mode`);
       if (l.mask !== undefined) {
         if (typeof l.mask === 'string') optional(l.mask, ['none', 'circle', 'rounded', 'rect', 'ellipse'], `${p}.mask`);
         else if (need(isObject(l.mask), `${p}.mask`, 'must be a shape name or object')) {
           oneOf(l.mask.type, ['rect', 'ellipse', 'polygon', 'feather'], `${p}.mask.type`);
           optionalNum(l.mask.feather, `${p}.mask.feather`, 0, 1);
+          need(Object.keys(l.mask).every((key) => ['type', 'box', 'crop', 'feather', 'points'].includes(key)), `${p}.mask`, 'holds type, box, feather and points');
+          const corners = l.mask.points;
+          if (l.mask.type === 'polygon') need(Array.isArray(corners) && corners.length >= 3 && corners.length <= 64 && corners.every((c) => [c?.x, c?.y].every((v) => Number.isFinite(v) && v >= 0 && v <= 1)), `${p}.mask.points`, 'a polygon needs 3 to 64 points {x, y} from 0 to 1');
+          else need(corners === undefined, `${p}.mask.points`, 'only a polygon takes points');
           for (const key of ['box', 'crop']) if (l.mask[key] !== undefined) need(inUnit(l.mask[key]), `${p}.mask.${key}`, 'x, y, w, h must lie within 0 to 1');
         }
       }
@@ -229,6 +236,28 @@ export const validateDocument = (doc) => {
       optionalNum(l.duration, `${p}.duration`, 0.05, 3600);
       optionalNum(l.in, `${p}.in`, 0, 86400);
       optionalNum(l.speed, `${p}.speed`, 0.25, 4);
+      // Analysis tracks, keyed by source seconds. A track the renderer would not show is refused.
+      const track = (keys, path, lo, hi) => need(Array.isArray(keys) && keys.length >= 1 && keys.length <= 2000
+        && keys.every((k, i) => Number.isFinite(k?.t) && (!i || k.t > keys[i - 1].t) && [k.x, k.y].every((v) => Number.isFinite(v) && v >= lo && v <= hi) && Object.keys(k).every((n) => ['t', 'x', 'y'].includes(n))),
+        path, `needs 1 to 2000 keys {t, x, y} with increasing t and x, y from ${lo} to ${hi}`);
+      if (l.focusTrack !== undefined) {
+        need((l.type === 'video') && l.fit !== 'contain', `${p}.focusTrack`, 'a focus track frames a video layer that covers its box');
+        track(l.focusTrack, `${p}.focusTrack`, 0, 1);
+      }
+      if (l.stabilize !== undefined) {
+        need(l.type === 'video' && isObject(l.stabilize) && Object.keys(l.stabilize).join() === 'keys', `${p}.stabilize`, 'a video layer takes {keys}');
+        track(l.stabilize?.keys, `${p}.stabilize.keys`, -0.1, 0.1);
+      }
+      if (l.ramp !== undefined) {
+        const keys = Array.isArray(l.ramp) ? l.ramp : [];
+        need(l.type === 'video' && keys.length >= 1 && keys.length <= 32, `${p}.ramp`, 'a video layer takes 1 to 32 speed keys');
+        need(l.speed === undefined, `${p}.ramp`, 'give either speed or ramp, not both');
+        for (const [k, key] of keys.entries()) {
+          num(key?.t, `${p}.ramp.${k}.t`, -86400, 86400);
+          num(key?.speed, `${p}.ramp.${k}.speed`, 0.25, 4);
+          need(!k || key?.t > keys[k - 1]?.t, `${p}.ramp.${k}.t`, 'keys need increasing times');
+        }
+      }
       optionalNum(l.volume, `${p}.volume`, 0, 2);
       optionalNum(l.opacity, `${p}.opacity`, 0, 1);
       optionalNum(l.scale, `${p}.scale`, 0.1, 4);

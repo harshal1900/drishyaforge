@@ -45,6 +45,8 @@ export const editorialRoutes = ({route, body, P, shape, proposal}) => {
     })),
     route('POST', `projects/${P}/beat-edits`, async (ctx, id) => shown(ctx, id, await ctx.engine.proposeBeatEdits(id, await body(ctx, {trackId: 'string', 'maxShift?': 'number', 'minGap?': 'number'})))),
     route('POST', `projects/${P}/music-cue`, async (ctx, id) => shown(ctx, id, await ctx.engine.cueMusic(id, await body(ctx, {trackId: 'string', 'cueSeconds?': 'number', 'atSeconds?': 'number', 'sceneId?': 'string'})))),
+    route('POST', `projects/${P}/framing`, async (ctx, id) => shown(ctx, id, await ctx.engine.proposeFraming(id,
+      await body(ctx, {sceneId: 'string', layerId: 'string', 'subjects?': 'array', 'motion?': 'array', 'analyse?': 'boolean', 'smoothing?': 'number'})))),
     route('GET', `projects/${P}/assets/${P}/timemap`, (ctx, id, assetId) => ctx.engine.getSourceTimeMap(id, assetId)),
     route('GET', `projects/${P}/storyboard`, (ctx, id) => ctx.engine.getStoryboard(id)),
     route('POST', `projects/${P}/storyboard`, async (ctx, id) => {

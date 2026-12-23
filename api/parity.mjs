@@ -70,6 +70,7 @@ export const CAPABILITIES = [
   row('beats.detect', {cli: ['beats'], rest: ['POST projects/:id/beats'], mcp: ['beats_detect']}),
   row('beats.edits', {cli: ['beatEdits'], rest: ['POST projects/:id/beat-edits'], mcp: ['beat_edits_propose']}),
   row('beats.cue', {cli: ['cueMusic'], rest: ['POST projects/:id/music-cue'], mcp: ['music_cue_propose']}),
+  row('layer.framing', {cli: ['frame'], rest: ['POST projects/:id/framing'], mcp: ['framing_propose']}),
   row('timing.source-map', {cli: ['timemap'], rest: ['GET projects/:id/assets/:id/timemap'], mcp: ['timemap_get']}),
   row('template.register', {why: {cli: 'put a JSON file in the workspace templates folder', rest: 'engine.registerTemplate, for an embedding application: the registry is shared by the whole process', mcp: 'same'}}),
   row('render.start', {cli: ['render'], rest: ['POST projects/:id/jobs'], mcp: ['render_start']}),

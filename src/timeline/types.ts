@@ -8,10 +8,12 @@ export type ZoomKey = {t: number; scale?: number; x?: number; y?: number};
 
 export type Layer = {
   id: string; type: string; assetId?: string; text?: string; highlight?: string[]; at?: number; duration?: number;
-  in?: number; speed?: number; freezeAt?: number; volume?: number; muted?: boolean; box?: Box; crop?: Box; fit?: 'cover' | 'contain';
-  focus?: {x: number; y: number}; zoom?: ZoomKey[]; opacity?: number; mask?: 'none' | 'circle' | 'rounded'; enter?: Anim; exit?: Anim;
+  in?: number; speed?: number; ramp?: {t: number; speed: number}[]; freezeAt?: number; volume?: number; muted?: boolean; box?: Box; crop?: Box; fit?: 'cover' | 'contain';
+  focus?: {x: number; y: number}; zoom?: ZoomKey[]; opacity?: number; mask?: 'none' | 'circle' | 'rounded' | 'rect' | 'ellipse' | {type: 'rect' | 'ellipse' | 'polygon' | 'feather'; box?: Box; crop?: Box; feather?: number; points?: {x: number; y: number}[]};
+  grading?: {contrast?: number; brightness?: number; saturation?: number; temperature?: number}; blend?: {mode?: 'normal' | 'screen' | 'multiply' | 'overlay' | 'lighten' | 'darken'}; enter?: Anim; exit?: Anim;
   colorGrade?: string; scale?: number; rotation?: number; fadeIn?: number; fadeOut?: number; formats?: Partial<Record<Format, {box?: Box; crop?: Box; focus?: {x: number; y: number}; scale?: number; rotation?: number}>>;
   style?: TypeStyle;
+  focusTrack?: {t: number; x: number; y: number}[]; stabilize?: {keys: {t: number; x: number; y: number}[]};
   actorId?: string;
   // Optional hints for drawn layers. The schema allows extra keys and older documents have none of them.
   color?: string; items?: string[]; character?: string; expression?: string; pose?: string; speaks?: boolean; variant?: string; count?: number; point?: {x: number; y: number};

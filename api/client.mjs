@@ -54,6 +54,7 @@ export const OPERATIONS = {
   importRig: ['POST', 'projects/:id/rigs'],
   proposeMouthCues: ['POST', 'projects/:id/mouth-cues'],
   alignLine: ['POST', 'projects/:id/align'],
+  proposeFraming: ['POST', 'projects/:id/framing'],
   transcribeLocal: ['POST', 'projects/:id/transcribe-local'],
   alignLocal: ['POST', 'projects/:id/align-local'],
   detectBeats: ['POST', 'projects/:id/beats'],

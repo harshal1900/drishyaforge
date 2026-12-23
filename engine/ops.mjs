@@ -1,6 +1,7 @@
 // Every change to a project is a list of these small operations, so a proposal can be shown before it is
 // applied, and a person, an agent and an application edit in exactly the same way. Source files are never touched.
 import {cutNarration, splitNarration, trimNarration} from './narration-edit.mjs';
+import {isRamped, shiftRamp, sourceSeconds} from './ramp.mjs';
 import {assertValid, EngineError, FORMATS} from './schema.mjs';
 import {STYLED_LAYER_TYPES} from './style.mjs';
 import {sourceRange} from './timing.mjs';
@@ -64,7 +65,8 @@ const sliceLayers = (layers, sceneSeconds, lo, hi) => (layers ?? []).flatMap((la
   out.at = round(from - lo);
   if (layer.duration !== undefined) out.duration = round(to - from);
   if (from > start) {
-    if (layer.type === 'video' && layer.freezeAt === undefined) out.in = round((layer.in ?? 0) + (from - start) * (layer.speed ?? 1));
+    if (layer.type === 'video' && layer.freezeAt === undefined) out.in = round((layer.in ?? 0) + sourceSeconds(layer, from - start));
+    if (layer.ramp) out.ramp = shiftRamp(layer.ramp, from - start);
     if (layer.zoom) out.zoom = layer.zoom.map((k) => ({...k, t: round(k.t - (from - start))}));
     delete out.enter;
     delete out.fadeIn;
@@ -96,15 +98,28 @@ const split = (doc, sceneId, at, newId) => {
 };
 
 /**
- * A speed ramp as equal steps: the scene is split, and each part plays its share of the source at its own speed.
- * The change is stepped, not continuous.
+ * Ramps one clip from `from` to `to` over its scene, which is retimed so the same source plays. The change is continuous
+ * (`layer.ramp`). With `steps` the scene is instead split into that many constant-speed scenes.
  */
-const speedRamp = (doc, {sceneId, from = 1, to, steps = 5}) => {
+const speedRamp = (doc, {sceneId, from = 1, to, steps}) => {
   const {scene} = sceneAt(doc, sceneId);
   const videos = (scene.layers ?? []).filter((l) => l.type === 'video');
   if (videos.length !== 1 || videos[0].freezeAt !== undefined || videos[0].at || videos[0].duration !== undefined || scene.narration?.length) fail('a speed ramp needs a scene with one full-length moving clip and no narration');
-  if (![from, to].every((v) => Number.isFinite(v) && v >= 0.25 && v <= 4) || !Number.isInteger(steps) || steps < 2 || steps > 12) fail('speeds are 0.25 to 4 and steps 2 to 12');
+  if (videos[0].ramp) fail('the clip already has a ramp; change its ramp keys, or remove them first');
+  if (![from, to].every((v) => Number.isFinite(v) && v >= 0.25 && v <= 4) || (steps !== undefined && (!Number.isInteger(steps) || steps < 2 || steps > 12))) fail('speeds are 0.25 to 4 and steps 2 to 12');
   const base = videos[0].speed ?? 1;
+  if (steps === undefined) {
+    // The speed averages (from + to) / 2 over the ease, so this length plays exactly the source the scene played.
+    const whole = scene.duration, duration = round((whole * base * 2) / (from + to));
+    for (const layer of scene.layers ?? []) {
+      for (const key of ['at', 'duration']) if (layer[key] !== undefined) layer[key] = round(layer[key] * (duration / whole));
+      if (layer.type !== 'video') continue;
+      delete layer.speed;
+      layer.ramp = [{t: 0, speed: from}, {t: duration, speed: to}];
+    }
+    scene.duration = duration;
+    return;
+  }
   const length = round(scene.duration / steps);
   if (length < 0.2) fail('the scene is too short for that many steps');
   const ids = [sceneId];
@@ -145,6 +160,7 @@ const cutRanges = (doc, {sceneId, layerId, ranges}) => {
   const layer = (scene.layers ?? [])[itemAt(scene.layers ?? [], layerId, 'layer')];
   if (layer.type !== 'video' || layer.freezeAt !== undefined) fail('jump cuts need a playing video layer');
   if (!Array.isArray(ranges) || !ranges.length || !ranges.every((r) => Number.isFinite(r.from) && Number.isFinite(r.to) && r.to > r.from)) fail('ranges need from and to in source seconds');
+  if (isRamped(layer)) fail('remove the speed ramp before cutting this clip by source ranges');
   const {from, to} = sourceRange(scene, layer);
   const speed = layer.speed ?? 1;
   const kept = [];
@@ -307,7 +323,7 @@ export const OPERATIONS = {
     const start = layer.at ?? 0;
     const end = start + (layer.duration ?? scene.duration - start);
     if (!(Number.isFinite(at) && at >= start && at <= end)) fail(`choose a time while the clip is shown, ${start} to ${round(end)}`);
-    layer.freezeAt = round((layer.in ?? 0) + (at - start) * (layer.speed ?? 1));
+    layer.freezeAt = round((layer.in ?? 0) + sourceSeconds(layer, at - start));
   },
   setZoom: (doc, {sceneId, layerId, keys}) => {
     const {layer} = layerAt(doc, sceneId, layerId);

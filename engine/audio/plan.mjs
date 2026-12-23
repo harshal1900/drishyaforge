@@ -1,5 +1,6 @@
 // The whole soundtrack as data on the edited timeline, in absolute seconds, so looping music ducks under
 // speech wherever it falls. A renderer applies the plan; trackGain() is the reference for its curve.
+import {isRamped, rampPieces} from '../ramp.mjs';
 import {captionCues, sceneTimes, totalSeconds} from '../timing.mjs';
 
 // The same ramps as the episode renderer's 10 and 14 frames at 30 fps.
@@ -65,13 +66,22 @@ export const planMix = (doc) => {
       }
       const riseIn = layer.at ? 0 : fades[i];
       const tailOut = to >= end - 0.5 / fps ? fades[i + 1] ?? 0 : 0;
-      tracks.push({
+      const made = {
         ...(riseIn ? {riseIn: round(riseIn)} : {}), ...(tailOut ? {tailOut: round(tailOut)} : {}),
         kind: 'source', id: layer.id, assetId: asset.id, start: round(from), end: round(to + tailOut), in: layer.in ?? 0, speed: layer.speed ?? 1,
         gainDb: round(20 * Math.log10(layer.volume ?? 1)), fadeIn: layer.fadeIn ?? 0.02, fadeOut: layer.fadeOut ?? 0.02, loop: false,
         // An inserted clip's own sound gives way to narration; footage that is the speech does not.
         duck: !hasTranscript && doc.brief.narration?.mode !== 'original',
-      });
+      };
+      if (!isRamped(layer)) { tracks.push(made); continue; }
+      // Pieces of constant speed keep the pitch; only the first and last carry the clip's fades.
+      const pieces = rampPieces(layer, Math.round((made.end - made.start) * fps), fps);
+      for (const [k, piece] of pieces.entries()) {
+        const begin = made.start + piece.from / fps, last = k === pieces.length - 1;
+        const {riseIn: rise, tailOut: tail, ...base} = made;
+        tracks.push({...base, start: round(begin), end: last ? made.end : round(begin + piece.frames / fps), in: round(piece.in), speed: piece.speed,
+          fadeIn: k ? 0 : made.fadeIn, fadeOut: last ? made.fadeOut : 0, ...(k === 0 && rise ? {riseIn: rise} : {}), ...(last && tail ? {tailOut: tail} : {})});
+      }
     }
   }
 

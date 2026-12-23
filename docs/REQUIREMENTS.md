@@ -13,7 +13,7 @@ The development requirements for the open engine, checked against the code at `3
 | Render jobs: queue, cancel, retry, progress | Implemented | mock | With a fake renderer |
 | CLI and programmatic API | Implemented | mock, static | CLI commands mostly static |
 | Import with checks, originals never changed | Implemented | mock, static | Real probing not run |
-| Trim, split, reorder, jump cuts, crop, zoom, speed, freeze, picture-in-picture | Implemented | mock | Speed ramps are stepped (`speedRamp`), one clip without narration |
+| Trim, split, reorder, jump cuts, crop, zoom, speed, freeze, picture-in-picture | Implemented | mock | `speedRamp` is a continuous ramp, one clip without narration; its sound is tempo pieces with pitch kept (not heard on real media) |
 | Transitions, including crossfade | Implemented | mock | Never watched |
 | Position, scale, rotation, type and caption styles, resolution and frame rate | Implemented | mock | |
 | Waveforms and layer boxes for editors | Implemented | mock | |
