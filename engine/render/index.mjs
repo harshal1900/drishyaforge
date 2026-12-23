@@ -24,6 +24,7 @@ import {inspectRender} from './qa.mjs';
 import {addNarration} from './narration.mjs';
 import {checkRequest, stageAssets, usedAssets} from './preflight.mjs';
 import {defaultConcurrency, stopwatch} from './resources.mjs';
+import {COPY_VIDEO, copyProblem, reencodeVideo} from './streams.mjs';
 
 // Preview draws at 0.6 of full size: every shape still has even sides, which H.264 needs.
 export const QUALITY = {preview: {scale: PREVIEW_SCALE, crf: 30, audioBitrate: '128k'}, final: {scale: 1, crf: 18, audioBitrate: '320k'}};
@@ -215,7 +216,7 @@ export const render = async (options, deps = {}) => {
     tidy(soundDir, soundKeys);
     const scenes = sceneFrames(timed);
     const total = scenes.length * formats.length;
-    const record = [], stills = new Set();
+    const record = [], stills = new Set(), joins = {};
     let marks = chapterMarks(chapterManifest(timed));
     let done = 0;
     for (const format of formats) {
@@ -269,18 +270,31 @@ export const render = async (options, deps = {}) => {
       writeFileSync(list, segments.map((s) => `file '${s.replaceAll('\\', '/').replaceAll("'", "'\\''")}'\n`).join(''));
       const name = `video-${format}.mp4`;
       const partial = path.join(outDir, `partial-${name}`);
-      const join = (meta) => step(() => d.ffmpeg(['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list, '-i', sound.file,
+      const join = (meta, video) => step(() => d.ffmpeg(['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list, '-i', sound.file,
         ...(meta ? ['-i', meta] : []), '-map', '0:v', '-map', '1:a', ...(meta ? ['-map_metadata', '2', '-map_chapters', '2'] : []),
-        '-c:v', 'copy', '-c:a', 'aac', '-b:a', settings.audioBitrate, '-movflags', '+faststart', partial], {signal: control.signal}));
+        ...video, '-c:a', 'aac', '-b:a', settings.audioBitrate, '-movflags', '+faststart', partial], {signal: control.signal}));
       try {
         let meta = null;
         if (marks.length) writeFileSync(meta = path.join(workDir, 'chapters.ffmeta'), ffmetadata(marks));
-        try { await join(meta); } catch (error) {
-          if (!meta || control.signal.aborted) throw error;
-          // The video matters more than its chapter marks; chapters.json still lists them.
-          warnings = [...warnings, `chapter marks could not be written into ${name}`];
-          marks = [];
-          await join(null);
+        // Stream copy only between segments that agree; otherwise, or when it fails, the picture is encoded again.
+        const problem = d.ffprobe ? await step(() => copyProblem(segments, d.ffprobe, {signal: control.signal})) : null;
+        const {width, height} = outputSettings(timed, format, quality);
+        const encode = reencodeVideo({width, height, fps: timed.timeline.fps, crf: settings.crf});
+        const attempts = (problem ? [encode] : [COPY_VIDEO, encode]).flatMap((video) => (meta ? [[meta, video], [null, video]] : [[null, video]]));
+        for (let i = 0; ; i++) {
+          const [chapters, video] = attempts[i];
+          try { await join(chapters, video); } catch (error) {
+            if (control.signal.aborted || i === attempts.length - 1) throw error;
+            continue;
+          }
+          joins[format] = video === COPY_VIDEO ? 'copy' : 're-encode';
+          if (video !== COPY_VIDEO) warnings = [...warnings, `${name} was re-encoded: ${problem ?? 'joining without re-encoding failed'}`];
+          if (meta && !chapters) {
+            // The video matters more than its chapter marks; chapters.json still lists them.
+            warnings = [...warnings, `chapter marks could not be written into ${name}`];
+            marks = [];
+          }
+          break;
         }
       } catch (error) {
         rmSync(partial, {force: true});
@@ -324,7 +338,7 @@ export const render = async (options, deps = {}) => {
     const manifest = {
       schemaVersion: 1, documentHash: contentHash(doc), engine, quality, formats,
       output: Object.fromEntries(formats.map((f) => [f, outputSettings(timed, f, quality)])),
-      fps: timed.timeline.fps, frames: totalFrames(timed), seconds: totalSeconds(timed), loudness: sound.loudness, chapterMarks: marks.length, scenes: record, warnings,
+      fps: timed.timeline.fps, frames: totalFrames(timed), seconds: totalSeconds(timed), loudness: sound.loudness, chapterMarks: marks.length, scenes: record, joins, warnings,
       assets: usedAssets(doc).map((a) => ({id: a.id, sha256: hashes[a.id], rights: a.rights ?? {status: 'unverified'}})),
       files: artifacts,
       metrics: {...watch.read(), concurrency, rendererStarted: !!renderer, segments: record.length, segmentsReused: record.filter((r) => r.reused).length},
