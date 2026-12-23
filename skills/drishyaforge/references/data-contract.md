@@ -25,6 +25,8 @@ You never write the document. You send operations; all apply or none do.
 | `setAnimation` / `setZoom` / `freezeFrame` | `sceneId, layerId, enter?, exit?` / `sceneId, layerId, keys` / `sceneId, layerId, at` |
 | `setTransition` / `setExport` | `sceneId, type?, seconds?, audio?` / `resolution?, fps?, sizes?, stems?` |
 | `speedRamp` | `sceneId, from?, to, steps?` |
+| `setCast` / `setCharacters` / `setSets` | `cast` / `characters` / `sets`; each replaces the whole list |
+| `setStoryboard` / `setResearch` | `storyboard` / `research`; each replaces the whole value |
 
 Field rules for these are in `$DRISHYAFORGE_HOME/docs/REST_API.md`.
 
