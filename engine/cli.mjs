@@ -44,6 +44,13 @@ df quarantine <project> [--purge]        files refused at import (a person purge
 df deliverable <project> [noncommercial|commercial]
 df clearedImport <project> <file> <declaration.json>    (a person runs this)
 df confirmRights <project> <assetId> <input.json>       (a person runs this)
+df rights <project> <assetId> <rights.json>             (a person declares an asset's rights)
+df rightsCheck <project> <assetId> [noncommercial]
+df assetSearch "<words>" [video|image|audio]   search the asset catalogue; nothing is downloaded
+df derive <project> <assetId> <type> [options.json]   new working media with local tools; the original stays
+df waveform <project> <assetId> [buckets]
+df layout <project> <format> [seconds]   where each layer sits, without rendering
+df export <project> <captions.srt|captions.vtt|transcript.txt|credits.txt|manifest.json>
 df rig <project> <rig.json> [replace]    propose adding a character rig
 df mouth <project> <timings.json>        {"<lineId>": [{"text","start","end"}]} or {words,phones}, to mouth cues; "align" runs the local aligner
 df align <project> <lineId> <timings.srt|vtt|json>
@@ -78,6 +85,12 @@ const asked = (words) => {
 /** A decision only a person may take: an agent's piped, non-interactive shell is refused. */
 const person = (what) => {
   if (!process.stdin.isTTY) throw Object.assign(new Error(`${what} must be typed by a person in a terminal`), {code: 'HUMAN_REQUIRED'});
+};
+
+const assetIn = (engine, project, assetId) => {
+  const asset = engine.getProject(project).doc.assets.find((x) => x.id === assetId);
+  if (!asset) throw Object.assign(new Error('no such asset'), {code: 'NOT_FOUND'});
+  return asset;
 };
 
 const models = async (args) => {
@@ -179,6 +192,35 @@ export const run = async (argv, engine = createEngine()) => {
       person('a rights confirmation');
       return engine.confirmAssetRights(a, b, {...json(rest[0]), confirm: true});
     },
+    rights: () => {
+      person('a rights declaration');
+      return engine.setAssetRights(a, b, json(rest[0]));
+    },
+    rightsCheck: async () => {
+      const {rights} = assetIn(engine, a, b);
+      const {checkRights} = await import('./assets/rights.mjs');
+      return {assetId: b, rights, result: checkRights(rights, {commercial: rest[0] !== 'noncommercial', modify: true})};
+    },
+    assetSearch: async () => {
+      const {openCatalog, searchAssets} = await import('./assets/index.mjs');
+      const {ws} = await import('../scripts/lib/workspace.mjs');
+      return searchAssets(a ?? '', {kind: b, catalog: openCatalog(ws('assets'))});
+    },
+    derive: () => engine.deriveAsset(a, b, {type: rest[0], options: json(rest[1])}),
+    waveform: async () => {
+      const asset = assetIn(engine, a, b);
+      const {waveform} = await import('./media/waveform.mjs');
+      return waveform({projectDir: engine.projectDir(a), asset, buckets: rest[0] ? Number(rest[0]) : undefined});
+    },
+    layout: async () => {
+      const {FORMATS} = await import('./schema.mjs');
+      if (!FORMATS.includes(b)) throw Object.assign(new Error(`choose a format: ${FORMATS.join(', ')}`), {code: 'BAD_REQUEST'});
+      const {layerFrames} = await import('../src/timeline/boxes.ts');
+      const {canvasSize, outputSettings} = await import('./output.mjs');
+      const {revision, doc} = engine.getProject(a);
+      return {revision, format: b, output: outputSettings(doc, b), ...layerFrames(doc, {format: b, time: Number(rest[0] ?? 0), size: canvasSize(b, doc)})};
+    },
+    export: async () => (await import('./text-export.mjs')).textExport(engine.getProject(a), b),
     rig: () => engine.importRig(a, readFileSync(b, 'utf8'), {replace: rest[0] === 'replace'}),
     mouth: () => engine.proposeMouthCues(a, b === 'align' ? {} : json(b), {align: b === 'align' || rest[0] === 'align'}),
     align: () => engine.alignLine(a, b, readFileSync(rest[0], 'utf8')),

@@ -5,6 +5,7 @@ import {z} from 'zod';
 import {emptyDocument, EngineError, FORMATS, ID, validateDocument} from '../engine/schema.mjs';
 import {FINISHED} from '../engine/jobs.mjs';
 import {canvasSize, outputSettings} from '../engine/output.mjs';
+import {TEXT_EXPORTS, textExport} from '../engine/text-export.mjs';
 import {ws} from '../scripts/lib/workspace.mjs';
 import {resolveImport} from './files.mjs';
 import {MODULES, need} from './modules.mjs';
@@ -315,6 +316,10 @@ export const TOOLS = [
     }),
   tool('export_list', 'List finished render files with their paths. Nothing is uploaded or published.', {projectId: id, limit: z.int().min(1).max(100).default(20)},
     ({projectId, limit}, context) => ({exports: exportsOf(context, projectId, limit)}), read),
+
+  tool('text_export', 'Captions, transcript, credits or the manifest of a revision, as text. Writes no file.',
+    {projectId: id, file: z.enum(TEXT_EXPORTS), revision: revision.optional()},
+    ({projectId, file, revision: n}, {engine}) => ({file, text: textExport(engine.getProject(projectId, n), file)}), read),
 
   tool('revision_list', 'List the revisions of a project.', {projectId: id},
     ({projectId}, {engine}) => ({revisions: engine.listRevisions(projectId)}), read),
