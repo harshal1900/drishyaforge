@@ -77,3 +77,5 @@ Six workers run in the reused worktrees: core/continuity/approvals (`editorial`)
 - CI on `9a58c25`: Windows and Ubuntu pass every step; macOS got no runner (GitHub capacity) and was re-run.
 - Still running: editing/lip-sync, assets/rights, packaging/cloud/docs. Next: merge them, independent review, push by the owner, CI on three systems.
 - `f1be534` packaging merged: package config and SDK, manual `acceptance.yml` (media moved out of `ci.yml`), setup/doctor tests, docs. SDK methods added for the new routes.
+- `84d1282` editing merged: continuous speed ramps, grading/blend/masks drawn, framing and stabilisation tracks, LUT derive, aligned lip-sync. 136 targeted tests, tsc and package validation pass.
+- Still running: assets/rights. Then independent review.
