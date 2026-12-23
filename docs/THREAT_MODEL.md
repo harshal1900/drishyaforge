@@ -17,7 +17,7 @@ Assets: project documents, imported media, finished renders, the server's disk, 
 | Cross-tenant access | a project folder per hashed tenant claim; ids validated by the engine; links name the tenant | `mcp-http.test`, `signed-links.test` |
 | Server path disclosure or arbitrary file read | remote tool allowlist, output cleaning, no import by path; downloads confined to the project | same |
 | Agent approves its own work | no approval tool; a final render needs a person's approval | `mcp-http.test`, `api.test` |
-| Spending the operator's money | provider and planner tools are not exposed remotely | `mcp-http.test` |
+| Spending the operator's money | provider and planner tools are not exposed remotely; tenants' renders use local voices only | `mcp-http.test`, `render-consent.test` |
 | Stolen or replayed file link | HMAC, short expiry, upload links work once, links never logged | `signed-links.test` |
 | Resource exhaustion | body, upload, rate, concurrency and active render limits; timeouts | `mcp-http.test`, `signed-links.test` |
 | Malicious file | accepted extensions only, media inspection, optional scanner (`docs/ASSETS_AND_RIGHTS.md`) | `upload-scan.test` |
