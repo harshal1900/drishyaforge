@@ -53,3 +53,8 @@ test('pictures of sets and character atlases, and extra sound tracks, are judged
   assert.deepEqual(deliverableReport(d).blocked.map((i) => i.assetId), ['backdrop', 'atlas', 'rain']);
   assert.deepEqual(creditsFor(d).items.map((i) => i.assetId), ['backdrop', 'atlas', 'rain']);
 });
+
+test('a confirmation written into the asset record itself does not count', () => {
+  const d = doc(asset('u', {status: 'unverified', confirmations: [yes('u', 'commercial', ['unknown'])]}));
+  assert.equal(deliverableReport(d).ok, false);
+});
