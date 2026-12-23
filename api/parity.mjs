@@ -45,6 +45,7 @@ export const CAPABILITIES = [
   row('storyboard.read', {cli: ['storyboard'], rest: ['GET projects/:id/storyboard'], mcp: ['storyboard_get']}),
   row('storyboard.plan', {cli: ['storyboardPlan'], rest: ['POST projects/:id/storyboard'], mcp: ['storyboard_propose']}),
   row('storyboard.approve', {cli: ['storyboardApprove'], rest: ['POST projects/:id/storyboard/approvals'], why: {mcp: APPROVAL}}),
+  row('continuity.check', {cli: ['continuity'], rest: ['GET projects/:id/continuity'], mcp: ['continuity_check']}),
   row('research.check', {cli: ['research'], rest: ['POST projects/:id/research'], mcp: ['research_check']}),
   row('broll.plan', {cli: ['broll'], rest: ['POST projects/:id/broll'], mcp: ['broll_plan']}),
   row('revision.propose', {cli: ['revise'], rest: ['POST projects/:id/revise'], mcp: ['revision_propose']}),

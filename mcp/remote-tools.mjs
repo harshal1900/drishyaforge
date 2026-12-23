@@ -10,7 +10,7 @@ export const scopeFor = (tool) => (['render_start', 'job_cancel', 'job_retry'].i
 export const REMOTE_TOOLS = [
   'capabilities', 'project_create', 'project_list', 'project_get', 'project_duplicate', 'asset_rights_check',
   'template_list', 'template_propose', 'transcript_propose', 'cuts_propose', 'edit_propose', 'edit_apply',
-  'storyboard_get', 'storyboard_propose', 'research_check', 'broll_plan', 'variant_propose', 'footage_review', 'footage_analyse',
+  'storyboard_get', 'storyboard_propose', 'continuity_check', 'research_check', 'broll_plan', 'variant_propose', 'footage_review', 'footage_analyse',
   'slides_propose', 'capture_plan', 'capture_propose',
   'assets_plan', 'sound_find', 'deliverable_report', 'rig_propose', 'mouth_cues_propose', 'line_align', 'timemap_get',
   'render_start', 'job_status', 'job_list', 'job_cancel', 'job_retry', 'export_list', 'layout_get', 'waveform_get', 'revision_list', 'revision_restore',

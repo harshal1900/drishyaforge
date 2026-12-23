@@ -7,6 +7,7 @@ import {assertDeliverable, obligationsText} from '../assets/gate.mjs';
 import {creditsText} from '../assets/rights.mjs';
 import {planRenderAudio} from '../audio/render-plan.mjs';
 import {chapterManifest} from '../chapters.mjs';
+import {assertContinuity} from '../continuity.mjs';
 import {layoutNarration} from '../narration-layout.mjs';
 import {canvasSize, outputSettings, PREVIEW_SCALE, renderScale} from '../output.mjs';
 import {cinematicProblems} from '../rig-stage.mjs';
@@ -99,6 +100,7 @@ export const render = async (options, deps = {}) => {
     // The composition refuses this too, but only once every line has been recorded, perhaps by a paid voice.
     const unready = quality === 'final' ? cinematicProblems(doc) : [];
     if (unready.length) throw new EngineError('NOT_READY', `not ready for a final render: ${unready.map((p) => p.message).join('; ')}`, unready);
+    if (quality === 'final') assertContinuity(doc);
     const {files, hashes} = await step(() => stageAssets(projectDir, usedAssets(doc), stageDir));
 
     let timed = doc, warnings = [];
