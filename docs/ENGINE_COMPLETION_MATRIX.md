@@ -97,7 +97,7 @@ IDs (not individually mappable): INT-11–INT-16. Retained: CLI, API, MCP, AGENT
 
 | Requirement bullet | Status | Source and symbols | Entry point | Tests | Remaining | Acceptance |
 | --- | --- | --- | --- | --- | --- | --- |
-| Core package: exports, bin, safe pack, allowlist | partial | `package.json` `exports` | — | `integrations/tooling/test-packages.test.mjs` | Package is private, with no `bin` or `files` allowlist | not started |
+| Core package: exports, bin, safe pack, allowlist | complete | `package.json` `exports`; exports, bin, allowlist, `api/client.mjs`; `test/package.test.mjs`, `test/client.test.mjs` | — | `integrations/tooling/test-packages.test.mjs` | Still private; a tarball install cannot render, inspect layout or propose mouth cues (TypeScript sources) | not started |
 | Claude, ChatGPT/Codex, Gemini and generic packages | complete | `integrations/tooling/package-plugins.mjs`, `integrations/tooling/validate-packages.mjs`; `integrations/plugins/`; `.claude-plugin/marketplace.json` | packaging scripts, CI | `integrations/tooling/test-packages.test.mjs` | Client installs NOT RUN; directory listing conditional | not started |
 | Authenticated remote MCP over Streamable HTTP with tenant isolation | complete | `mcp/http.mjs` `createMcpHttpServer`, `configureHttp`; `mcp/auth.mjs` `createVerifier`; `mcp/remote-tools.mjs` `remoteTools`; `mcp/serve-http.mjs` `createHttpApp` | `npm run mcp:http` | `test/mcp-http.test.mjs`, `test/signed-links.test.mjs` | Real identity provider and client NOT RUN; no per-tenant provider billing | not started |
 | One capability registry across interfaces | partial | `api/parity.mjs` `CAPABILITIES` | tests | `test/parity.test.mjs` | Gaps recorded in the registry itself | not started |
@@ -109,9 +109,9 @@ IDs (not individually mappable): CLD-02–CLD-10.
 
 | Requirement bullet | Status | Source and symbols | Entry point | Tests | Remaining | Acceptance |
 | --- | --- | --- | --- | --- | --- | --- |
-| Headless setup, doctor, container, devcontainer | partial | `integrations/cloud/scripts/df-cloud-setup.sh`, `integrations/cloud/scripts/df-cloud-doctor.sh`, `integrations/cloud/Dockerfile`, `.devcontainer/devcontainer.json` | manual | none | No automated test; build NOT RUN | not started |
-| Manual workflow with chosen scenario and format; cheap CI only on push | partial | `.github/workflows/ci.yml`; `integrations/cloud/workflows/acceptance.yml` | `ci.yml` dispatch | none | `acceptance.yml` is outside `.github/workflows`, so it cannot be dispatched; `ci.yml` offers no scenario or format choice. NOT RUN | not started |
-| Colab and Kaggle notebooks; generic cloud agent workflow | partial | `integrations/cloud/colab/drishyaforge_acceptance.ipynb`, `integrations/cloud/kaggle/drishyaforge_acceptance.ipynb`; `docs/CLOUD_ACCEPTANCE.md` | user-run cells | `test/docs.test.mjs` (links only) | Execution NOT RUN | not started |
+| Headless setup, doctor, container, devcontainer | partial | `integrations/cloud/scripts/df-cloud-setup.sh`, `integrations/cloud/scripts/df-cloud-doctor.sh`, `integrations/cloud/Dockerfile`, `.devcontainer/devcontainer.json`; `test/cloud.test.mjs` | manual | none | Static tests only; container and script builds NOT RUN | not started |
+| Manual workflow with chosen scenario and format; cheap CI only on push | complete | `.github/workflows/ci.yml`; `integrations/cloud/workflows/acceptance.yml`; `.github/workflows/acceptance.yml` (manual, media off by default) | `ci.yml` dispatch | none | Never dispatched; NOT RUN | not started |
+| Colab and Kaggle notebooks; generic cloud agent workflow | partial | `integrations/cloud/colab/drishyaforge_acceptance.ipynb`, `integrations/cloud/kaggle/drishyaforge_acceptance.ipynb`; `docs/CLOUD_ACCEPTANCE.md`; `test/cloud.test.mjs` | user-run cells | `test/docs.test.mjs` (links only) | Execution NOT RUN | not started |
 
 ## §11 Safety and docs
 
@@ -120,9 +120,9 @@ IDs (not individually mappable): SEC-06, SEC-07, SEC-10–SEC-12.
 | Requirement bullet | Status | Source and symbols | Entry point | Tests | Remaining | Acceptance |
 | --- | --- | --- | --- | --- | --- | --- |
 | Pluggable scanning, fail closed, signatures, safe decode | partial | `engine/assets/screen.mjs` `screeningFromEnv`, `clamavScan`; `engine/store.mjs` `importAsset` | `E` `importAsset` | `test/screening.test.mjs`, `test/upload-scan.test.mjs` | ClamAV optional and NOT RUN; no quarantine area; remote mode does not require a scanner | not started |
-| VA-001 TTS dependency advisories | partial | `tts/package.json` overrides; `docs/VA-001.md` | `npm ci --prefix tts` | none | Lockfile only; install and runtime NOT RUN | not started |
-| Setup and doctor with feature flags and readiness | partial | `scripts/setup.mjs`, `scripts/doctor.mjs` | `npm run setup`, `npm run doctor` | none | Optional backend and manifest reporting not confirmed; NOT RUN | not started |
-| Truthful docs, licences, acceptance plan, showcase copy | partial | `docs/`, `THIRD_PARTY_NOTICES.md`, `CHANGELOG.md` | documentation | `test/docs.test.mjs` | README/STATUS/ROADMAP refresh and a written deferred plan for the animated story | not started |
+| VA-001 TTS dependency advisories | partial | `tts/package.json` overrides; `docs/VA-001.md`; `test/lockfiles.test.mjs` | `npm ci --prefix tts` | none | Needs installs to remediate and verify | not started |
+| Setup and doctor with feature flags and readiness | complete | `scripts/setup.mjs`, `scripts/doctor.mjs`; `test/readiness.test.mjs` | `npm run setup`, `npm run doctor` | none | Real setup NOT RUN | not started |
+| Truthful docs, licences, acceptance plan, showcase copy | complete | `docs/`, `THIRD_PARTY_NOTICES.md`, `CHANGELOG.md`; README, STATUS, ROADMAP, ACCEPTANCE | documentation | `test/docs.test.mjs` | Review by the owner | not started |
 
 ## Retained green capabilities: regression evidence
 

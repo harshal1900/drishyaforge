@@ -76,3 +76,4 @@ Six workers run in the reused worktrees: core/continuity/approvals (`editorial`)
 - `c388449` core merged: continuity bible, storyboard approval required for finals, approvals bound to outputs, legacy adapter. A retry passes every final-render gate. 110 targeted tests and tsc pass.
 - CI on `9a58c25`: Windows and Ubuntu pass every step; macOS got no runner (GitHub capacity) and was re-run.
 - Still running: editing/lip-sync, assets/rights, packaging/cloud/docs. Next: merge them, independent review, push by the owner, CI on three systems.
+- `f1be534` packaging merged: package config and SDK, manual `acceptance.yml` (media moved out of `ci.yml`), setup/doctor tests, docs. SDK methods added for the new routes.
