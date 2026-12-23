@@ -43,3 +43,7 @@ Not used: scraping streaming pages, or anything behind sign-in. A SoundCloud or 
 ## Upload checks
 
 An upload must have an accepted extension, a declared content type that is absent, generic or matching, and bytes whose signature fits the extension. An installation can add its own malware or moderation check as `createEngine({deps: {scan}})`; `scan(file, {projectId, name, kind, origin})` answers `{allowed, reason?}`, and anything but a clear yes refuses the file. **No scanner ships, so nothing is scanned until you connect one.**
+
+## SVG
+
+`engine/assets/svg.mjs` parses an SVG with a small reader that knows no DTD or custom entities, keeps an allowlist of shape, text, gradient, clip and `use` elements, and rewrites the file; the project stores only that rewrite. Scripts, `foreignObject`, event handlers, `<style>` sheets, filters, patterns, masks, images, links and any address outside the file are refused, and size, depth, element count and `use` expansion are bounded. Editor metadata is dropped. Drawings that rely on a `<style>` sheet must be exported with presentation attributes. The browser upload endpoint still does not take SVG; import by file path. Rendering an imported SVG has not been checked.
