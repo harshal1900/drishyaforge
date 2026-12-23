@@ -1,6 +1,6 @@
 # DrishyaForge integrations handoff
 
-Branch: `opencode/integrations`. Worktree: `/Users/harshal/Documents/drishyaforge-worktrees/opencode-integrations`. Baseline: `ab0a569d73366124322fe9c443100b21341c8e5f` (`origin/main`, verified after `git fetch origin --prune`).
+Branch: `opencode/integrations`. Worktree: `/Users/harshal/Documents/drishyaforge-worktrees/opencode-integrations`. Baseline: `ab0a569d73366124322fe9c443100b21341c8e5f` (`origin/main`, verified after `git fetch origin --prune`). Phase 1 commit: `fba55be` (`feat: add plugin packages, cloud scaffolding and lightweight CI`).
 
 `docs/ENGINE_COMPLETION_MATRIX.md` is read-only evidence of audit scope. It lists IDs as "open" with empty columns and states the original per-ID audit text is not in this repository; only section-level requirements are present. This handoff records section-level evidence for the assigned IDs without inferring narrower per-ID meanings and without editing the matrix.
 

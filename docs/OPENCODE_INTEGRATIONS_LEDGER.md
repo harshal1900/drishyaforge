@@ -5,7 +5,8 @@ Maintained on branch `opencode/integrations` in worktree `/Users/harshal/Documen
 ## Commit SHAs
 
 - `ab0a569d73366124322fe9c443100b21341c8e5f` — `origin/main` baseline verified after `git fetch origin --prune` (`Keep narration through split, trim and jump cuts, and record remaining gaps [skip ci]`).
-- Integration commits on `opencode/integrations`: pending final commit of reviewed Phase 1 changes (see `git log opencode/integrations` after commit).
+- `fba55be` — `feat: add plugin packages, cloud scaffolding and lightweight CI` (80 files; Phase 1 implementation, docs, tests, CI fix).
+- Integration commits on `opencode/integrations`: see above.
 
 ## Completed
 
