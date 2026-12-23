@@ -1,4 +1,4 @@
-// The contract for optional image, video, voice and music generation. No provider is included, and none runs until code
+// The contract for optional image, video, voice and music generation. The built-in services are in engine/providers; this is for adapters of your own, and none runs until code
 // registers one and a person enables it. Jobs are asynchronous; cost is shown and approved before submitting.
 //   adapter: {id, local, paid?, capabilities: {image?: {aspects[]}, video?: {aspects[], maxSeconds}, voice?: {maxSeconds}, music?: {maxSeconds}},
 //             estimate(request) -> {amount, currency}, submit(request) -> {jobId}, status(jobId) -> {state, progress?, files?},

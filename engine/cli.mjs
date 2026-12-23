@@ -2,6 +2,7 @@
 // Command line over the engine API. Output is JSON. Usage: npm run df -- <command> [args]
 import {readFileSync} from 'node:fs';
 import {createEngine} from './index.mjs';
+import {PROVIDER_HELP, providerCommands} from './providers/cli.mjs';
 
 const HELP = `df capabilities
 df list | get <project> [revision] | revisions <project>
@@ -19,7 +20,8 @@ df cuts <project> <assetId>              propose jump cuts from the transcript
 df template <project> <templateId> [script.txt] [assetId...]
 df templates
 df plan <project> "<request>" [--context file.json]
-                                         propose a plan with the offline planner or a configured model`;
+                                         propose a plan with the offline planner or a configured model
+${PROVIDER_HELP}`;
 
 const json = (file) => (file ? JSON.parse(readFileSync(file, 'utf8')) : undefined);
 
@@ -71,7 +73,7 @@ export const run = async (argv, engine = createEngine()) => {
       return planRequest({project: engine.getProject(a), request: words.join(' '), context});
     },
   };
-  if (!Object.hasOwn(commands, command)) return HELP;
+  if (!Object.hasOwn(commands, command)) return (await providerCommands(engine, argv)?.()) ?? HELP;
   return commands[command]();
 };
 
