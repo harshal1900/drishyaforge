@@ -1,11 +1,14 @@
 // Starting timelines. Each template turns a script and imported assets into ordinary operations (engine/ops.mjs),
 // so the result is proposed, reviewed and edited like any other change. A visual nobody supplied is reported,
 // never invented.
-import {readFileSync} from 'node:fs';
+import {readdirSync, readFileSync} from 'node:fs';
 import {applyOps} from '../ops.mjs';
 import {EngineError, SHOT_ROLES, STYLES} from '../schema.mjs';
 import {STYLE_PRESETS} from './styles.mjs';
 import {BUILDERS} from './builders.mjs';
+import {checkOverrides, customTemplates, registerTemplate as register} from './registry.mjs';
+
+export {checkOverrides, unregisterTemplate} from './registry.mjs';
 
 const ALL = ['landscape', 'portrait', 'vertical', 'square'];
 const visual = (role, required, description) => ({role, kinds: ['video', 'image'], required, description});
@@ -23,9 +26,27 @@ const TEMPLATES = [
     visual('lifestyle', false, 'real customers who agreed to appear'), visual('reveal', false, 'the closing exterior or sign')]},
 ];
 
-export const listTemplates = () => TEMPLATES.map((t) => ({...structuredClone(t), styles: [...STYLES]}));
+export const registerTemplate = (definition) => register(definition, TEMPLATES);
+/** Built-in templates, then custom ones (see registry.mjs). */
+export const listTemplates = ({env} = {}) => [...TEMPLATES, ...customTemplates(TEMPLATES, env).templates].map((t) => ({...structuredClone(t), styles: [...STYLES]}));
+/** Custom template files that could not be read, with the reason. */
+export const templateProblems = ({env} = {}) => customTemplates(TEMPLATES, env).problems;
 
-const characters = () => Object.fromEntries(['pip', 'moss'].map((id) => [id, JSON.parse(readFileSync(new URL(`../../characters/${id}.json`, import.meta.url), 'utf8'))]));
+// Installed characters, used only when the project has no cast of its own. The order is a preference.
+const PREFERRED = ['pip', 'moss'];
+const installed = () => {
+  const dir = new URL('../../characters/', import.meta.url);
+  const rank = (id) => (PREFERRED.includes(id) ? PREFERRED.indexOf(id) : PREFERRED.length);
+  return readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5)).sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
+    .map((id) => {
+      const {name = id, voice} = JSON.parse(readFileSync(new URL(`${id}.json`, dir), 'utf8'));
+      return {id, name, voice, character: id};
+    });
+};
+/** The project's cast, else the installed characters. */
+export const templateCast = (doc) => (doc.cast?.length
+  ? doc.cast.map((c) => ({id: c.id, name: c.name, voice: c.voiceId, character: c.rig ?? c.id, inCast: true}))
+  : installed());
 const bad = (message) => { throw new EngineError('BAD_REQUEST', message); };
 
 /** Script lines as strings or {text, title, highlight, role, assetId, who, expression, pose, focus, items}. */
@@ -45,8 +66,8 @@ export const scriptLines = (script) => {
  * Returns `{ops, missing, warnings, ready}`. `ready` is false while a required visual is missing.
  * Existing scenes are kept unless `replace` is true.
  */
-export const buildFromTemplate = (id, {doc, script, assetIds = [], style, replace = false} = {}) => {
-  const template = TEMPLATES.find((t) => t.id === id);
+export const buildFromTemplate = (id, {doc, script, assetIds = [], style, replace = false, overrides, env} = {}) => {
+  const template = TEMPLATES.find((t) => t.id === id) ?? customTemplates(TEMPLATES, env).templates.find((t) => t.id === id);
   if (!template) bad(`unknown template "${id}"`);
   if (!doc?.timeline) bad('give the project document');
   const chosen = style ?? template.style;
@@ -68,14 +89,15 @@ export const buildFromTemplate = (id, {doc, script, assetIds = [], style, replac
   const missing = [], warnings = [], scenes = [];
   // Lines said aloud or read as captions; with neither, they are set as on-screen type.
   const asCaption = narration !== 'original' && (narration !== 'none' || captions);
+  const look = {...STYLE_PRESETS[chosen], ...template.overrides, ...checkOverrides(overrides)};
   const context = {
-    doc, lines, assets, brand: doc.brief.brand ?? {}, look: STYLE_PRESETS[chosen], style: chosen, asCaption, newId, characters: characters(),
+    doc, lines, assets, brand: doc.brief.brand ?? {}, look, style: chosen, asCaption, newId, cast: templateCast(doc),
     visuals: assets.filter((a) => a.kind === 'video' || a.kind === 'image'),
     need: (role, message, required = true) => missing.push({role, required, message}),
     warn: (code, message) => warnings.push({code, message}),
-    scene: (value) => scenes.push({id: newId('scene'), transitionIn: scenes.length ? {...STYLE_PRESETS[chosen].transition} : undefined, ...value}),
+    scene: (value) => scenes.push({id: newId('scene'), transitionIn: scenes.length ? {...look.transition} : undefined, ...value}),
   };
-  BUILDERS[id](context);
+  BUILDERS[template.base ?? template.id](context);
 
   for (const format of doc.brief.formats) if (!template.formats.includes(format)) warnings.push({code: 'FORMAT_UNTESTED', message: `this template is composed for ${template.formats.join(', ')}; check ${format} carefully`});
   if (narration === 'recorded' && lines.some((l) => !l.assetId)) warnings.push({code: 'RECORDING_NEEDED', message: 'record each narration line and attach it; until then the lines are captions only'});

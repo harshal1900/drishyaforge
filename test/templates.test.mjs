@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {applyOps} from '../engine/ops.mjs';
 import {emptyDocument, STYLES} from '../engine/schema.mjs';
-import {buildFromTemplate, listTemplates} from '../engine/templates/index.mjs';
+import {buildFromTemplate, listTemplates, registerTemplate, unregisterTemplate} from '../engine/templates/index.mjs';
 
 const assets = [
   {id: 'clip', kind: 'video', file: 'sources/clip.mp4', duration: 20, hasAudio: true},
@@ -81,4 +81,29 @@ test('bad input is refused with a stable code', () => {
     assert.throws(() => buildFromTemplate('educational-explainer', input), {code: 'BAD_REQUEST'});
   }
   assert.throws(() => buildFromTemplate('unknown', {doc}), {code: 'BAD_REQUEST'});
+});
+
+test('a story uses the project cast, by id or name', () => {
+  const doc = make({narration: {mode: 'tts'}});
+  doc.cast = [{id: 'asha', name: 'Asha', voiceId: 'v_asha'}, {id: 'bo', name: 'Bo', rig: 'robot-a'}, {id: 'cy', name: 'Cy'}];
+  const {ops, warnings} = buildFromTemplate('character-story', {doc, script: [{text: 'Hi.', who: 'Cy'}, {text: 'Hello.', who: 'asha'}, {text: 'Who?', who: 'zed'}]});
+  const scenes = applyOps(doc, ops).timeline.scenes;
+  assert.deepEqual(scenes.map((s) => s.speakerId), ['cy', 'asha', 'asha']);
+  assert.equal(scenes[1].narration[0].voice, 'v_asha');
+  assert.deepEqual([...new Set(scenes.flatMap((s) => s.layers).filter((l) => l.type === 'character').map((l) => l.actorId))], ['asha', 'cy']);
+  assert.ok(warnings.some((w) => w.code === 'UNKNOWN_CHARACTER'));
+  assert.ok(!JSON.stringify(ops).includes('pip'));
+});
+
+test('custom templates are validated, overridable and listed', () => {
+  const env = {DRISHYAFORGE_WORKSPACE: '/nonexistent-workspace'};
+  const mine = {id: 'house-explainer', name: 'House explainer', base: 'educational-explainer', style: 'cinematic', overrides: {transition: {type: 'wipe', seconds: 0.2}}, metadata: {version: '1', tags: ['house']}};
+  registerTemplate(mine);
+  assert.ok(listTemplates({env}).some((t) => t.id === 'house-explainer' && t.custom && t.genre === 'explainer'));
+  const doc = make();
+  const next = applyOps(doc, buildFromTemplate('house-explainer', {doc, script, env}).ops);
+  assert.equal(next.brief.style, 'cinematic');
+  assert.equal(next.timeline.scenes[1].transitionIn.type, 'wipe');
+  unregisterTemplate('house-explainer');
+  for (const broken of [{...mine, id: 'social-marketing'}, {...mine, base: 'nope'}, {...mine, overrides: {push: 9}}, {...mine, run: 'x'}]) assert.throws(() => registerTemplate(broken), /template/);
 });

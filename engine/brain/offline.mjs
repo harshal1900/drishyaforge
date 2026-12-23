@@ -1,5 +1,8 @@
 // Deterministic planner: no model, no network. It handles storyboards from a script and common edit requests,
 // and asks a short question rather than guess. It only uses the person's own words for on-screen text.
+import {planBroll} from '../editorial-broll.mjs';
+import {checkDocumentClaims} from '../editorial-research.mjs';
+import {choicesIn, planStoryboard} from '../editorial-storyboard.mjs';
 import {applyOps} from '../ops.mjs';
 import {sceneTimes, totalSeconds} from '../timing.mjs';
 
@@ -8,13 +11,8 @@ const NUMBER_WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'ei
 const SPOKEN_SECONDS = {...Object.fromEntries(NUMBER_WORDS.map((w, i) => [w, i + 1])), fifteen: 15, twenty: 20, thirty: 30, sixty: 60};
 const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
 const WORDS_PER_SECOND = 2.5;
-const CALL_TO_ACTION = /\b(visit|order|book|buy|shop|sign up|subscribe|follow|call|try|get|join|download|reserve|learn more)\b/i;
 
 const words = (text) => text.split(/\s+/).filter(Boolean);
-const headline = (text, max = 70) => {
-  if (text.length <= max) return text.replace(/[.\s]+$/, '');
-  return `${text.slice(0, max).replace(/\s+\S*$/, '')}…`;
-};
 
 const freshIds = (doc) => {
   const used = new Set([...doc.timeline.scenes.flatMap((s) => [s.id, ...(s.layers ?? []).map((l) => l.id), ...(s.narration ?? []).map((n) => n.id)]), ...doc.audio.music.map((t) => t.id), ...doc.audio.sfx.map((t) => t.id)]);
@@ -24,15 +22,6 @@ const freshIds = (doc) => {
 };
 
 // ---- storyboard ----
-
-const splitScript = (script) => {
-  const text = script.replace(/\r/g, '').trim();
-  let parts = text.split(/\n\s*\n|^\s*(?:#+\s*)?scene\s+\d+\s*[:.-]?\s*/gim);
-  if (parts.filter((p) => p?.trim()).length < 2) parts = text.split('\n');
-  if (parts.filter((p) => p?.trim()).length < 2) parts = text.match(/[^.!?]+(?:[.!?]+|$)/g) ?? [text];
-  return parts.map((p) => p.replace(/^\s*(?:[-*•]|\d+[.)])\s+/, '').replace(/\s+/g, ' ').trim()).filter(Boolean)
-    .flatMap((p) => p.match(/.{1,480}(?:\s|$)|.{1,480}/g).map((x) => x.trim()));
-};
 
 const scriptIn = (doc, request) => {
   const marked = request.match(/\b(?:script|brief|points|storyboard|from|about)\b[^:\n]{0,40}:\s*([\s\S]+)$/i) ?? request.match(/^[^\n]{0,200}:\s*\n([\s\S]+)$/);
@@ -51,39 +40,7 @@ const storyboard = (doc, request) => {
   const head = request.split(/[:\n]/)[0];
   const replace = /\b(replace|start over|from scratch)\b/i.test(head);
   if (doc.timeline.scenes.length && !replace && !/\b(add|append)\b/i.test(head)) return {ops: [], questions: ['The timeline already has scenes. Should the new storyboard replace them or be added after them?'], explanation: ''};
-  const script = scriptIn(doc, request);
-  if (words(script).length < 6) return {ops: [], questions: ['What should the video say? Paste a script or the key points, one per line, after "script:".'], explanation: ''};
-  const parts = splitScript(script);
-  if (parts.length > 60) return {ops: [], questions: ['That script makes more than 60 scenes. Which part should come first?'], explanation: ''};
-
-  const ops = [];
-  if (replace) for (const s of doc.timeline.scenes) ops.push({op: 'removeScene', sceneId: s.id});
-  const changes = {};
-  const genre = [[/\b(ad|advert|commercial|promo|marketing)\b/i, 'marketing'], [/\btutorial\b/i, 'tutorial'], [/\bpresentation\b/i, 'presentation'], [/\bexplainer\b/i, 'explainer'], [/\bproduct demo\b/i, 'product-demo']].find(([p]) => p.test(head))?.[1];
-  if (genre) changes.genre = genre;
-  if (/\bcinematic\b/i.test(head)) changes.style = 'cinematic';
-  const target = Number(head.match(/(\d{1,4})\s*-?\s*(?:s\b|sec|second)/i)?.[1]) || undefined;
-  if (target) changes.durationTargetSeconds = target;
-  if (Object.keys(changes).length) ops.push({op: 'updateBrief', changes});
-
-  const id = freshIds(doc);
-  const natural = parts.map((p) => Math.max(2.5, words(p).length / WORDS_PER_SECOND + 0.6));
-  const scale = target ? target / natural.reduce((a, b) => a + b, 0) : 1;
-  const spoken = doc.brief.narration.mode !== 'original'; // the person's own recording carries the words
-  for (const [i, text] of parts.entries()) {
-    const last = i === parts.length - 1 && i > 0;
-    const action = last && CALL_TO_ACTION.test(text);
-    const role = i === 0 ? 'hook' : action ? 'cta' : last ? 'payoff' : 'explain';
-    ops.push({op: 'addScene', scene: {
-      id: id('s'), title: headline(text, 40), role, duration: round(Math.min(3600, Math.max(1, natural[i] * scale))),
-      ...(i ? {transitionIn: {type: 'fade', seconds: 0.4}} : {}),
-      layers: [{id: id('l'), type: i === 0 ? 'title' : action ? 'cta' : 'text', text: headline(text)}],
-      narration: spoken ? [{id: id('n'), text}] : [],
-    }});
-  }
-  const notes = [`Proposed ${parts.length} scene(s) from your own wording.`];
-  if (scale < 0.75) notes.push('The requested length is tight for this script; the narration may not fit, so consider trimming the text.');
-  return {ops, questions: [], explanation: notes.join(' ')};
+  return planStoryboard(doc, {script: scriptIn(doc, request), replace, ...choicesIn(head)});
 };
 
 // ---- edits ----
@@ -483,6 +440,22 @@ const AGAIN = /^\W*(?:(?:do|make) (?:that|it|the same) again|same again|again|on
 /** "make this vertical" asks for a shape, even before there is anything to shape. */
 const SHAPE_ONLY = /^\W*(?:please\s+)?(?:make|turn|convert)\s+(?:this|it)\b[^:\n]{0,40}\b(?:landscape|portrait|vertical|square)\b[^:\n]{0,30}$/i;
 
+const BROLL = /\bb-?roll\b/i;
+const FACTS = /\b(fact[- ]?check|citations?|check (the |my )?(facts|claims))\b/i;
+
+const brollPlan = (doc) => {
+  const {moments, ops, requests} = planBroll(doc);
+  const explanation = `${ops.length} shot(s) can be filled from cleared material already imported; ${requests.length} still need a picture. Nothing unrelated or made up is used.`;
+  return checked(doc, {ops, questions: [], explanation: moments.length ? explanation : 'Every moment already has a picture.', broll: {moments, requests}});
+};
+const factPlan = (doc) => {
+  const {research, citations, problems, ops} = checkDocumentClaims(doc);
+  const open = research.claims.filter((c) => c.status !== 'supported');
+  const explanation = !research.claims.length ? 'No checkable claims were found in the on-screen or spoken words.'
+    : `${research.claims.length} claim(s) found; ${open.length} lack solid evidence. Nothing is assumed to be true.`;
+  return {ops, questions: open.length ? [`Which source backs "${open[0].text.slice(0, 120)}"? Give its text and the exact quote, or cut the claim.`] : [], explanation, research, citations, problems};
+};
+
 /** `context`: a clean editor context (editor.mjs): selection, playheadSeconds, history. */
 export const planOffline = (doc, request, context = {}) => {
   if (!request.trim()) return {ops: [], questions: ['What would you like to make or change?'], explanation: ''};
@@ -493,6 +466,10 @@ export const planOffline = (doc, request, context = {}) => {
     return {...plan, explanation: [`Repeating: "${previous.slice(0, 120)}".`, plan.explanation].filter(Boolean).join(' ')};
   }
   if (!SHAPE_ONLY.test(request) && wantsStoryboard(doc, request)) return checked(doc, storyboard(doc, request));
+
+  const unquoted = request.replace(/"[^"]*"|“[^”]*”/g, '');
+  if (BROLL.test(unquoted)) return brollPlan(doc);
+  if (FACTS.test(unquoted)) return factPlan(doc);
 
   // Quoted text is kept whole so that words inside it are never read as commands.
   const quotes = [];
