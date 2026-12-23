@@ -1,6 +1,7 @@
 // Which language a line is in, what may speak it, and how its words are respelled for the voice. Captions always
 // keep the written text. Nothing here promises how good a configured model sounds.
 import {voiceFromEnv, VOICE_IDS} from '../providers/voice.mjs';
+import {expressiveChain} from './voice.mjs';
 
 export const baseLanguage = (language) => String(language || 'en').toLowerCase().split(/[-_]/)[0];
 export const lineLanguage = (line, brief) => baseLanguage(line.language ?? brief?.language);
@@ -31,7 +32,7 @@ export const spokenText = (line, brief) => {
 
 /** Who can speak each language here, as configured. Recorded takes and captions work in any language. */
 export const voiceLanguages = ({env = process.env, languages = ['en', 'hi', 'gu']} = {}) => {
-  const services = VOICE_IDS.map((id) => voiceFromEnv(id, env)).filter(Boolean);
+  const services = [...VOICE_IDS.map((id) => voiceFromEnv(id, env)).filter(Boolean), ...expressiveChain()];
   return Object.fromEntries(languages.map((code) => {
     const language = baseLanguage(code);
     return [language, {

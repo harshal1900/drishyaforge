@@ -4,6 +4,7 @@
 import {constants, copyFileSync, mkdirSync} from 'node:fs';
 import path from 'node:path';
 import {baseLanguage, builtInReads, lineLanguage, spokenText} from '../audio/language.mjs';
+import {loadExpressiveFromEnv} from '../audio/voice.mjs';
 import {createSpeaker} from '../providers/speak.mjs';
 import {openLineCache} from './line-cache.mjs';
 import {EngineError} from '../schema.mjs';
@@ -75,6 +76,7 @@ export const ttsRequest = (doc, {skip = new Set(), substitute = false} = {}) => 
 export const addNarration = async ({doc, workDir, stageDir, files, synthesize, signal, speaker, localOnly = false, env = process.env}) => {
   const lines = spokenLines(doc);
   if (!lines.length) return {doc, warnings: []};
+  if (!speaker) await loadExpressiveFromEnv(env);
   // `localOnly`: nothing may leave this machine or be charged, whatever services are configured.
   const refused = localOnly && (speaker ?? createSpeaker({env})).providers.some((p) => p.remote);
   // A speech program or server on this machine (Piper, for one) is still used.

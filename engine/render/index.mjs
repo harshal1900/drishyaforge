@@ -5,6 +5,7 @@ import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSy
 import path from 'node:path';
 import {assertDeliverable, obligationsText} from '../assets/gate.mjs';
 import {creditsText} from '../assets/rights.mjs';
+import {detectFilters} from '../audio/ffmpeg-mix.mjs';
 import {planRenderAudio} from '../audio/render-plan.mjs';
 import {chapterManifest} from '../chapters.mjs';
 import {layoutNarration} from '../narration-layout.mjs';
@@ -156,11 +157,15 @@ export const render = async (options, deps = {}) => {
       }
       return found;
     };
-    // Extra audio tracks are only heard through the FFmpeg mix; without them the composition makes the sound.
-    const tracked = !!timed.audio.tracks?.length;
+    // Extra tracks and clean-up are only done by the FFmpeg mix; without either the composition makes the sound.
+    const tracked = !!timed.audio.tracks?.length || !!Object.keys(timed.audio.mix?.processing ?? {}).length;
+    // What this FFmpeg can do is asked before a filter is used. A replaced FFmpeg is not asked unless told how.
+    const listFilters = deps.listFilters ?? (deps.ffmpeg ? null : d.ffmpeg);
+    const detected = tracked && !deps.filters && listFilters ? await step(() => detectFilters((args) => listFilters(args, {signal: control.signal}))) : undefined;
+    if (detected?.warning) warnings = [...warnings, {code: 'AUDIO_MIX', message: detected.warning}];
     const planned = tracked ? planRenderAudio(timed, {
       files: Object.fromEntries(Object.entries(files).map(([id, file]) => [id, path.join(stageDir, file)])),
-      hashes: staged, outputDir: workDir, filters: deps.filters,
+      hashes: staged, outputDir: workDir, filters: deps.filters ?? detected?.filters,
     }) : undefined;
     // The mix key covers the whole filter graph, so a change to the mixing rules is not answered with an old mix.
     const audioKey = (stem) => cacheKey({doc: timed, files, staged, stem, engine, mix: planned?.mix.key});

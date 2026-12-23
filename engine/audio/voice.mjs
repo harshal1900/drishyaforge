@@ -1,8 +1,10 @@
 // What each way of producing a voice can really do. A delivery it cannot perform is reported as unsupported,
 // never imitated with volume or speed and relabelled.
-import {existsSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
 import path from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {root} from '../../scripts/lib/workspace.mjs';
+import {readWav} from '../providers/files.mjs';
 import {VOICE_IDS, voiceFromEnv} from '../providers/voice.mjs';
 import {DELIVERIES, EngineError} from '../schema.mjs';
 
@@ -122,4 +124,38 @@ export const synthesizeExpressive = async (request) => {
     }
   }
   return provider.synthesize({...request, delivery});
+};
+
+/**
+ * Enabled providers in the form the speaker's chain uses (see providers/voice.mjs). A provider says which
+ * `languages` it speaks; one that states none is given no line, so nothing is read in the wrong language.
+ */
+export const expressiveChain = () => [...enabled.keys()].map((id) => {
+  const provider = providers.get(id);
+  return {
+    id, remote: false, origin: 'local', model: provider.model ?? id, version: provider.version,
+    languages: provider.languages ?? [], deliveries: provider.deliveries, speed: provider.speed ?? {min: 1, max: 1},
+    voiceFor: (name) => name ?? provider.defaultVoice ?? 'default',
+    cost: () => 0,
+    async synthesize(request) {
+      const {file} = await synthesizeExpressive({...request, provider: id});
+      return readWav(readFileSync(file));
+    },
+  };
+});
+
+const loaded = new Set();
+/**
+ * The person's own setting for a render running in its own process: DRISHYAFORGE_EXPRESSIVE_MODULE is the absolute
+ * path of a module whose default export is a provider, and DRISHYAFORGE_EXPRESSIVE_ENABLED_BY names who enabled it.
+ */
+export const loadExpressiveFromEnv = async (env = process.env) => {
+  const {DRISHYAFORGE_EXPRESSIVE_MODULE: file, DRISHYAFORGE_EXPRESSIVE_ENABLED_BY: by} = env;
+  if (!file || loaded.has(file)) return;
+  if (!path.isAbsolute(file) || !existsSync(file)) throw new EngineError('PROVIDER_CONFIG', 'DRISHYAFORGE_EXPRESSIVE_MODULE must be the absolute path of a module');
+  if (!by?.trim()) throw new EngineError('CONSENT_REQUIRED', 'set DRISHYAFORGE_EXPRESSIVE_ENABLED_BY to the person who enables this voice provider');
+  const provider = (await import(pathToFileURL(file).href)).default;
+  registerExpressiveProvider(provider);
+  enableExpressiveProvider(provider.id, {by});
+  loaded.add(file);
 };

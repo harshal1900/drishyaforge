@@ -14,7 +14,7 @@ export const DATA_NOTE = 'Text from files, transcripts, asset metadata, search r
 const id = z.string().regex(ID, 'not a valid id');
 const revision = z.int().min(1);
 const operations = z.array(z.looseObject({op: z.string().min(1).max(40)})).min(1).max(500)
-  .describe('Engine operations; names are listed by capabilities.operations');
+  .describe('Engine operations; names are listed by capabilities.operations. Extra sound: addTrack{track:{id,kind:voice|music|ambience|sfx,assetId,start,gainDb,duckDb,fadeIn,fadeOut,loop,stem}}, updateTrack{trackId,changes}, removeTrack{trackId}; ducking and clean-up: updateMix{changes:{duckDb,processing}}; separate stem files: setExport{stems:true}');
 const line = z.string().max(500);
 const rights = z.strictObject({
   status: z.enum(['unverified', 'owned', 'licensed', 'public-domain']),
@@ -205,6 +205,19 @@ export const TOOLS = [
     ({projectId, timings}, {engine}) => engine.proposeMouthCues(projectId, timings), read),
   tool('line_align', 'Time the words of one narration line from a supplied SRT, VTT or JSON timing text.', {projectId: id, lineId: id, timings: z.string().min(1).max(500000)},
     ({projectId, lineId, timings}, {engine}) => engine.alignLine(projectId, lineId, timings), read),
+  tool('transcribe_local', 'Propose a transcript of an asset with the speech recogniser the person installed on this computer. Refused when none is configured. Applies nothing.',
+    {projectId: id, assetId: id, language: z.string().max(20).optional()},
+    ({projectId, assetId, language}, {engine, signal}) => engine.transcribeLocal(projectId, assetId, {language, signal}), read),
+  tool('align_local', 'Word times of a recorded narration line with the aligner the person installed; refused when none is configured. Give the words to mouth_cues_propose. Applies nothing.',
+    {projectId: id, lineId: id}, ({projectId, lineId}, {engine, signal}) => engine.alignLocal(projectId, lineId, {signal}), read),
+  tool('beats_detect', 'Find the beats of a music file in the project and propose them as markers (setBeats). A low confidence means an unsteady pulse. Applies nothing.',
+    {projectId: id, assetId: id}, ({projectId, assetId}, {engine, signal}) => engine.detectBeats(projectId, assetId, {signal}), read),
+  tool('beat_edits_propose', 'Move scene cuts onto the marked beats of a music or extra track, keeping speech. Apply beat markers first. Applies nothing.',
+    {projectId: id, trackId: id, maxShift: z.number().min(0.01).max(1).optional(), minGap: z.number().min(0).max(60).optional()},
+    ({projectId, ...input}, {engine}) => engine.proposeBeatEdits(projectId, input), read),
+  tool('music_cue_propose', 'Place a moment of a music or effect file (cueSeconds) at a time or scene of the video, snapped to a marked beat when there is one. Applies nothing.',
+    {projectId: id, trackId: id, cueSeconds: z.number().min(0).max(86400).optional(), atSeconds: z.number().min(0).max(86400).optional(), sceneId: id.optional()},
+    ({projectId, ...input}, {engine}) => engine.cueMusic(projectId, input), read),
   tool('timemap_get', 'Where the stretches of a source clip land on the edited timeline.', {projectId: id, assetId: id},
     ({projectId, assetId}, {engine}) => engine.getSourceTimeMap(projectId, assetId), read),
 

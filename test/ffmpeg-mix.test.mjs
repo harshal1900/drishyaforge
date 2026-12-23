@@ -125,7 +125,7 @@ test('the render plan keys each mix by what it is made from', () => {
   const d = doc();
   const options = {files, hashes: {m: 'h1', v: 'h2', a: 'h3'}, outputDir: '/tmp/x', stems: true};
   const before = planRenderAudio(d, options);
-  assert.deepEqual(before.stems.map((s) => s.name), ['narration', 'music', 'ambience']);
+  assert.deepEqual(before.stems.map((s) => s.name), ['narration', 'music', 'ambience', 'track-rain']);
   assert.ok(before.mix.output.endsWith(`mix-${before.mix.key}.wav`));
   assert.equal(before.mix.args.at(-1), before.mix.output);
   d.audio.tracks[2].gainDb = -9;

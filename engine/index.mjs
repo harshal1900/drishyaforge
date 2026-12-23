@@ -7,6 +7,8 @@ import {sourceTimeMap} from './timing.mjs';
 import {CLIENT_OPERATIONS} from './ops.mjs';
 import {ANIMATIONS, DELIVERIES, EngineError, FORMATS, GENRES, LAYER_TYPES, NARRATION_MODES, SCHEMA_VERSION, SHOT_ROLES, STYLES, TRANSITIONS} from './schema.mjs';
 import {editingCapabilities} from './editing.mjs';
+import {alignTake, findBeats, speechCapabilities, storedBeats, transcribeAsset} from './audio/analyse.mjs';
+import {voiceLanguages} from './audio/language.mjs';
 import {CAPABILITY_GROUPS, CONTRACT_VERSION, migrateDocument} from './contracts.mjs';
 import {ws} from '../scripts/lib/workspace.mjs';
 
@@ -48,6 +50,17 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
     return ops;
   };
 
+  /** Who can speak each language. A caller who may only use local voices is not told about outside services. */
+  const languages = () => {
+    try {
+      const table = voiceLanguages({env: deps.env ?? process.env});
+      if (localVoiceOnly) for (const row of Object.values(table)) { row.providers = row.providers.filter((p) => p.local); delete row.unstated; }
+      return table;
+    } catch (error) {
+      return {error: error.message};
+    }
+  };
+
   const held = () => {
     if (!catalogDir) throw new EngineError('NOT_AVAILABLE', 'this engine has no asset catalogue');
     return import('./assets/catalog.mjs').then((m) => m.openCatalog(catalogDir));
@@ -62,6 +75,7 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       schemaVersion: SCHEMA_VERSION, formats: FORMATS, genres: GENRES, styles: STYLES, layerTypes: LAYER_TYPES, shotRoles: SHOT_ROLES,
       transitions: TRANSITIONS, animations: ANIMATIONS, narrationModes: NARRATION_MODES, deliveries: DELIVERIES, operations: CLIENT_OPERATIONS, ...editingCapabilities(),
       contractVersion: CONTRACT_VERSION, capabilityGroups: CAPABILITY_GROUPS,
+      voiceLanguages: languages(), speech: speechCapabilities(deps.env ?? process.env),
     }),
     createProject: (input) => store.create(migrateDocument(input)),
     listProjects: (options) => store.list(options),
@@ -202,6 +216,16 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       const {alignWords} = await import('./audio/word-timings.mjs');
       return {revision, lineId, ...alignWords(line.text, await wordsOf(timings), {seconds: line.seconds})};
     },
+    // Listening to the project's own sound on this computer. Each proposes; nothing is saved until applied.
+    detectBeats: (id, assetId, {minBpm, maxBpm, signal} = {}) => onHead(id, (doc) => findBeats({projectDir: projectDir(id), doc, assetId, minBpm, maxBpm, signal, ffmpeg: deps.ffmpeg})),
+    transcribeLocal: (id, assetId, {language, signal} = {}) => onHead(id, (doc) => transcribeAsset({projectDir: projectDir(id), doc, assetId, language, signal, ffmpeg: deps.ffmpeg, env: deps.env, run: deps.speechRun})),
+    alignLocal: (id, lineId, {signal} = {}) => onHead(id, (doc) => alignTake({projectDir: projectDir(id), doc, lineId, signal, ffmpeg: deps.ffmpeg, env: deps.env, run: deps.speechRun})),
+    proposeBeatEdits: (id, {trackId, maxShift, minGap} = {}) => onHead(id, async (doc) => {
+      const beats = storedBeats(doc, trackId);
+      if (!beats) throw new EngineError('BAD_REQUEST', 'this sound has no beat markers yet; detect beats or set them first');
+      return (await import('./audio/beat-edit.mjs')).proposeBeatEdits(doc, {trackId, beats, maxShift, minGap});
+    }),
+    cueMusic: (id, {trackId, cueSeconds, atSeconds, sceneId} = {}) => onHead(id, async (doc) => (await import('./audio/beat-edit.mjs')).cueMusic(doc, {trackId, cueSeconds, atSeconds, sceneId, beats: storedBeats(doc, trackId)})),
     getSourceTimeMap(id, assetId) {
       const {revision, doc} = store.get(id);
       assetOf(doc, assetId);

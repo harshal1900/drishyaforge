@@ -40,6 +40,11 @@ df confirmRights <project> <assetId> <input.json>       (a person runs this)
 df rig <project> <rig.json> [replace]    propose adding a character rig
 df mouth <project> <timings.json>        {"<lineId>": [{"text","start","end"}]} to mouth cues
 df align <project> <lineId> <timings.srt|vtt|json>
+df transcribeLocal <project> <assetId> [language]   propose a transcript with your installed whisper.cpp
+df alignLocal <project> <lineId>         propose word times of a recorded line with your installed aligner
+df beats <project> <assetId>             propose beat markers for a sound file
+df beatEdits <project> <trackId> [maxShift]   propose cuts on the marked beats
+df cueMusic <project> <input.json>       {"trackId", "cueSeconds", "atSeconds" | "sceneId"}
 df timemap <project> <assetId>           where source times land after the edit
 df plan <project> "<request>" [--context file.json]
                                          propose a plan with the offline planner or a configured model
@@ -154,6 +159,11 @@ export const run = async (argv, engine = createEngine()) => {
     rig: () => engine.importRig(a, readFileSync(b, 'utf8'), {replace: rest[0] === 'replace'}),
     mouth: () => engine.proposeMouthCues(a, json(b)),
     align: () => engine.alignLine(a, b, readFileSync(rest[0], 'utf8')),
+    transcribeLocal: () => engine.transcribeLocal(a, b, {language: rest[0]}),
+    alignLocal: () => engine.alignLocal(a, b),
+    beats: () => engine.detectBeats(a, b),
+    beatEdits: () => engine.proposeBeatEdits(a, {trackId: b, maxShift: rest[0] ? Number(rest[0]) : undefined}),
+    cueMusic: () => engine.cueMusic(a, json(b)),
     timemap: () => engine.getSourceTimeMap(a, b),
     plan: async () => (await import('./brain/index.mjs')).planRequest({project: engine.getProject(a), ...asked([b, ...rest])}),
     route: async () => (await import('./brain/index.mjs')).explainRoute({project: engine.getProject(a), ...asked([b, ...rest])}),

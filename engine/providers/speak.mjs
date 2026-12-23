@@ -3,6 +3,7 @@
 import {createHash} from 'node:crypto';
 import {existsSync, readFileSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
+import {expressiveChain} from '../audio/voice.mjs';
 import {EngineError} from '../schema.mjs';
 import {ledgerDirFromEnv, limitsFromEnv, openLedger, requireConsent, spend} from './budget.mjs';
 import {readWav, save} from './files.mjs';
@@ -12,10 +13,18 @@ import {TERMS, voiceChain} from './voice.mjs';
 // Nothing later in the same run can succeed after these, so the service is not asked again.
 const GIVE_UP = new Set(['CONSENT_REQUIRED', 'BUDGET_EXCEEDED', 'PROVIDER_CONFIG', 'QUOTA_EXCEEDED', 'NOT_ENTITLED']);
 
+const ordered = (env, configured, enabled) => {
+  const order = String(env.DRISHYAFORGE_VOICE_PROVIDERS ?? '').split(',').map((s) => s.trim());
+  const at = (p) => (order.includes(p.id) ? order.indexOf(p.id) : order.length);
+  return [...configured, ...enabled].sort((a, b) => at(a) - at(b));
+};
+
 export const createSpeaker = (options = {}) => {
   const {env = process.env, cacheDir, ledgerDir, chain, billing, fetch, sleep, signal, now = () => new Date().toISOString()} = options;
   const limits = limitsFromEnv(env);
-  const providers = chain ?? voiceChain(env, {fetch, sleep, timeoutMs: limits.timeoutMs});
+  // Voices a person enabled in this process (engine/audio/voice.mjs) come after the configured services, unless
+  // DRISHYAFORGE_VOICE_PROVIDERS names one, which then keeps its place in the order.
+  const providers = chain ?? ordered(env, voiceChain(env, {fetch, sleep, timeoutMs: limits.timeoutMs}), expressiveChain());
   const dead = new Set();
 
   // English and an unversioned service add nothing, so takes recorded before these were in the key are still found.
