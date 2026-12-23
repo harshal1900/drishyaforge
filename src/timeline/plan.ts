@@ -1,6 +1,10 @@
 // Turns a document into frame ranges and self-contained per-scene inputs.
 // @ts-ignore plain JavaScript module shared with Node
 import {captionCues, sceneTimes} from '../../engine/timing.mjs';
+// @ts-ignore plain JavaScript module shared with Node
+import {carriedState} from '../../engine/rig-pose.mjs';
+// @ts-ignore plain JavaScript module shared with Node
+import {stageAssets} from '../../engine/rig-stage.mjs';
 import type {Cue, Doc, Scene} from './types.ts';
 
 const round = (t: number) => Math.round(t * 1000) / 1000;
@@ -26,7 +30,7 @@ export const cuesFor = (doc: Doc): Cue[] => (doc.brief.captions?.enabled === fal
 /** Asset ids a scene's picture needs. */
 export const pictureAssets = (doc: Doc, scene: Scene) => {
   const {logoAssetId, font} = doc.brief.brand ?? {};
-  const ids = [...(scene.layers ?? []).map((l) => l.assetId), logoAssetId, font].filter(Boolean) as string[];
+  const ids = [...(scene.layers ?? []).map((l) => l.assetId), ...stageAssets(doc, scene), logoAssetId, font].filter(Boolean) as string[];
   return [...new Set(ids)].filter((id) => doc.assets.some((a) => a.id === id)).sort();
 };
 
@@ -44,13 +48,26 @@ export const sliceScene = (doc: Doc, sceneId: string) => {
     .filter((c) => c.end > c.start);
   const under = crossfadeInto(doc, sceneId);
   const ids = [...new Set([...pictureAssets(doc, scene), ...(under ? pictureAssets(doc, under.scene) : [])])].sort();
+  const carried = (id: string) => {
+    const carry = carriedState(doc.timeline.scenes, id);
+    return Object.keys(carry.actors).length || Object.keys(carry.props).length ? {carry} : {};
+  };
+  const scenes = [scene, ...(under ? [under.scene] : [])];
+  /** Only who and where these scenes use. Voices and names are left out: they do not change the picture. */
+  const refs = new Set(scenes.flatMap((s) => (s.layers ?? []).filter((l) => l.type === 'character').map((l) => l.actorId ?? l.character)));
+  const cast = (doc.cast ?? []).filter((m) => refs.has(m.id)).map(({id, rig, palette, wardrobe}) => ({id, rig, palette, wardrobe}));
+  const rigIds = new Set([...refs, ...cast.map((m) => m.rig)]);
+  const characters = (doc.characters ?? []).filter((r) => rigIds.has(r.id));
+  const sets = (doc.sets ?? []).filter((set) => scenes.some((s) => s.setId === set.id));
   /** A scene without anything that only changes its sound. */
   const silent = (s: Scene) => ({
     ...s,
     ...(s.transitionIn ? {transitionIn: (({audio, ...picture}) => picture)(s.transitionIn)} : {}),
     layers: (s.layers ?? []).map(({volume, muted, fadeIn, fadeOut, ...layer}) => layer),
     // The pause places the next line, and with it when a character's mouth moves.
-    narration: (s.narration ?? []).map(({id, text, at, seconds, pauseAfter}) => ({id, text, at, seconds, pauseAfter})),
+    narration: (s.narration ?? []).map(({id, text, at, seconds, pauseAfter, speakerId}) => ({id, text, at, seconds, pauseAfter, ...(speakerId ? {speakerId} : {})})),
+    // What earlier scenes left behind: a slice cannot work it out on its own.
+    ...carried(s.id),
   });
   const slice: Doc = {
     // Custom frame sizes go along: the composition takes its width and height from them.
@@ -58,6 +75,7 @@ export const sliceScene = (doc: Doc, sceneId: string) => {
     assets: doc.assets.filter((a) => ids.includes(a.id)).map(({id, kind, file, sha256, width, height}) => ({id, kind, file, sha256, width, height})),
     timeline: {fps: doc.timeline.fps, scenes: [silent(scene)]},
     audio: {},
+    ...(cast.length ? {cast} : {}), ...(characters.length ? {characters} : {}), ...(sets.length ? {sets} : {}),
   };
   return {doc: slice, cues, frames, ...(under ? {outgoing: {scene: silent(under.scene), frames: under.frames}} : {})};
 };

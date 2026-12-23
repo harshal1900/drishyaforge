@@ -12,17 +12,22 @@ export type Layer = {
   focus?: {x: number; y: number}; zoom?: ZoomKey[]; opacity?: number; mask?: 'none' | 'circle' | 'rounded'; enter?: Anim; exit?: Anim;
   colorGrade?: string; scale?: number; rotation?: number; fadeIn?: number; fadeOut?: number; formats?: Partial<Record<Format, {box?: Box; crop?: Box; focus?: {x: number; y: number}; scale?: number; rotation?: number}>>;
   style?: TypeStyle;
+  actorId?: string;
   // Optional hints for drawn layers. The schema allows extra keys and older documents have none of them.
   color?: string; items?: string[]; character?: string; expression?: string; pose?: string; speaks?: boolean; variant?: string; count?: number; point?: {x: number; y: number};
 };
-export type NarrationLine = {id: string; text: string; at?: number; seconds?: number; voice?: string; speed?: number; delivery?: string; assetId?: string; pauseAfter?: number; muted?: boolean; volume?: number};
-export type Scene = {id: string; duration: number; role?: string; title?: string; transitionIn?: {type: string; seconds?: number; audio?: boolean}; layers?: Layer[]; narration?: NarrationLine[]};
+export type NarrationLine = {id: string; text: string; at?: number; seconds?: number; voice?: string; speed?: number; delivery?: string; assetId?: string; pauseAfter?: number; muted?: boolean; volume?: number; speakerId?: string};
+export type Scene = {id: string; duration: number; role?: string; title?: string; transitionIn?: {type: string; seconds?: number; audio?: boolean}; layers?: Layer[]; narration?: NarrationLine[];
+  speakerId?: string | null; setId?: string; approximateMouth?: boolean; camera?: {shot?: string; track?: {t: number}[]}; actions?: {type: string; actorId?: string}[]; mouthCues?: {start: number; end: number; viseme: string}[];
+  /** Set on a scene slice: what earlier scenes left behind. */
+  carry?: {actors: Record<string, {offset: {x: number; y: number}}>; props: Record<string, {x: number; y: number}>}};
 export type Asset = {id: string; kind: string; file: string; sha256?: string; width?: number; height?: number; duration?: number; hasAudio?: boolean};
 export type AudioItem = {id: string; assetId: string; start?: number; gainDb?: number; fadeIn?: number; fadeOut?: number; loop?: boolean; muted?: boolean};
 export type Doc = {
   brief: {export?: {resolution?: string; stems?: boolean; sizes?: Partial<Record<Format, {width: number; height: number}>>}; style?: string; captions?: {enabled?: boolean; position?: 'bottom' | 'middle' | 'top'; background?: string; uppercase?: boolean} & TypeStyle; narration?: {mode?: string}; brand?: {name?: string; colors?: Record<string, string>; font?: string; logoAssetId?: string; tagline?: string; cta?: string}};
   assets: Asset[];
   timeline: {fps: number; scenes: Scene[]};
+  cast?: {id: string; rig?: string; palette?: unknown; wardrobe?: string[]}[]; characters?: {id: string}[]; sets?: ({id: string} & Record<string, unknown>)[];
   audio: {music?: AudioItem[]; sfx?: AudioItem[]; mix?: {duckDb?: number; targetLufs?: number; truePeakDb?: number}};
   transcripts?: Record<string, {segments: {start: number; end: number; text: string}[]}>;
 };
