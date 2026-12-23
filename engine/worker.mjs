@@ -3,6 +3,7 @@ import {existsSync, readFileSync} from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {readJob, updateJob} from './jobs.mjs';
+import {renderSlot} from './limits.mjs';
 import {redact} from '../scripts/lib/jobs.mjs';
 
 /**
@@ -23,7 +24,12 @@ export const runJob = async (projectDir, id, {render, env = process.env} = {}) =
   if (job.state !== 'queued') return job;
   const controller = new AbortController();
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => controller.abort());
+  let release;
   try {
+    // Waits as a queued job while every place is taken; cancelling ends the wait.
+    release = await renderSlot({count: Number(env.DRISHYAFORGE_MAX_RENDERS) || job.maxRenders, dir: env.DRISHYAFORGE_SLOTS_DIR || undefined,
+      stopped: () => controller.signal.aborted || readJob(projectDir, id).state !== 'queued'});
+    if (!release) return updateJob(projectDir, id, {state: 'cancelled'});
     const record = JSON.parse(readFileSync(path.join(projectDir, 'revisions', `${String(job.revision).padStart(6, '0')}.json`), 'utf8'));
     const claimed = updateJob(projectDir, id, {state: 'running', startedAt: new Date().toISOString(), pid: process.pid});
     if (claimed.state !== 'running') return claimed; // cancelled before it began
@@ -45,6 +51,8 @@ export const runJob = async (projectDir, id, {render, env = process.env} = {}) =
   } catch (error) {
     return updateJob(projectDir, id, controller.signal.aborted ? {state: 'cancelled'}
       : {state: 'failed', problems: [{code: error.code ?? 'RENDER_FAILED', message: redact(String(error.message)).slice(0, 2000)}]});
+  } finally {
+    release?.();
   }
 };
 

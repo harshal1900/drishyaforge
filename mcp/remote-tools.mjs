@@ -3,6 +3,7 @@
 import path from 'node:path';
 import {createEngine} from '../engine/index.mjs';
 import {EngineError} from '../engine/schema.mjs';
+import {limitsFromEnv, REMOTE_LIMITS} from '../engine/limits.mjs';
 
 export const SCOPES = ['df:read', 'df:write', 'df:render'];
 export const scopeFor = (tool) => (['render_start', 'job_cancel', 'job_retry'].includes(tool.name) ? 'df:render' : tool.annotations?.readOnlyHint ? 'df:read' : 'df:write');
@@ -13,7 +14,7 @@ export const REMOTE_TOOLS = [
   'storyboard_get', 'storyboard_propose', 'research_check', 'broll_plan', 'variant_propose', 'footage_review', 'footage_analyse',
   'slides_propose', 'capture_plan', 'capture_propose',
   'assets_plan', 'sound_find', 'deliverable_report', 'rig_propose', 'mouth_cues_propose', 'line_align', 'timemap_get', 'beat_edits_propose', 'music_cue_propose',
-  'render_start', 'job_status', 'job_list', 'job_cancel', 'job_retry', 'export_list', 'layout_get', 'waveform_get', 'revision_list', 'revision_restore',
+  'render_start', 'job_status', 'job_list', 'job_cancel', 'job_retry', 'job_qa', 'export_list', 'layout_get', 'waveform_get', 'revision_list', 'revision_restore',
 ];
 /** Why the others are left out; the parity registry and docs use the same words. */
 export const LOCAL_ONLY = {
@@ -34,7 +35,7 @@ export const LOCAL_ONLY = {
 export const tenantEngines = (tenantsDir, options = {}) => {
   const engines = new Map();
   return (tenant) => {
-    if (!engines.has(tenant)) engines.set(tenant, createEngine({...options, dir: path.join(tenantsDir, tenant, 'projects'), localVoiceOnly: true}));
+    if (!engines.has(tenant)) engines.set(tenant, createEngine({limits: limitsFromEnv(process.env, REMOTE_LIMITS), ...options, dir: path.join(tenantsDir, tenant, 'projects'), localVoiceOnly: true}));
     return engines.get(tenant);
   };
 };

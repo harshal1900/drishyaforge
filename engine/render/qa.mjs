@@ -23,7 +23,7 @@ export const overall = (checks) => ['fail', 'not-run', 'warn'].find((s) => check
  * `probe(file, {signal})` answers ffprobe's JSON and `ffmpeg(args, {signal})` its log; without them the media checks
  * are not run. `artifacts` are the render's `{name, kind, format, sha256}`.
  */
-export const inspectRender = async ({outDir, doc, manifest, artifacts, revision, probe, ffmpeg, signal}) => {
+export const inspectRender = async ({outDir, doc, manifest, artifacts, revision, probe, ffmpeg, signal, deliverable}) => {
   const checks = [];
   const add = (id, status, detail, remedy, format) => checks.push({id, ...(format ? {format} : {}), status, detail, ...(status === 'pass' || !remedy ? {} : {remedy})});
   const expect = (id, ok, detail, remedy, format, otherwise = 'fail') => add(id, ok ? 'pass' : otherwise, detail, remedy, format);
@@ -98,10 +98,15 @@ export const inspectRender = async ({outDir, doc, manifest, artifacts, revision,
 
   const unverified = manifest.assets.filter((a) => !a.rights?.status || a.rights.status === 'unverified').map((a) => a.id);
   expect('rights', !unverified.length, unverified.length ? `unverified: ${unverified.join(', ')}` : 'every used asset has recorded rights', 'record where each came from before publishing', undefined, 'warn');
+  // A final render is refused before this when blocked; on a preview it is what stands between it and a final one.
+  if (deliverable) expect('deliverable', deliverable.ok, deliverable.ok ? `cleared for ${deliverable.use} use` : `blocked for ${deliverable.use} use: ${deliverable.blocked.map((i) => i.name).join(', ')}`, 'confirm the rights or replace the asset before a final render', undefined, 'warn');
   for (const [i, warning] of (manifest.warnings ?? []).entries()) add(`render-warning-${i + 1}`, 'warn', typeof warning === 'string' ? warning : `${warning.code}: ${warning.message}`);
 
   return {
     schemaVersion: 1, status: overall(checks), ...(revision ? {revision} : {}), documentHash: manifest.documentHash, engine: manifest.engine, quality: manifest.quality,
+    // What the report is about: the revision's content, the settings asked for, the files and the assets in them.
+    revisionHash: manifest.documentHash, formats: manifest.formats, output: manifest.output, ...(manifest.encoding ? {encoding: manifest.encoding} : {}),
+    assets: manifest.assets, ...(deliverable ? {rights: {use: deliverable.use, ok: deliverable.ok, items: deliverable.items.map(({assetId, status, reasons}) => ({assetId, status, reasons}))}} : {}),
     files: listed.map(({name, sha256}) => ({name, sha256})), checks, creativeReview: 'pending: a person still has to watch and listen',
   };
 };

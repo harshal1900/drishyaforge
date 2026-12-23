@@ -31,6 +31,7 @@ Examples are in `integrations/mcp/`, all untested. Use absolute paths and set:
 | `slides_read`, `slides_propose`, `capture_plan`, `capture_propose` | Presentations and tutorial captures; nothing is run |
 | `assets_plan`, `sound_find`, `deliverable_report` | Held material and what blocks an export; nothing is downloaded |
 | `rig_propose`, `mouth_cues_propose`, `line_align`, `timemap_get` | Character rigs, approximate mouth cues, word and source timing |
+| `job_qa` | A render's technical checks and whether they still hold |
 | `export_list` | Finished files and whether they match the current revision |
 | `revision_list`, `revision_restore` | History |
 | `provider_status` | Configured outside services, limits and spending; no keys |
@@ -90,3 +91,7 @@ Remote clients move files with `upload_url_create` (one use, `PUT`) and `downloa
 ## Parity
 
 `api/parity.mjs` records, for each capability, the CLI commands, REST routes and MCP tools that reach it, or why one is missing; `test/parity.test.mjs` keeps it true. `job_retry`, `layout_get`, `waveform_get` and `asset_derive` were added to MCP (the last is local only). Migration: additions only; no REST route, tool or field was renamed or removed.
+
+## Render and storage limits
+
+A remote tenant gets 10 GiB per project, 50 GiB in all and two renders at once across workers. `DRISHYAFORGE_PROJECT_QUOTA_BYTES`, `DRISHYAFORGE_TENANT_QUOTA_BYTES` and `DRISHYAFORGE_MAX_RENDERS` change these (`0` switches one off) and also apply to a local engine, which has none by default. A render stops with `DISK_FULL` below `DRISHYAFORGE_MIN_FREE_BYTES` (512 MiB) of free disk. Quotas are checked when a file or render is accepted, not while it is being written. A hosted REST application passes `limits` to the `createEngine` it supplies.

@@ -274,11 +274,10 @@ export const TOOLS = [
     async ({projectId, jobId}, {engine, load, signal}) => {
       await need(load, 'render');
       cancelled(signal);
-      const job = engine.getJob(projectId, jobId);
-      if (job.state === 'done' || (!FINISHED.includes(job.state) && !job.stale)) throw new EngineError('BAD_REQUEST', 'only a failed, cancelled or stopped render can be retried');
-      if (job.stale) engine.cancelJob(projectId, jobId);
-      return engine.requestRender(projectId, {formats: job.formats, quality: job.quality, revision: job.revision});
+      return engine.requestRender(projectId, {resume: jobId});
     }),
+  tool('job_qa', 'Technical checks of a finished render, bound to its revision and files. valid:false means they no longer describe these files; current:false means the project has changed since. Watching and listening remain the person\'s job.', {projectId: id, jobId: id},
+    ({projectId, jobId}, {engine}) => engine.getJobQa(projectId, jobId), read),
   tool('layout_get', 'Where each layer sits on screen at a moment, computed without rendering.',
     {projectId: id, format: z.enum(FORMATS), time: z.number().min(0).default(0), revision: revision.optional()},
     async ({projectId, format, time, revision: n}, {engine}) => {

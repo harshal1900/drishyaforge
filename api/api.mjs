@@ -82,7 +82,7 @@ const cleanBrief = (brief) => {
 
 const activeJobs = (engine) => engine.listProjects({includeArchived: true}).flatMap((p) => engine.listJobs(p.id)).filter(ACTIVE);
 
-const startRender = async (ctx, id, {formats, quality, revision, media}) => {
+const startRender = async (ctx, id, {formats, quality, revision, media, resume}) => {
   if (!ctx.modules.renderer()) fail('UNAVAILABLE', 'the renderer is not installed in this build');
   const unique = [...new Set(formats)];
   // Asking twice for the same render returns the running job instead of starting another.
@@ -93,7 +93,7 @@ const startRender = async (ctx, id, {formats, quality, revision, media}) => {
     const verdict = await ctx.entitlements.check(ctx.user, 'render', {projectId: id, formats: unique, quality, revision});
     if (verdict?.allowed !== true) fail('QUOTA_EXCEEDED', verdict?.reason ?? 'your plan does not allow this render');
   }
-  return publicJob(ctx.engine.requestRender(id, {formats: unique, quality, revision, media, start: ctx.startWorkers}));
+  return publicJob(ctx.engine.requestRender(id, {formats: unique, quality, revision, media, resume, start: ctx.startWorkers}));
 };
 
 const assetInfo = (req) => {
@@ -313,12 +313,12 @@ export const ROUTES = [
     return publicJob(ctx.engine.cancelJob(id, jobId));
   }),
   route('POST', `projects/${P}/jobs/${P}/retry`, async (ctx, id, jobId) => {
-    await body(ctx, {});
+    const {mediaConsent, maxMediaUsd} = await body(ctx, {'mediaConsent?': 'boolean', 'maxMediaUsd?': 'number'});
     const job = ctx.engine.getJob(id, jobId);
     if (ACTIVE(job) || job.state === 'done') fail('BAD_REQUEST', 'only a failed, cancelled or stopped render can be retried');
-    if (job.stale) ctx.engine.cancelJob(id, jobId);
-    return startRender(ctx, id, {formats: job.formats, quality: job.quality, revision: job.revision});
+    return startRender(ctx, id, {formats: job.formats, quality: job.quality, revision: job.revision, resume: jobId, media: mediaConsent === true ? {consent: true, maxUsd: maxMediaUsd ?? 0} : undefined});
   }),
+  route('GET', `projects/${P}/jobs/${P}/qa`, (ctx, id, jobId) => ctx.engine.getJobQa(id, jobId)),
   route('GET', `projects/${P}/jobs/${P}/files/${P}`, async (ctx, id, jobId, name) => {
     const file = ctx.engine.artifactPath(id, jobId, name);
     const target = confined(ctx.engine.projectDir(id), file);

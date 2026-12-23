@@ -3,12 +3,13 @@
 import {randomBytes} from 'node:crypto';
 import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
-import {assertDeliverable, obligationsText} from '../assets/gate.mjs';
+import {assertDeliverable, deliverableReport, obligationsText} from '../assets/gate.mjs';
 import {creditsText} from '../assets/rights.mjs';
 import {detectFilters} from '../audio/ffmpeg-mix.mjs';
 import {planRenderAudio} from '../audio/render-plan.mjs';
 import {chapterManifest} from '../chapters.mjs';
 import {layoutNarration} from '../narration-layout.mjs';
+import {checkDisk, MIN_FREE_BYTES} from '../limits.mjs';
 import {canvasSize, outputSettings, PREVIEW_SCALE, renderScale} from '../output.mjs';
 import {cinematicProblems} from '../rig-stage.mjs';
 import {cuesFor, sceneFrames, sliceScene, totalFrames} from '../../src/timeline/plan.ts';
@@ -23,7 +24,8 @@ import {acquire} from './lock.mjs';
 import {inspectRender} from './qa.mjs';
 import {addNarration} from './narration.mjs';
 import {checkRequest, stageAssets, usedAssets} from './preflight.mjs';
-import {defaultConcurrency, stopwatch} from './resources.mjs';
+import {defaultConcurrency, stopwatch, usageMeter} from './resources.mjs';
+import {COPY_VIDEO, copyProblem, reencodeVideo} from './streams.mjs';
 
 // Preview draws at 0.6 of full size: every shape still has even sides, which H.264 needs.
 export const QUALITY = {preview: {scale: PREVIEW_SCALE, crf: 30, audioBitrate: '128k'}, final: {scale: 1, crf: 18, audioBitrate: '320k'}};
@@ -65,7 +67,7 @@ export const render = async (options, deps = {}) => {
   // A final render is drawn at the document's chosen resolution; a preview is always small.
   const settings = {...QUALITY[quality], scale: renderScale(doc, quality)};
   const concurrency = options.concurrency ?? (Number(process.env.DRISHYAFORGE_CONCURRENCY) || defaultConcurrency());
-  const watch = stopwatch();
+  const watch = stopwatch(), used = usageMeter();
   const timeoutMs = options.timeoutMs ?? (Number(process.env.DRISHYAFORGE_RENDER_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS);
 
   const control = new AbortController();
@@ -87,6 +89,7 @@ export const render = async (options, deps = {}) => {
     check();
     mkdirSync(cacheDir, {recursive: true});
     mkdirSync(outDir, {recursive: true});
+    checkDisk(cacheDir, {need: Number(process.env.DRISHYAFORGE_MIN_FREE_BYTES ?? MIN_FREE_BYTES), free: d.freeBytes});
     clearWorkDirs(cacheDir);
     workDir = mkdtempSync(path.join(cacheDir, `render-${process.pid}-`));
     const stageDir = path.join(workDir, 'public');
@@ -94,15 +97,14 @@ export const render = async (options, deps = {}) => {
     // A final export is refused while any used asset is not cleared for the intended use. Previews are free.
     // Confirmations are written by a person, through the CLI or the authenticated API, next to the project.
     const confirmed = path.join(projectDir, 'rights-confirmations.json');
-    const rights = quality === 'final' ? assertDeliverable(doc, {
-      use: doc.brief.intendedUse ?? 'commercial', confirmations: existsSync(confirmed) ? JSON.parse(readFileSync(confirmed, 'utf8')) : [],
-    }) : undefined;
+    const clearance = {use: doc.brief.intendedUse ?? 'commercial', confirmations: existsSync(confirmed) ? JSON.parse(readFileSync(confirmed, 'utf8')) : []};
+    const rights = quality === 'final' ? assertDeliverable(doc, clearance) : undefined;
     // The composition refuses this too, but only once every line has been recorded, perhaps by a paid voice.
     const unready = quality === 'final' ? cinematicProblems(doc) : [];
     if (unready.length) throw new EngineError('NOT_READY', `not ready for a final render: ${unready.map((p) => p.message).join('; ')}`, unready);
     const {files, hashes} = await step(() => stageAssets(projectDir, usedAssets(doc), stageDir));
 
-    let timed = doc, warnings = [];
+    let timed = doc, warnings = [], voiceUse = {providers: {}, localLines: 0, localReused: 0};
     if (doc.brief.narration?.mode === 'tts') {
       onProgress({step: 'narration', fraction: 0.02});
       // The recorder reads and writes fixed names in cache/tts, so one render of a project records at a time.
@@ -110,7 +112,9 @@ export const render = async (options, deps = {}) => {
       const recording = addNarration({doc, workDir: path.join(cacheDir, 'tts'), stageDir, files, synthesize: d.synthesize, signal: control.signal, localOnly: options.localVoiceOnly});
       // Let go when the recorder has stopped, which after a cancellation can be later than this render gives up.
       recording.then(release, release);
-      ({doc: timed, warnings} = await step(() => recording));
+      let usage;
+      ({doc: timed, warnings, usage} = await step(() => recording));
+      voiceUse = usage ?? voiceUse;
     }
     const laid = layoutNarration(timed);
     timed = laid.doc;
@@ -218,7 +222,7 @@ export const render = async (options, deps = {}) => {
     tidy(soundDir, soundKeys);
     const scenes = sceneFrames(timed);
     const total = scenes.length * formats.length;
-    const record = [], stills = new Set();
+    const record = [], stills = new Set(), joins = {};
     let marks = chapterMarks(chapterManifest(timed));
     let done = 0;
     for (const format of formats) {
@@ -272,18 +276,31 @@ export const render = async (options, deps = {}) => {
       writeFileSync(list, segments.map((s) => `file '${s.replaceAll('\\', '/').replaceAll("'", "'\\''")}'\n`).join(''));
       const name = `video-${format}.mp4`;
       const partial = path.join(outDir, `partial-${name}`);
-      const join = (meta) => step(() => d.ffmpeg(['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list, '-i', sound.file,
+      const join = (meta, video) => step(() => d.ffmpeg(['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list, '-i', sound.file,
         ...(meta ? ['-i', meta] : []), '-map', '0:v', '-map', '1:a', ...(meta ? ['-map_metadata', '2', '-map_chapters', '2'] : []),
-        '-c:v', 'copy', '-c:a', 'aac', '-b:a', settings.audioBitrate, '-movflags', '+faststart', partial], {signal: control.signal}));
+        ...video, '-c:a', 'aac', '-b:a', settings.audioBitrate, '-movflags', '+faststart', partial], {signal: control.signal}));
       try {
         let meta = null;
         if (marks.length) writeFileSync(meta = path.join(workDir, 'chapters.ffmeta'), ffmetadata(marks));
-        try { await join(meta); } catch (error) {
-          if (!meta || control.signal.aborted) throw error;
-          // The video matters more than its chapter marks; chapters.json still lists them.
-          warnings = [...warnings, `chapter marks could not be written into ${name}`];
-          marks = [];
-          await join(null);
+        // Stream copy only between segments that agree; otherwise, or when it fails, the picture is encoded again.
+        const problem = d.ffprobe ? await step(() => copyProblem(segments, d.ffprobe, {signal: control.signal})) : null;
+        const {width, height} = outputSettings(timed, format, quality);
+        const encode = reencodeVideo({width, height, fps: timed.timeline.fps, crf: settings.crf});
+        const attempts = (problem ? [encode] : [COPY_VIDEO, encode]).flatMap((video) => (meta ? [[meta, video], [null, video]] : [[null, video]]));
+        for (let i = 0; ; i++) {
+          const [chapters, video] = attempts[i];
+          try { await join(chapters, video); } catch (error) {
+            if (control.signal.aborted || i === attempts.length - 1) throw error;
+            continue;
+          }
+          joins[format] = video === COPY_VIDEO ? 'copy' : 're-encode';
+          if (video !== COPY_VIDEO) warnings = [...warnings, `${name} was re-encoded: ${problem ?? 'joining without re-encoding failed'}`];
+          if (meta && !chapters) {
+            // The video matters more than its chapter marks; chapters.json still lists them.
+            warnings = [...warnings, `chapter marks could not be written into ${name}`];
+            marks = [];
+          }
+          break;
         }
       } catch (error) {
         rmSync(partial, {force: true});
@@ -313,6 +330,10 @@ export const render = async (options, deps = {}) => {
     if (existsSync(path.join(cacheDir, 'stills'))) tidy(path.join(cacheDir, 'stills'), stills);
 
     onProgress({step: 'package', fraction: 0.95});
+    // Closed before the figures are read, so the browser's processor time is among the finished children's.
+    const rendererStarted = !!renderer;
+    await renderer?.close().catch(() => {});
+    renderer = undefined;
     const cues = cuesFor(timed);
     // Sidecar files are written even when captions are not drawn on the picture.
     const spoken = cues.length ? cues : cuesFor({...timed, brief: {...timed.brief, captions: {enabled: true}}});
@@ -326,15 +347,16 @@ export const render = async (options, deps = {}) => {
     if (rights) await text('obligations.txt', 'credits', obligationsText(rights));
     const manifest = {
       schemaVersion: 1, documentHash: contentHash(doc), engine, quality, formats,
-      output: Object.fromEntries(formats.map((f) => [f, outputSettings(timed, f, quality)])),
-      fps: timed.timeline.fps, frames: totalFrames(timed), seconds: totalSeconds(timed), loudness: sound.loudness, chapterMarks: marks.length, scenes: record, warnings,
+      output: Object.fromEntries(formats.map((f) => [f, outputSettings(timed, f, quality)])), encoding: settings,
+      fps: timed.timeline.fps, frames: totalFrames(timed), seconds: totalSeconds(timed), loudness: sound.loudness, chapterMarks: marks.length, scenes: record, joins, warnings,
       assets: usedAssets(doc).map((a) => ({id: a.id, sha256: hashes[a.id], rights: a.rights ?? {status: 'unverified'}})),
       files: artifacts,
-      metrics: {...watch.read(), concurrency, rendererStarted: !!renderer, segments: record.length, segmentsReused: record.filter((r) => r.reused).length},
+      metrics: {...watch.read(), ...used(), voice: voiceUse, concurrency, rendererStarted, segments: record.length, segmentsReused: record.filter((r) => r.reused).length},
     };
     await text('manifest.json', 'manifest', JSON.stringify(manifest, null, 2) + '\n');
     onProgress({step: 'qa', fraction: 0.97});
-    const report = await step(() => inspectRender({outDir, doc: timed, manifest, artifacts, revision: options.revision, probe: d.ffprobe, ffmpeg: d.ffprobe ? d.ffmpeg : undefined, signal: control.signal}));
+    const report = await step(() => inspectRender({outDir, doc: timed, manifest, artifacts, revision: options.revision, probe: d.ffprobe, ffmpeg: d.ffprobe ? d.ffmpeg : undefined, signal: control.signal,
+      deliverable: rights ?? deliverableReport(doc, clearance)}));
     await text('qa.json', 'qa', JSON.stringify(report, null, 2) + '\n');
     pruneCache(cacheDir, {maxBytes: options.cacheMaxBytes ?? (Number(process.env.DRISHYAFORGE_CACHE_MAX_BYTES) || undefined)});
     onProgress({step: 'done', fraction: 1});

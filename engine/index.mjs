@@ -1,9 +1,10 @@
 // The one programmatic API. CLI, MCP server and REST API call this and hold no engine logic of their own.
-import {existsSync, readFileSync} from 'node:fs';
+import {existsSync, readFileSync, statSync} from 'node:fs';
 import path from 'node:path';
-import {cancelJob, createJob, listJobs, readJob, startWorker} from './jobs.mjs';
-import {openStore, writeJson} from './store.mjs';
+import {cancelJob, createJob, listJobs, readJob, resumeJob, startWorker} from './jobs.mjs';
+import {hashFile, openStore, writeJson} from './store.mjs';
 import {sourceTimeMap} from './timing.mjs';
+import {checkDisk, checkQuota, folderBytes, limitsFromEnv} from './limits.mjs';
 import {CLIENT_OPERATIONS} from './ops.mjs';
 import {ANIMATIONS, DELIVERIES, EngineError, FORMATS, GENRES, LAYER_TYPES, NARRATION_MODES, SCHEMA_VERSION, SHOT_ROLES, STYLES, TRANSITIONS} from './schema.mjs';
 import {editingCapabilities} from './editing.mjs';
@@ -34,7 +35,7 @@ const outlineOf = (slides) => {
  * `localVoiceOnly` marks every render so that no outside voice service reads its narration, for callers who must not
  * spend the operator's money. `catalogDir` is the asset catalogue; only the default single-user engine gets the workspace's, so tenants never share it.
  */
-export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets') : undefined, localVoiceOnly = false, deps = {}} = {}) => {
+export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets') : undefined, localVoiceOnly = false, limits = limitsFromEnv(), deps = {}} = {}) => {
   dir ??= ws('projects');
   const store = openStore(dir);
   const projectDir = (id) => store.projectDir(id);
@@ -61,6 +62,16 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
     }
   };
 
+  /** Room for `adding` more bytes in a project (none yet for a new one) and in this engine's folder. */
+  const room = (id, adding = 0) => {
+    checkQuota({limits, tenantDir: dir, projectDir: id === undefined ? undefined : projectDir(id), adding});
+    if (adding) checkDisk(id === undefined ? dir : projectDir(id), {need: adding, free: deps.freeBytes});
+  };
+  const addFile = async (id, file, options) => {
+    room(id, existsSync(file) ? statSync(file).size : 0);
+    return store.importAsset(id, file, options);
+  };
+
   const held = () => {
     if (!catalogDir) throw new EngineError('NOT_AVAILABLE', 'this engine has no asset catalogue');
     return import('./assets/catalog.mjs').then((m) => m.openCatalog(catalogDir));
@@ -84,7 +95,10 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       return {...project, doc: migrateDocument(project.doc)};
     },
     renameProject: (id, name) => store.rename(id, name),
-    duplicateProject: (id, name) => store.duplicate(id, name),
+    duplicateProject: (id, name) => {
+      room(undefined, folderBytes(path.join(projectDir(id), 'sources')));
+      return store.duplicate(id, name);
+    },
     archiveProject: (id, archived) => store.archive(id, archived),
     listRevisions: (id) => store.revisions(id),
     restoreRevision: (id, revision, options) => store.restore(id, revision, options),
@@ -96,7 +110,7 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       // The base goes down to the write, so another process cannot slip a change in between.
       return store.apply(id, clientOps(ops), {author, summary, ...(baseRevision === undefined ? {} : {baseRevision})});
     },
-    importAsset: (id, file, {rights, origin, maxBytes} = {}) => store.importAsset(id, file, {rights, origin, maxBytes, inspect, scan: deps.scan}),
+    importAsset: (id, file, {rights, origin, maxBytes} = {}) => addFile(id, file, {rights, origin, maxBytes, inspect, scan: deps.scan}),
     setAssetRights: (id, assetId, rights, options) => store.setAssetRights(id, assetId, rights, options),
     /** New working media from an asset (see media/derive.mjs). Runs FFmpeg, one job at a time. */
     async deriveAsset(id, assetId, {type, options} = {}, {signal, maxBytes} = {}) {
@@ -104,7 +118,7 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       if (!asset) throw new EngineError('NOT_FOUND', 'no such asset');
       const {derive} = await import('./media/derive.mjs');
       return derive({projectDir: projectDir(id), asset, type, options, signal, maxBytes, run: deps.ffmpeg, filters: deps.filters,
-        importFile: (file, info) => store.importAsset(id, file, {...info, maxBytes, inspect, scan: deps.scan})});
+        importFile: (file, info) => addFile(id, file, {...info, maxBytes, inspect, scan: deps.scan})});
     },
     approve: (id, input) => store.approve(id, input),
     isApproved: (id, kind, revision) => store.isApproved(id, kind, revision),
@@ -175,7 +189,7 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
     async importCleared(id, file, declaration) {
       const {clearedImport} = await import('./assets/sound.mjs');
       const cleared = clearedImport(file, declaration);
-      return store.importAsset(id, cleared.file, {rights: cleared.rights, inspect, scan: deps.scan});
+      return addFile(id, cleared.file, {rights: cleared.rights, inspect, scan: deps.scan});
     },
     /** What a person accepts about one asset for one use. It is their statement, kept beside the project, not proof. */
     async confirmAssetRights(id, assetId, {use, accepts, by, note, permission, confirm} = {}) {
@@ -238,19 +252,43 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
      * Queues a render of chosen formats only. A final render needs a person's approval of this exact revision's preview.
      * `start: false` leaves the job queued for a separate worker.
      */
-    requestRender(id, {formats, quality = 'preview', revision, start = true, media} = {}) {
+    requestRender(id, {formats, quality = 'preview', revision, start = true, media, resume} = {}) {
+      // A retry renders what the stopped job asked for, and passes every check below again.
+      const old = resume ? readJob(projectDir(id), resume) : undefined;
+      if (old) ({formats, quality, revision} = old);
       const project = store.get(id, revision);
       if (!['preview', 'final'].includes(quality)) throw new EngineError('BAD_REQUEST', 'quality must be preview or final');
       const chosen = formats ?? (project.doc.brief.formats.length === 1 ? project.doc.brief.formats : null);
       if (!chosen?.length || !chosen.every((f) => FORMATS.includes(f))) throw new EngineError('BAD_REQUEST', `choose formats from: ${FORMATS.join(', ')}`);
       if (!project.doc.timeline.scenes.length) throw new EngineError('NOTHING_TO_RENDER', 'the timeline has no scenes');
       if (quality === 'final' && !store.isApproved(id, 'preview', project.revision)) throw new EngineError('APPROVAL_REQUIRED', 'a person must approve the preview of this revision first');
-      const jobId = createJob(projectDir(id), {projectId: id, revision: project.revision, hash: project.hash, formats: [...new Set(chosen)], quality, media: consented(media), localVoiceOnly});
+      if (old && old.hash !== project.hash) throw new EngineError('STALE_APPROVAL', 'the revision this job rendered has changed; start a new render');
+      room(id);
+      // Consent to paid voices is only ever the one given with this request.
+      const jobId = old ? resumeJob(projectDir(id), resume, {media: consented(media), localVoiceOnly, maxRenders: limits.maxRenders})
+        : createJob(projectDir(id), {projectId: id, revision: project.revision, hash: project.hash, formats: [...new Set(chosen)], quality, media: consented(media), localVoiceOnly, maxRenders: limits.maxRenders});
       if (start) (deps.startWorker ?? startWorker)(projectDir(id), jobId);
       return readJob(projectDir(id), jobId);
     },
     getJob: (id, jobId) => readJob(projectDir(id), jobId),
     listJobs: (id) => listJobs(projectDir(id)),
+    /**
+     * A finished job's QA report, checked against what it claims to describe. `valid` needs the job's revision and
+     * unchanged files; `current` says whether that revision is still the latest.
+     */
+    async getJobQa(id, jobId) {
+      const job = readJob(projectDir(id), jobId);
+      const folder = path.join(projectDir(id), 'exports', jobId);
+      if (job.state !== 'done' || !existsSync(path.join(folder, 'qa.json'))) throw new EngineError('NOT_FOUND', 'this job has no QA report');
+      const report = JSON.parse(readFileSync(path.join(folder, 'qa.json'), 'utf8'));
+      const changed = [];
+      for (const {name, sha256} of report.files ?? []) {
+        const file = path.join(folder, path.basename(name));
+        if (!existsSync(file) || await hashFile(file) !== sha256) changed.push(name);
+      }
+      const bound = report.revision === job.revision && report.documentHash === job.hash;
+      return {jobId, revision: job.revision, hash: job.hash, current: store.get(id).hash === job.hash, valid: bound && !changed.length, changed, report};
+    },
     cancelJob: (id, jobId) => cancelJob(projectDir(id), jobId),
     /** The absolute path of a finished artifact, only if it really belongs to this project's job. */
     artifactPath(id, jobId, name) {
