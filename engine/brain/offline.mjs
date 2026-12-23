@@ -1,5 +1,7 @@
 // Deterministic planner: no model, no network. It handles storyboards from a script and common edit requests,
 // and asks a short question rather than guess. It only uses the person's own words for on-screen text.
+import {planBroll} from '../editorial-broll.mjs';
+import {checkDocumentClaims} from '../editorial-research.mjs';
 import {choicesIn, planStoryboard} from '../editorial-storyboard.mjs';
 import {applyOps} from '../ops.mjs';
 import {sceneTimes, totalSeconds} from '../timing.mjs';
@@ -438,6 +440,22 @@ const AGAIN = /^\W*(?:(?:do|make) (?:that|it|the same) again|same again|again|on
 /** "make this vertical" asks for a shape, even before there is anything to shape. */
 const SHAPE_ONLY = /^\W*(?:please\s+)?(?:make|turn|convert)\s+(?:this|it)\b[^:\n]{0,40}\b(?:landscape|portrait|vertical|square)\b[^:\n]{0,30}$/i;
 
+const BROLL = /\bb-?roll\b/i;
+const FACTS = /\b(fact[- ]?check|citations?|check (the |my )?(facts|claims))\b/i;
+
+const brollPlan = (doc) => {
+  const {moments, ops, requests} = planBroll(doc);
+  const explanation = `${ops.length} shot(s) can be filled from cleared material already imported; ${requests.length} still need a picture. Nothing unrelated or made up is used.`;
+  return checked(doc, {ops, questions: [], explanation: moments.length ? explanation : 'Every moment already has a picture.', broll: {moments, requests}});
+};
+const factPlan = (doc) => {
+  const {research, citations, problems, ops} = checkDocumentClaims(doc);
+  const open = research.claims.filter((c) => c.status !== 'supported');
+  const explanation = !research.claims.length ? 'No checkable claims were found in the on-screen or spoken words.'
+    : `${research.claims.length} claim(s) found; ${open.length} lack solid evidence. Nothing is assumed to be true.`;
+  return {ops, questions: open.length ? [`Which source backs "${open[0].text.slice(0, 120)}"? Give its text and the exact quote, or cut the claim.`] : [], explanation, research, citations, problems};
+};
+
 /** `context`: a clean editor context (editor.mjs): selection, playheadSeconds, history. */
 export const planOffline = (doc, request, context = {}) => {
   if (!request.trim()) return {ops: [], questions: ['What would you like to make or change?'], explanation: ''};
@@ -448,6 +466,10 @@ export const planOffline = (doc, request, context = {}) => {
     return {...plan, explanation: [`Repeating: "${previous.slice(0, 120)}".`, plan.explanation].filter(Boolean).join(' ')};
   }
   if (!SHAPE_ONLY.test(request) && wantsStoryboard(doc, request)) return checked(doc, storyboard(doc, request));
+
+  const unquoted = request.replace(/"[^"]*"|“[^”]*”/g, '');
+  if (BROLL.test(unquoted)) return brollPlan(doc);
+  if (FACTS.test(unquoted)) return factPlan(doc);
 
   // Quoted text is kept whole so that words inside it are never read as commands.
   const quotes = [];
