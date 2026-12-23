@@ -1,11 +1,12 @@
-// What a final render needs from a person: the storyboard approval when there is a storyboard. No media is made.
+// What a final render needs from a person: the storyboard approval, and a preview approval bound to the outputs. No media is made.
 import assert from 'node:assert/strict';
-import {mkdtempSync, rmSync} from 'node:fs';
+import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {run} from '../engine/cli.mjs';
 import {createEngine} from '../engine/index.mjs';
+import {updateJob} from '../engine/jobs.mjs';
 
 const project = (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), 'df-approval-'));
@@ -45,4 +46,40 @@ test('a piped shell, which is how an agent would call it, cannot approve a story
   const {approval} = await p.engine.getStoryboard(p.id);
   if (!process.stdin.isTTY) await assert.rejects(async () => run(['storyboardApprove', p.id, approval.hash, 'Agent'], p.engine), {code: 'HUMAN_REQUIRED'});
   assert.equal((await p.engine.getStoryboard(p.id)).approval.state, 'draft');
+});
+
+test('an approval covers the shapes that were previewed, at the settings of that revision', (t) => {
+  const p = project(t);
+  const finished = (formats) => {
+    const job = p.engine.requestRender(p.id, {formats});
+    updateJob(p.engine.projectDir(p.id), job.id, {state: 'done'});
+  };
+  p.edit({op: 'updateBrief', changes: {formats: ['landscape', 'vertical']}});
+  finished(['landscape']);
+  const entry = p.preview();
+  assert.deepEqual(entry.outputs.map((o) => [o.quality, o.formats, o.output.width, o.output.height, o.output.fps]), [['final', ['landscape'], 1920, 1080, 30]]);
+  assert.equal(p.final({formats: ['landscape']}).state, 'queued');
+  assert.throws(() => p.final({formats: ['vertical']}), {code: 'APPROVAL_REQUIRED', message: /does not cover vertical/});
+  assert.throws(() => p.final({formats: ['landscape', 'vertical']}), {code: 'APPROVAL_REQUIRED'});
+  finished(['vertical']);
+  p.preview();
+  assert.equal(p.final({formats: ['landscape', 'vertical']}).state, 'queued');
+
+  // Another size is another revision, and the earlier approval stays behind.
+  p.edit({op: 'setExport', resolution: '720p'});
+  assert.throws(() => p.final({formats: ['landscape']}), {code: 'APPROVAL_REQUIRED'});
+});
+
+test('an approval recorded without output settings, or made for other ones, covers no final render', (t) => {
+  const p = project(t);
+  p.preview();
+  const file = path.join(p.engine.projectDir(p.id), 'approvals.json');
+  const [entry] = JSON.parse(readFileSync(file, 'utf8'));
+  const {outputs, ...old} = entry;
+  writeFileSync(file, JSON.stringify([old]));
+  assert.throws(p.final, {code: 'APPROVAL_REQUIRED', message: /approve its preview again/});
+  writeFileSync(file, JSON.stringify([{...entry, outputs: [{...outputs[0], output: {...outputs[0].output, fps: 60}}]}]));
+  assert.throws(p.final, {code: 'APPROVAL_REQUIRED', message: /does not cover/});
+  writeFileSync(file, JSON.stringify([entry]));
+  assert.equal(p.final().state, 'queued');
 });

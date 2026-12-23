@@ -94,7 +94,12 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       return derive({projectDir: projectDir(id), asset, type, options, signal, maxBytes, run: deps.ffmpeg, filters: deps.filters,
         importFile: (file, info) => store.importAsset(id, file, {...info, maxBytes, inspect, scan: deps.scan})});
     },
-    approve: (id, input) => store.approve(id, input),
+    /** By default the approval covers, for the final render, the shapes of the previews that were finished. */
+    approve(id, input) {
+      const {hash} = store.get(id, input.revision);
+      const watched = listJobs(projectDir(id)).filter((j) => j.state === 'done' && j.quality === 'preview' && j.hash === hash).flatMap((j) => j.formats);
+      return store.approve(id, {...input, formats: input.formats ?? (watched.length ? watched : undefined)});
+    },
     isApproved: (id, kind, revision) => store.isApproved(id, kind, revision),
     projectDir,
 
@@ -232,7 +237,7 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
         assertContinuity(project.doc);
         assertStoryboardApproved(projectDir(id), project.doc);
       }
-      if (quality === 'final' && !store.isApproved(id, 'preview', project.revision)) throw new EngineError('APPROVAL_REQUIRED', 'a person must approve the preview of this revision first');
+      if (quality === 'final') store.assertFinalApproved(id, {revision: project.revision, formats: chosen});
       const jobId = createJob(projectDir(id), {projectId: id, revision: project.revision, hash: project.hash, formats: [...new Set(chosen)], quality, media: consented(media), localVoiceOnly});
       if (start) (deps.startWorker ?? startWorker)(projectDir(id), jobId);
       return readJob(projectDir(id), jobId);

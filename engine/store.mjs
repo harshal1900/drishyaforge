@@ -5,7 +5,9 @@ import {chmodSync, constants, copyFileSync, createReadStream, existsSync, lstatS
 import path from 'node:path';
 import {screeningFromEnv} from './assets/screen.mjs';
 import {sanitizeSvg, SVG_LIMITS} from './assets/svg.mjs';
-import {assertValid, emptyDocument, EngineError, ID, SCHEMA_VERSION} from './schema.mjs';
+import {approvalBinding, approvalMatches} from './contracts.mjs';
+import {outputSettings} from './output.mjs';
+import {assertValid, emptyDocument, EngineError, FORMATS, ID, SCHEMA_VERSION} from './schema.mjs';
 import {applyOps, diffDocuments} from './ops.mjs';
 import {normalizeRights} from './assets/rights.mjs';
 
@@ -158,19 +160,46 @@ export const openStore = (dir) => {
       commit(id, revision(id, n).doc, {baseRevision: meta(id).head, summary: `Restored revision ${n}`, ...options});
       return store.get(id);
     },
-    /** Approval belongs to a person and to one exact content hash; any edit leaves it behind. */
-    approve(id, {revision: n, kind, by}) {
+    /**
+     * Approval belongs to a person, to one exact content hash and to the outputs they accepted; any edit leaves it
+     * behind. `formats` are the shapes approved for the final render, by default those the project asks for.
+     */
+    approve(id, {revision: n, kind, by, formats}) {
       const record = revision(id, n);
       if (!['preview', 'final', 'publish'].includes(kind)) throw new EngineError('BAD_REQUEST', 'kind must be preview, final or publish');
       if (record.revision !== meta(id).head) throw new EngineError('STALE_APPROVAL', 'only the current revision can be approved');
       if (typeof by !== 'string' || !by.trim()) throw new EngineError('BAD_REQUEST', 'say who approves');
-      const entry = {kind, revision: record.revision, hash: record.hash, by: by.slice(0, 80), at: now()};
+      const chosen = [...new Set(formats ?? record.doc.brief.formats)].sort();
+      if (!chosen.length || !chosen.every((f) => FORMATS.includes(f))) throw new EngineError('BAD_REQUEST', `choose formats from: ${FORMATS.join(', ')}`);
+      // One binding per shape, each with the size and frame rate the final file will have.
+      const outputs = chosen.map((f) => ({...approvalBinding({revision: record.revision, quality: 'final', formats: [f], hash: record.hash}), output: outputSettings(record.doc, f, 'final')}));
+      const entry = {kind, revision: record.revision, hash: record.hash, by: by.slice(0, 80), at: now(), outputs};
       writeJson(approvalsFile(id), [...approvals(id), entry]);
       return entry;
     },
     isApproved: (id, kind, n) => {
       const record = revision(id, n);
       return approvals(id).some((a) => a.kind === kind && a.hash === record.hash);
+    },
+    /**
+     * Refuses a final render unless a person approved the preview of this revision for every requested shape at the
+     * settings it would be made with. An approval recorded without those settings covers nothing.
+     */
+    assertFinalApproved(id, {revision: n, formats}) {
+      const record = revision(id, n);
+      const given = approvals(id).filter((a) => a.kind === 'preview' && a.hash === record.hash);
+      const bound = given.flatMap((a) => a.outputs ?? []);
+      const uncovered = formats.filter((f) => {
+        const expected = approvalBinding({revision: record.revision, quality: 'final', formats: [f], hash: record.hash});
+        const output = JSON.stringify(outputSettings(record.doc, f, 'final'));
+        return !bound.some((b) => approvalMatches(b, expected) && JSON.stringify(b.output) === output);
+      });
+      if (!given.length) throw new EngineError('APPROVAL_REQUIRED', 'a person must approve the preview of this revision first');
+      if (uncovered.length) {
+        throw new EngineError('APPROVAL_REQUIRED', bound.some((b) => b.revision === record.revision)
+          ? `the approval does not cover ${uncovered.join(', ')} at these output settings; render a preview of that shape and approve it`
+          : 'the approval does not record the outputs of this revision; a person must approve its preview again');
+      }
     },
     /**
      * Copies a file into the project as an immutable source. The original is only read.

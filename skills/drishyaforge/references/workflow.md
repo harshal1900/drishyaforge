@@ -23,7 +23,7 @@ Their terminal needs the same `DRISHYAFORGE_WORKSPACE` as yours, so give them th
 DRISHYAFORGE_WORKSPACE=/path/to/video-workspace node "$DRISHYAFORGE_HOME/engine/cli.mjs" approve <project> preview "Their Name"
 ```
 
-It is bound to the content of that revision. Any edit leaves it behind, so a final render then needs a new preview and approval.
+It is bound to the content of that revision and to the shapes previewed, at its size and frame rate. Any edit leaves it behind, so a final render then needs a new preview and approval.
 
 ## Editing supplied footage
 
