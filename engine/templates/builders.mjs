@@ -97,22 +97,27 @@ const tutorial = (c) => {
 };
 
 const story = (c) => {
-  const ids = Object.keys(c.characters);
-  const who = c.lines.map((line, i) => (ids.includes(line.who) ? line.who : ids[i % ids.length]));
-  for (const line of c.lines) if (line.who && !ids.includes(line.who)) c.warn('UNKNOWN_CHARACTER', `there is no character "${line.who}"; characters are ${ids.join(', ')}`);
-  const cast = ids.filter((id) => who.includes(id));
+  const find = (who) => c.cast.find((m) => m.id === who || m.name.toLowerCase() === String(who).toLowerCase());
+  if (!c.cast.length) { c.need('explain', 'add a character to the project cast'); return; }
+  // Unnamed lines take turns between the first two of the cast.
+  const turns = c.cast.slice(0, 2);
+  const who = c.lines.map((line, i) => (line.who && find(line.who)) || turns[i % turns.length]);
+  for (const line of c.lines) if (line.who && !find(line.who)) c.warn('UNKNOWN_CHARACTER', `there is no character "${line.who}"; characters are ${c.cast.map((m) => m.name).join(', ')}`);
+  const present = c.cast.filter((m) => who.includes(m));
+  const width = 0.88 / present.length;
   c.lines.forEach((line, i) => {
-    const layers = [{id: c.newId('bg'), type: 'color', color: '#1b2547'}, ...cast.map((id, n) => ({
-      id: c.newId('actor'), type: 'character', character: id, speaks: id === who[i],
-      expression: id === who[i] ? line.expression : undefined, pose: id === who[i] ? line.pose : 'rest',
-      box: cast.length > 1 ? {x: 0.06 + n * 0.48, y: 0.28, w: 0.4, h: 0.55} : undefined,
-      // Side by side in every shape: two people talking should not be stacked.
-      formats: cast.length > 1 ? Object.fromEntries(['portrait', 'vertical'].map((f) => [f, {box: {x: 0.04 + n * 0.46, y: 0.34, w: 0.44, h: 0.42}}])) : undefined,
+    const speaker = who[i];
+    const layers = [{id: c.newId('bg'), type: 'color', color: '#1b2547'}, ...present.map((m, n) => ({
+      id: c.newId('actor'), type: 'character', character: m.character, ...(m.inCast ? {actorId: m.id} : {}), speaks: m === speaker,
+      expression: m === speaker ? line.expression : undefined, pose: m === speaker ? line.pose : 'rest',
+      box: present.length > 1 ? {x: round(0.06 + n * width), y: 0.28, w: round(width * 0.9), h: 0.55} : undefined,
+      // Side by side in every shape: people talking should not be stacked.
+      formats: present.length > 1 ? Object.fromEntries(['portrait', 'vertical'].map((f) => [f, {box: {x: round(0.04 + n * (0.92 / present.length)), y: 0.34, w: round(0.88 / present.length), h: 0.42}}])) : undefined,
     }))];
     if (line.title) layers.push(words(c, 'title', line.title, {box: {x: 0.1, y: 0.07, w: 0.8, h: 0.16}}));
-    const said = speech(c, line, {voice: c.characters[who[i]].voice});
-    if (!c.asCaption) layers.push(words(c, 'callout', `${c.characters[who[i]].name}: ${line.text}`.slice(0, 500), {box: {x: 0.1, y: 0.06, w: 0.8, h: 0.2}}));
-    c.scene({role: line.role ?? (i === c.lines.length - 1 ? 'payoff' : 'explain'), duration: seconds(c, line), layers, narration: said});
+    const said = speech(c, line, {...(speaker.voice ? {voice: speaker.voice} : {}), ...(speaker.inCast ? {speakerId: speaker.id} : {})});
+    if (!c.asCaption) layers.push(words(c, 'callout', `${speaker.name}: ${line.text}`.slice(0, 500), {box: {x: 0.1, y: 0.06, w: 0.8, h: 0.2}}));
+    c.scene({role: line.role ?? (i === c.lines.length - 1 ? 'payoff' : 'explain'), duration: seconds(c, line), ...(speaker.inCast ? {speakerId: speaker.id} : {}), layers, narration: said});
   });
 };
 
