@@ -79,3 +79,6 @@ Six workers run in the reused worktrees: core/continuity/approvals (`editorial`)
 - `f1be534` packaging merged: package config and SDK, manual `acceptance.yml` (media moved out of `ci.yml`), setup/doctor tests, docs. SDK methods added for the new routes.
 - `84d1282` editing merged: continuous speed ramps, grading/blend/masks drawn, framing and stabilisation tracks, LUT derive, aligned lip-sync. 136 targeted tests, tsc and package validation pass.
 - Still running: assets/rights. Then independent review.
+- `012c664` assets merged: catalogue filled by imports, font/atlas checks, quarantine, rig and voice rights, consent records. All six workstreams are in. 350 tests in the 78 affected files, tsc and package validation pass.
+- Behaviour changes to tell users: unlicensed rigs and service voices without stated terms block final renders until confirmed; final renders need a storyboard approval (when there is one) and a preview approval bound to the outputs.
+- Next: independent review, then remaining partial rows. Publishing main to GitHub is the owner's step; CI has not run on anything after `9a58c25`.
