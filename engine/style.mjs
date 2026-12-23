@@ -36,3 +36,5 @@ export const RESOLUTIONS = [
 export const RESOLUTION_IDS = RESOLUTIONS.map((r) => r.id);
 export const FRAME_RATES = [24, 25, 30, 60];
 export const resolutionScale = (id) => RESOLUTIONS.find((r) => r.id === id)?.scale ?? 1;
+
+export const EASINGS = ['linear', 'easeIn', 'easeOut', 'easeInOut', 'spring'];

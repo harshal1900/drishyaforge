@@ -2,7 +2,7 @@
 // A document is plain JSON: brief, assets, a scene-based timeline, audio tracks and transcripts.
 // Field reference: docs/ARCHITECTURE.md.
 
-import {CAPTION_POSITIONS, FONT_IDS, FONT_WEIGHTS, FRAME_RATES, isColor, RESOLUTION_IDS, TEXT_ALIGNS, TEXT_SIZE} from './style.mjs';
+import {CAPTION_POSITIONS, EASINGS, FONT_IDS, FONT_WEIGHTS, FRAME_RATES, isColor, RESOLUTION_IDS, TEXT_ALIGNS, TEXT_SIZE} from './style.mjs';
 import {castProblems} from './rig.mjs';
 import {sceneryProblems} from './rig-stage.mjs';
 import {AUDIO_TRACK_KINDS, CAMERA_SHOTS, MOTION_CHANNELS, VISEME_SYLLABLES} from './contracts.mjs';
@@ -15,7 +15,7 @@ export const STYLES = ['creator', 'restrained', 'cinematic', 'warm-commercial'];
 export const LAYER_TYPES = ['video', 'image', 'color', 'text', 'title', 'kinetic', 'callout', 'lowerThird', 'cta', 'endCard', 'diagram', 'particles', 'character', 'logo'];
 export const SHOT_ROLES = ['hook', 'establishing', 'hero', 'detail', 'action', 'lifestyle', 'explain', 'demo', 'payoff', 'reveal', 'cta'];
 export const TRANSITIONS = ['cut', 'fade', 'slide', 'zoom', 'wipe', 'crossfade'];
-export const EASINGS = ['linear', 'easeIn', 'easeOut', 'easeInOut', 'spring'];
+export {EASINGS};
 export const ANIMATIONS = ['none', 'fade', 'rise', 'slideLeft', 'slideRight', 'pop', 'zoomIn', 'zoomOut', 'typewriter', 'wordByWord', 'mask'];
 export const NARRATION_MODES = ['original', 'recorded', 'tts', 'none'];
 export const DELIVERIES = ['conversational', 'quiet', 'whisper', 'excited', 'serious', 'sad', 'emphatic'];

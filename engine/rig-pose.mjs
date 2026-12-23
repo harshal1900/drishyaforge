@@ -1,6 +1,6 @@
 // Pose runtime: what an actor, prop and camera are doing at a time, as pure functions of the scene. The same scene and
 // time always give the same pose. It is 2D keyframe interpolation: no physics, tracking or motion capture.
-import {EASINGS} from './schema.mjs';
+import {EASINGS} from './style.mjs';
 
 const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 const lerp = (a, b, p) => a + (b - a) * p;
