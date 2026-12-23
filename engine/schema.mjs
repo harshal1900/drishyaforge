@@ -326,6 +326,8 @@ export const validateDocument = (doc) => {
     const p = `audio.tracks.${i}`;
     if (!need(isObject(track), p, 'must be an object')) continue;
     need(ID.test(track?.id ?? '') && !trackIds.has(track.id), `${p}.id`, 'needs a unique track id');
+    // Stems are chosen by kind or by one track's id, so an id must not also name a kind or another sound.
+    need(![...AUDIO_TRACK_KINDS, 'narration', 'source', ...[...(doc.audio.music ?? []), ...(doc.audio.sfx ?? [])].map((t) => t?.id)].includes(track?.id), `${p}.id`, 'is already the name of a sound kind or another sound');
     trackIds.add(track.id);
     oneOf(track.kind, AUDIO_TRACK_KINDS, `${p}.kind`);
     if (track.assetId) assetOf(track.assetId, ['audio'], `${p}.assetId`);

@@ -110,7 +110,7 @@ IDs (not individually mappable): CLD-02–CLD-10.
 | Requirement bullet | Status | Source and symbols | Entry point | Tests | Remaining | Acceptance |
 | --- | --- | --- | --- | --- | --- | --- |
 | Headless setup, doctor, container, devcontainer | partial | `integrations/cloud/scripts/df-cloud-setup.sh`, `integrations/cloud/scripts/df-cloud-doctor.sh`, `integrations/cloud/Dockerfile`, `.devcontainer/devcontainer.json`; `test/cloud.test.mjs` | manual | none | Static tests only; container and script builds NOT RUN | not started |
-| Manual workflow with chosen scenario and format; cheap CI only on push | complete | `.github/workflows/ci.yml`; `integrations/cloud/workflows/acceptance.yml`; `.github/workflows/acceptance.yml` (manual, media off by default) | `ci.yml` dispatch | none | Never dispatched; NOT RUN | not started |
+| Manual workflow with chosen scenario and format; cheap CI only on push | complete | `.github/workflows/ci.yml`; `.github/workflows/acceptance.yml` (manual, media off by default) | `ci.yml` dispatch | none | Never dispatched; NOT RUN | not started |
 | Colab and Kaggle notebooks; generic cloud agent workflow | partial | `integrations/cloud/colab/drishyaforge_acceptance.ipynb`, `integrations/cloud/kaggle/drishyaforge_acceptance.ipynb`; `docs/CLOUD_ACCEPTANCE.md`; `test/cloud.test.mjs` | user-run cells | `test/docs.test.mjs` (links only) | Execution NOT RUN | not started |
 
 ## §11 Safety and docs

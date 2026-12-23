@@ -21,7 +21,7 @@ const ordered = (env, configured, enabled) => {
 };
 
 export const createSpeaker = (options = {}) => {
-  const {env = process.env, cacheDir, ledgerDir, chain, billing, fetch, sleep, signal, now = () => new Date().toISOString()} = options;
+  const {env = process.env, cacheDir, ledgerDir, chain, billing, fetch, sleep, signal, permit, now = () => new Date().toISOString()} = options;
   const limits = limitsFromEnv(env);
   // Voices a person enabled in this process (engine/audio/voice.mjs) come after the configured services, unless
   // DRISHYAFORGE_VOICE_PROVIDERS names one, which then keeps its place in the order.
@@ -51,6 +51,10 @@ export const createSpeaker = (options = {}) => {
   const voiced = (rights, provider, voice) => ({...rights, voice, ...(isPersonalVoice(env, provider.id, voice) ? {voiceType: 'cloned'} : {})});
 
   const record = async (provider, take) => {
+    // A real person's voice with no consent on record is refused before anything is sent or charged.
+    if (permit && isPersonalVoice(env, provider.id, take.voice) && !permit(`voice:${provider.id}:${take.voice}`)) {
+      throw new EngineError('RIGHTS_REFUSED', `no recorded consent for this person's voice (voice:${provider.id}:${take.voice}); a person records it`);
+    }
     const known = path.join(cacheDir, `${keyOf(provider, take)}.json`);
     if (existsSync(known)) {
       const saved = JSON.parse(readFileSync(known, 'utf8'));
@@ -96,7 +100,7 @@ export const createSpeaker = (options = {}) => {
           if (attempt.speed !== speed) warnings.push({code: 'SPEED_LIMITED', message: `${provider.id} allows speed ${provider.speed.min} to ${provider.speed.max}; ${attempt.speed} was used`});
           return {take: {...take, delivery: attempt.delivery}, warnings};
         } catch (error) {
-          if (signal?.aborted || error.code === 'CANCELLED' || !(error instanceof EngineError)) throw error;
+          if (signal?.aborted || error.code === 'CANCELLED' || error.code === 'RIGHTS_REFUSED' || !(error instanceof EngineError)) throw error;
           if (GIVE_UP.has(error.code) || error.status === 401 || error.status === 403) dead.add(provider.id);
           failure = error;
           warnings.push({code: 'VOICE_FALLBACK', message: `${provider.id} was not used: ${error.message}`});
