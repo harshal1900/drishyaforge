@@ -84,6 +84,7 @@ All paths start with `/api/v1`. `:p` is a project id, `:j` a job id.
 | `POST /projects/:p/generate/jobs/:jobId` | `{consent?}` | looks once at a pending video; imports it when finished |
 | `POST /projects/:p/jobs/:j/cancel` | `{}` | job |
 | `POST /projects/:p/jobs/:j/retry` | `{mediaConsent?, maxMediaUsd?}` (consent is asked again) | new job, `resumedFrom` the old one |
+| `GET /projects/:p/jobs/:j/qa` | | `{jobId, revision, hash, current, valid, changed, report}` |
 | `GET /projects/:p/jobs/:j/files/:name?download=1` | | rendered file |
 | `POST /projects/:p/approvals` | `{kind, revision, hash, by?, confirm}` | project; needs a finished render of that revision |
 | `GET /projects/:p/export/:file?revision=n` | | `captions.srt`, `captions.vtt`, `transcript.txt`, `credits.txt` or `manifest.json` |

@@ -318,6 +318,7 @@ export const ROUTES = [
     if (ACTIVE(job) || job.state === 'done') fail('BAD_REQUEST', 'only a failed, cancelled or stopped render can be retried');
     return startRender(ctx, id, {formats: job.formats, quality: job.quality, revision: job.revision, resume: jobId, media: mediaConsent === true ? {consent: true, maxUsd: maxMediaUsd ?? 0} : undefined});
   }),
+  route('GET', `projects/${P}/jobs/${P}/qa`, (ctx, id, jobId) => ctx.engine.getJobQa(id, jobId)),
   route('GET', `projects/${P}/jobs/${P}/files/${P}`, async (ctx, id, jobId, name) => {
     const file = ctx.engine.artifactPath(id, jobId, name);
     const target = confined(ctx.engine.projectDir(id), file);

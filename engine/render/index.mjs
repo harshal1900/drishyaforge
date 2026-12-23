@@ -3,7 +3,7 @@
 import {randomBytes} from 'node:crypto';
 import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
-import {assertDeliverable, obligationsText} from '../assets/gate.mjs';
+import {assertDeliverable, deliverableReport, obligationsText} from '../assets/gate.mjs';
 import {creditsText} from '../assets/rights.mjs';
 import {planRenderAudio} from '../audio/render-plan.mjs';
 import {chapterManifest} from '../chapters.mjs';
@@ -96,9 +96,8 @@ export const render = async (options, deps = {}) => {
     // A final export is refused while any used asset is not cleared for the intended use. Previews are free.
     // Confirmations are written by a person, through the CLI or the authenticated API, next to the project.
     const confirmed = path.join(projectDir, 'rights-confirmations.json');
-    const rights = quality === 'final' ? assertDeliverable(doc, {
-      use: doc.brief.intendedUse ?? 'commercial', confirmations: existsSync(confirmed) ? JSON.parse(readFileSync(confirmed, 'utf8')) : [],
-    }) : undefined;
+    const clearance = {use: doc.brief.intendedUse ?? 'commercial', confirmations: existsSync(confirmed) ? JSON.parse(readFileSync(confirmed, 'utf8')) : []};
+    const rights = quality === 'final' ? assertDeliverable(doc, clearance) : undefined;
     // The composition refuses this too, but only once every line has been recorded, perhaps by a paid voice.
     const unready = quality === 'final' ? cinematicProblems(doc) : [];
     if (unready.length) throw new EngineError('NOT_READY', `not ready for a final render: ${unready.map((p) => p.message).join('; ')}`, unready);
@@ -343,7 +342,7 @@ export const render = async (options, deps = {}) => {
     if (rights) await text('obligations.txt', 'credits', obligationsText(rights));
     const manifest = {
       schemaVersion: 1, documentHash: contentHash(doc), engine, quality, formats,
-      output: Object.fromEntries(formats.map((f) => [f, outputSettings(timed, f, quality)])),
+      output: Object.fromEntries(formats.map((f) => [f, outputSettings(timed, f, quality)])), encoding: settings,
       fps: timed.timeline.fps, frames: totalFrames(timed), seconds: totalSeconds(timed), loudness: sound.loudness, chapterMarks: marks.length, scenes: record, joins, warnings,
       assets: usedAssets(doc).map((a) => ({id: a.id, sha256: hashes[a.id], rights: a.rights ?? {status: 'unverified'}})),
       files: artifacts,
@@ -351,7 +350,8 @@ export const render = async (options, deps = {}) => {
     };
     await text('manifest.json', 'manifest', JSON.stringify(manifest, null, 2) + '\n');
     onProgress({step: 'qa', fraction: 0.97});
-    const report = await step(() => inspectRender({outDir, doc: timed, manifest, artifacts, revision: options.revision, probe: d.ffprobe, ffmpeg: d.ffprobe ? d.ffmpeg : undefined, signal: control.signal}));
+    const report = await step(() => inspectRender({outDir, doc: timed, manifest, artifacts, revision: options.revision, probe: d.ffprobe, ffmpeg: d.ffprobe ? d.ffmpeg : undefined, signal: control.signal,
+      deliverable: rights ?? deliverableReport(doc, clearance)}));
     await text('qa.json', 'qa', JSON.stringify(report, null, 2) + '\n');
     pruneCache(cacheDir, {maxBytes: options.cacheMaxBytes ?? (Number(process.env.DRISHYAFORGE_CACHE_MAX_BYTES) || undefined)});
     onProgress({step: 'done', fraction: 1});

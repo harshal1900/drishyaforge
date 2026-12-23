@@ -263,6 +263,8 @@ export const TOOLS = [
       cancelled(signal);
       return engine.requestRender(projectId, {resume: jobId});
     }),
+  tool('job_qa', 'Technical checks of a finished render, bound to its revision and files. valid:false means they no longer describe these files; current:false means the project has changed since. Watching and listening remain the person\'s job.', {projectId: id, jobId: id},
+    ({projectId, jobId}, {engine}) => engine.getJobQa(projectId, jobId), read),
   tool('layout_get', 'Where each layer sits on screen at a moment, computed without rendering.',
     {projectId: id, format: z.enum(FORMATS), time: z.number().min(0).default(0), revision: revision.optional()},
     async ({projectId, format, time, revision: n}, {engine}) => {

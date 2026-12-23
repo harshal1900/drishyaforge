@@ -16,6 +16,7 @@ df approve <project> <preview|final|publish> <your name>   (a person runs this)
 df render <project> <preview|final> <format>...
 df jobs <project> | job <project> <jobId> | cancel <project> <jobId>
 df retry <project> <jobId>                queue a stopped or failed render again
+df qa <project> <jobId>                   technical checks of a finished render, and whether they still hold
 df transcript <project> <assetId> <file.srt|vtt|json>
 df cuts <project> <assetId>              propose jump cuts from the transcript
 df template <project> <templateId> [script.txt] [assetId...]
@@ -112,6 +113,7 @@ export const run = async (argv, engine = createEngine()) => {
     job: () => engine.getJob(a, b),
     cancel: () => engine.cancelJob(a, b),
     retry: () => engine.requestRender(a, {resume: b}),
+    qa: () => engine.getJobQa(a, b),
     transcript: async () => {
       const {transcriptOps} = await import('./media/transcript.mjs');
       return engine.applyEdit(a, transcriptOps(b, readFileSync(rest[0], 'utf8'), rest[0].split('.').pop().toLowerCase()), {author});

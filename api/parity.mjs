@@ -69,6 +69,7 @@ export const CAPABILITIES = [
   row('render.status', {cli: ['jobs', 'job'], rest: ['GET projects/:id/jobs'], mcp: ['job_list', 'job_status']}),
   row('render.cancel', {cli: ['cancel'], rest: ['POST projects/:id/jobs/:id/cancel'], mcp: ['job_cancel']}),
   row('render.retry', {cli: ['retry'], rest: ['POST projects/:id/jobs/:id/retry'], mcp: ['job_retry']}),
+  row('render.qa', {cli: ['qa'], rest: ['GET projects/:id/jobs/:id/qa'], mcp: ['job_qa']}),
   row('artifact.read', {rest: ['GET projects/:id/jobs/:id/files/:id'], mcp: ['export_list', 'download_url_create'], why: {cli: 'the files are already on disk'}}),
   row('text.export', {rest: ['GET projects/:id/export/:file'], why: {cli: GAP, mcp: GAP}}),
   row('approve', {cli: ['approve'], rest: ['POST projects/:id/approvals'], why: {mcp: APPROVAL}}),

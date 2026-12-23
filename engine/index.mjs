@@ -2,7 +2,7 @@
 import {existsSync, readFileSync, statSync} from 'node:fs';
 import path from 'node:path';
 import {cancelJob, createJob, listJobs, readJob, resumeJob, startWorker} from './jobs.mjs';
-import {openStore, writeJson} from './store.mjs';
+import {hashFile, openStore, writeJson} from './store.mjs';
 import {sourceTimeMap} from './timing.mjs';
 import {checkDisk, checkQuota, folderBytes, limitsFromEnv} from './limits.mjs';
 import {CLIENT_OPERATIONS} from './ops.mjs';
@@ -248,6 +248,23 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
     },
     getJob: (id, jobId) => readJob(projectDir(id), jobId),
     listJobs: (id) => listJobs(projectDir(id)),
+    /**
+     * A finished job's QA report, checked against what it claims to describe. `valid` needs the job's revision and
+     * unchanged files; `current` says whether that revision is still the latest.
+     */
+    async getJobQa(id, jobId) {
+      const job = readJob(projectDir(id), jobId);
+      const folder = path.join(projectDir(id), 'exports', jobId);
+      if (job.state !== 'done' || !existsSync(path.join(folder, 'qa.json'))) throw new EngineError('NOT_FOUND', 'this job has no QA report');
+      const report = JSON.parse(readFileSync(path.join(folder, 'qa.json'), 'utf8'));
+      const changed = [];
+      for (const {name, sha256} of report.files ?? []) {
+        const file = path.join(folder, path.basename(name));
+        if (!existsSync(file) || await hashFile(file) !== sha256) changed.push(name);
+      }
+      const bound = report.revision === job.revision && report.documentHash === job.hash;
+      return {jobId, revision: job.revision, hash: job.hash, current: store.get(id).hash === job.hash, valid: bound && !changed.length, changed, report};
+    },
     cancelJob: (id, jobId) => cancelJob(projectDir(id), jobId),
     /** The absolute path of a finished artifact, only if it really belongs to this project's job. */
     artifactPath(id, jobId, name) {
