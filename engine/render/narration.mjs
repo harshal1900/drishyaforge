@@ -95,14 +95,21 @@ export const addNarration = async ({doc, workDir, stageDir, files, synthesize, s
   };
 
   const done = new Set(), services = new Set();
+  // Takes used, by service; `estimatedUsd` is for takes made now and is null when a price is not configured.
+  const usage = {providers: {}, localLines: 0, localReused: 0};
   if (speaker.providers.length) {
     for (const {scene, line} of lines) {
+      const quoted = speaker.estimate?.(direction(line, doc.brief)).usd ?? null;
       const {take, warnings: notes} = await speaker.speak(direction(line, doc.brief));
       warnings.push(...notes);
       if (!take) continue;
       attach(scene.id, line.id, take.file, path.basename(take.file), take.seconds, take.rights);
       done.add(line.id);
       services.add(take.provider);
+      const count = usage.providers[take.provider] ??= {lines: 0, reused: 0, estimatedUsd: 0};
+      count.lines++;
+      if (take.reused) count.reused++;
+      else count.estimatedUsd = quoted === null || count.estimatedUsd === null ? null : count.estimatedUsd + quoted;
     }
     if (done.size) warnings.push({code: 'AI_VOICE', message: `narration was synthesised by ${[...services].join(', ')} (an AI-generated voice; label it where required)`});
   }
@@ -121,6 +128,8 @@ export const addNarration = async ({doc, workDir, stageDir, files, synthesize, s
     if (!take) continue;
     attach(scene.id, line.id, take.file, take.name, take.seconds);
     done.add(line.id);
+    usage.localLines++;
+    usage.localReused++;
   }
 
   const request = ttsRequest(doc, {skip: done, substitute});
@@ -144,8 +153,9 @@ export const addNarration = async ({doc, workDir, stageDir, files, synthesize, s
       if (!take || !/^[\w.-]+\.wav$/.test(take.file) || !(take.seconds > 0)) throw new EngineError('TTS_FAILED', `no recording for line "${lineId}"`);
       const kept = cache.put(wanted.get(lineId), path.join(dir, take.file), take);
       attach(sceneId, lineId, kept.file, kept.name, kept.seconds);
+      usage.localLines++;
     }
   }
   // One notice per distinct problem, not one per line.
-  return {doc: copy, warnings: [...new Map(warnings.map((w) => [`${w.code} ${w.message}`, w])).values()]};
+  return {doc: copy, warnings: [...new Map(warnings.map((w) => [`${w.code} ${w.message}`, w])).values()], usage};
 };

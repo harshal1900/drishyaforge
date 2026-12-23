@@ -23,7 +23,7 @@ import {acquire} from './lock.mjs';
 import {inspectRender} from './qa.mjs';
 import {addNarration} from './narration.mjs';
 import {checkRequest, stageAssets, usedAssets} from './preflight.mjs';
-import {defaultConcurrency, stopwatch} from './resources.mjs';
+import {defaultConcurrency, stopwatch, usageMeter} from './resources.mjs';
 import {COPY_VIDEO, copyProblem, reencodeVideo} from './streams.mjs';
 
 // Preview draws at 0.6 of full size: every shape still has even sides, which H.264 needs.
@@ -66,7 +66,7 @@ export const render = async (options, deps = {}) => {
   // A final render is drawn at the document's chosen resolution; a preview is always small.
   const settings = {...QUALITY[quality], scale: renderScale(doc, quality)};
   const concurrency = options.concurrency ?? (Number(process.env.DRISHYAFORGE_CONCURRENCY) || defaultConcurrency());
-  const watch = stopwatch();
+  const watch = stopwatch(), used = usageMeter();
   const timeoutMs = options.timeoutMs ?? (Number(process.env.DRISHYAFORGE_RENDER_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS);
 
   const control = new AbortController();
@@ -104,7 +104,7 @@ export const render = async (options, deps = {}) => {
     if (unready.length) throw new EngineError('NOT_READY', `not ready for a final render: ${unready.map((p) => p.message).join('; ')}`, unready);
     const {files, hashes} = await step(() => stageAssets(projectDir, usedAssets(doc), stageDir));
 
-    let timed = doc, warnings = [];
+    let timed = doc, warnings = [], voiceUse = {providers: {}, localLines: 0, localReused: 0};
     if (doc.brief.narration?.mode === 'tts') {
       onProgress({step: 'narration', fraction: 0.02});
       // The recorder reads and writes fixed names in cache/tts, so one render of a project records at a time.
@@ -112,7 +112,9 @@ export const render = async (options, deps = {}) => {
       const recording = addNarration({doc, workDir: path.join(cacheDir, 'tts'), stageDir, files, synthesize: d.synthesize, signal: control.signal, localOnly: options.localVoiceOnly});
       // Let go when the recorder has stopped, which after a cancellation can be later than this render gives up.
       recording.then(release, release);
-      ({doc: timed, warnings} = await step(() => recording));
+      let usage;
+      ({doc: timed, warnings, usage} = await step(() => recording));
+      voiceUse = usage ?? voiceUse;
     }
     const laid = layoutNarration(timed);
     timed = laid.doc;
@@ -324,6 +326,10 @@ export const render = async (options, deps = {}) => {
     if (existsSync(path.join(cacheDir, 'stills'))) tidy(path.join(cacheDir, 'stills'), stills);
 
     onProgress({step: 'package', fraction: 0.95});
+    // Closed before the figures are read, so the browser's processor time is among the finished children's.
+    const rendererStarted = !!renderer;
+    await renderer?.close().catch(() => {});
+    renderer = undefined;
     const cues = cuesFor(timed);
     // Sidecar files are written even when captions are not drawn on the picture.
     const spoken = cues.length ? cues : cuesFor({...timed, brief: {...timed.brief, captions: {enabled: true}}});
@@ -341,7 +347,7 @@ export const render = async (options, deps = {}) => {
       fps: timed.timeline.fps, frames: totalFrames(timed), seconds: totalSeconds(timed), loudness: sound.loudness, chapterMarks: marks.length, scenes: record, joins, warnings,
       assets: usedAssets(doc).map((a) => ({id: a.id, sha256: hashes[a.id], rights: a.rights ?? {status: 'unverified'}})),
       files: artifacts,
-      metrics: {...watch.read(), concurrency, rendererStarted: !!renderer, segments: record.length, segmentsReused: record.filter((r) => r.reused).length},
+      metrics: {...watch.read(), ...used(), voice: voiceUse, concurrency, rendererStarted, segments: record.length, segmentsReused: record.filter((r) => r.reused).length},
     };
     await text('manifest.json', 'manifest', JSON.stringify(manifest, null, 2) + '\n');
     onProgress({step: 'qa', fraction: 0.97});
