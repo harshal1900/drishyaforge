@@ -60,6 +60,8 @@ export const rightsDetail = (rights, {commercial = true, modify = true, redistri
     refuse('record', 'evidence of the licence (a page or note, with the date it was checked) is missing');
   }
   if (id !== 'OWNED' && !text(rights.sourcePage)) refuse('record', 'the source page is missing');
+  // A licence that has run out, or whose end cannot be read, is corrected rather than confirmed away.
+  if (rights.expiresAt !== undefined && !(Date.parse(rights.expiresAt) > Date.now())) refuse('record', `the licence expired or its end date is not a date (${String(rights.expiresAt).slice(0, 40)})`);
 
   if (id === 'CUSTOM') {
     for (const [key, wanted] of Object.entries({commercial, modify, redistribute})) {

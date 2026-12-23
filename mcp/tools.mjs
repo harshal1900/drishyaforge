@@ -20,6 +20,8 @@ const rights = z.strictObject({
   status: z.enum(['unverified', 'owned', 'licensed', 'public-domain']),
   license: line.optional(), version: line.optional(), creator: line.optional(), source: line.optional(), sourceUrl: line.optional(),
   attribution: line.optional(), evidence: line.optional(),
+  expiresAt: line.optional().describe('The date the licence ends, when it has one'),
+  voiceType: z.enum(['synthetic', 'cloned', 'user']).optional().describe('For speech: cloned or user (a real person\'s own voice) needs that person\'s consent before a final render'),
 }).describe('Only what the person told you or a source actually states. Never infer or invent a licence.');
 
 const editorContext = z.strictObject({
@@ -120,6 +122,13 @@ export const TOOLS = [
       const {searchAssets, openCatalog} = await need(load, 'assets', 'searchAssets');
       return searchAssets(query, {kind, limit, signal, catalog: openCatalog?.(ws('assets'))});
     }, {...read, openWorldHint: true}),
+
+  tool('catalog_add', 'Import a catalogued item (from asset_search) into a project with the rights recorded for it. Creates a new revision.',
+    {projectId: id, key: z.string().min(1).max(300).describe('The item\'s sha256 or provider item id')},
+    async ({projectId, key}, {engine}) => {
+      const {asset, project, reused} = await engine.addFromCatalog(projectId, key);
+      return {asset, revision: project.revision, reused};
+    }),
 
   tool('provider_status', 'Which outside voice, music, stock, picture and video services the person configured, their limits and what has been spent. No keys are shown.', {},
     async (_, context) => (await service(context)).status(), read),

@@ -1,5 +1,5 @@
 // The one programmatic API. CLI, MCP server and REST API call this and hold no engine logic of their own.
-import {existsSync, readFileSync} from 'node:fs';
+import {constants, copyFileSync, existsSync, mkdirSync, readFileSync} from 'node:fs';
 import path from 'node:path';
 import {cancelJob, createJob, listJobs, readJob, startWorker} from './jobs.mjs';
 import {openStore, writeJson} from './store.mjs';
@@ -39,7 +39,11 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
   const inspect = deps.inspect ?? (async (file) => (await import('./media/probe.mjs')).probe(file));
   // One-way: once an engine serves remote clients, every import it makes needs a scanner.
   let strict = remote;
-  const take = (id, file, options) => store.importAsset(id, file, {...options, inspect, scan: deps.scan, requireScanner: strict});
+  const take = async (id, file, {derived = false, ...options} = {}) => {
+    const result = await store.importAsset(id, file, {...options, inspect, scan: deps.scan, requireScanner: strict});
+    if (!derived) await remember(id, result);
+    return result;
+  };
 
   /** Planners propose against the head; applying uses the `baseRevision` returned here. */
   const onHead = (id, plan) => { const project = store.get(id); return Promise.resolve(plan(project.doc, project)).then((result) => ({baseRevision: project.revision, ...result})); };
@@ -54,6 +58,26 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
   const held = () => {
     if (!catalogDir) throw new EngineError('NOT_AVAILABLE', 'this engine has no asset catalogue');
     return import('./assets/catalog.mjs').then((m) => m.openCatalog(catalogDir));
+  };
+  /**
+   * Every import is remembered in the catalogue with a copy of the file, so it can be found and used again. The same
+   * bytes are kept once. A catalogue that cannot be written does not undo the import.
+   */
+  const remember = async (id, {asset, reused}) => {
+    if (!catalogDir || reused || asset.kind === 'document') return;
+    try {
+      const file = `files/${asset.sha256.slice(0, 32)}${path.extname(asset.file)}`;
+      const target = path.join(catalogDir, file);
+      if (!existsSync(target)) {
+        mkdirSync(path.dirname(target), {recursive: true});
+        copyFileSync(path.join(projectDir(id), asset.file), target, constants.COPYFILE_FICLONE);
+      }
+      const {expiresAt} = asset.rights;
+      (await held()).add({kind: asset.kind, title: asset.rights.title ?? asset.name, file, sha256: asset.sha256, rights: asset.rights,
+        ...(Date.parse(expiresAt) > 0 ? {expiresAt} : {})});
+    } catch (error) {
+      console.error(`the asset catalogue was not updated: ${error.message}`);
+    }
   };
   const confirmationsFile = (id) => path.join(projectDir(id), 'rights-confirmations.json');
   const confirmationsOf = (id) => (existsSync(confirmationsFile(id)) ? JSON.parse(readFileSync(confirmationsFile(id), 'utf8')) : []);
@@ -90,14 +114,25 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
     listQuarantine: async (id) => (await import('./assets/quarantine.mjs')).listQuarantine(projectDir(id)),
     /** A person's deletion, like the catalogue's. */
     purgeQuarantine: async (id) => ({removed: (await import('./assets/quarantine.mjs')).purgeQuarantine(projectDir(id))}),
-    setAssetRights: (id, assetId, rights, options) => store.setAssetRights(id, assetId, rights, options),
+    setAssetRights(id, assetId, rights, options) {
+      const project = store.setAssetRights(id, assetId, rights, options);
+      const asset = project.doc.assets.find((a) => a.id === assetId);
+      if (catalogDir && asset?.sha256) import('./assets/catalog.mjs').then((m) => m.openCatalog(catalogDir).setRights(asset.sha256, asset.rights)).catch((error) => console.error(error.message));
+      return project;
+    },
+    /** Imports a catalogued file into a project with the rights recorded for it. `key` is its hash or provider item id. */
+    async addFromCatalog(id, key) {
+      const {item, file} = (await held()).fileOf(key);
+      if (!file) throw new EngineError('ASSET_MISSING', 'the catalogue holds no file for this item; import it again');
+      return take(id, file, {rights: item.rights, origin: 'catalog', name: `${String(item.title).replace(/\.[a-z0-9]{1,5}$/i, '')}${path.extname(file)}`});
+    },
     /** New working media from an asset (see media/derive.mjs). Runs FFmpeg, one job at a time. */
     async deriveAsset(id, assetId, {type, options} = {}, {signal, maxBytes} = {}) {
       const asset = store.get(id).doc.assets.find((a) => a.id === assetId);
       if (!asset) throw new EngineError('NOT_FOUND', 'no such asset');
       const {derive} = await import('./media/derive.mjs');
       return derive({projectDir: projectDir(id), asset, type, options, signal, maxBytes, run: deps.ffmpeg, filters: deps.filters,
-        importFile: (file, info) => take(id, file, {...info, maxBytes})});
+        importFile: (file, info) => take(id, file, {...info, maxBytes, derived: true})});
     },
     approve: (id, input) => store.approve(id, input),
     isApproved: (id, kind, revision) => store.isApproved(id, kind, revision),
