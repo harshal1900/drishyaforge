@@ -121,6 +121,22 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       const {revision, doc} = store.get(id);
       return {revision, ...checkContinuity(doc)};
     },
+    /**
+     * A new project from a legacy episode folder (see legacy.mjs), built with ordinary operations. The episode is only
+     * read. The folder is on this computer, so only the person's own command line offers this.
+     */
+    async importEpisode(folder, {name} = {}) {
+      const episode = (await import('./legacy.mjs')).readEpisode(folder);
+      const {id} = store.create(migrateDocument({name: name ?? episode.name, brief: episode.brief}));
+      const assetIds = {}, failed = [];
+      for (const {key, file} of episode.media) {
+        try {
+          assetIds[key] = (await store.importAsset(id, file, {inspect, scan: deps.scan, origin: 'legacy episode'})).asset.id;
+        } catch (error) { failed.push(`picture "${path.basename(file)}" was not imported: ${error.message}`); }
+      }
+      const {revision} = store.apply(id, episode.build(assetIds), {summary: 'Imported a legacy episode'});
+      return {projectId: id, revision, unmapped: [...episode.unmapped(), ...failed], sources: episode.sources};
+    },
     /** With no sources, claims or script, checks the project's own words against its recorded research. */
     checkResearch: (id, {sources, claims, script} = {}) => onHead(id, async (doc) => {
       const research = await import('./editorial-research.mjs');
