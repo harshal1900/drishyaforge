@@ -5,3 +5,4 @@ export {planMix, trackGain} from './plan.mjs';
 export {BUNDLED_FILTERS, cleanupFilter, derivedAudioArgs, loudnormFilter, measureArgs, parseLoudnorm} from './filters.mjs';
 export {previewLine, previewPlan} from './preview.mjs';
 export {alignWords, mouthCues, parseTimings} from './word-timings.mjs';
+export {detectFilters, ffmpegMixArgs, gainExpression, mixDocumentArgs, parseFilterList, stemNames} from './ffmpeg-mix.mjs';

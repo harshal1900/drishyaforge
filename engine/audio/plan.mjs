@@ -62,16 +62,34 @@ export const planMix = (doc) => {
     }
   }
 
+  const add = (item, kind, label, extra) => {
+    const start = item.start ?? 0;
+    const crop = item.in ?? 0, speed = item.speed ?? 1;
+    const length = assets.get(item.assetId)?.duration;
+    const loop = !!item.loop;
+    const own = item.duration ?? (loop || !length ? duration - start : Math.max(0, length - crop) / speed);
+    const end = Math.min(duration, start + own);
+    if (start >= duration) { warnings.push(`${label} "${item.id}" starts after the video ends`); return null; }
+    const track = {kind, id: item.id, assetId: item.assetId, start: round(start), end: round(end), in: crop, ...(speed === 1 ? {} : {speed}), gainDb: item.gainDb ?? 0, fadeIn: item.fadeIn ?? 0, fadeOut: item.fadeOut ?? 0, loop, ...extra};
+    tracks.push(track);
+    return track;
+  };
   for (const kind of ['music', 'sfx']) {
     for (const item of doc.audio[kind] ?? []) {
       if (item.muted) continue;
-      const start = item.start ?? 0;
-      const length = assets.get(item.assetId)?.duration;
-      const loop = !!item.loop;
-      const end = loop || !length ? duration : Math.min(duration, start + length);
-      if (start >= duration) { warnings.push(`${kind} "${item.id}" starts after the video ends`); continue; }
-      tracks.push({kind, id: item.id, assetId: item.assetId, start: round(start), end: round(end), in: 0, gainDb: item.gainDb ?? 0, fadeIn: item.fadeIn ?? 0, fadeOut: item.fadeOut ?? 0, loop, duck: kind === 'music'});
+      add(item, kind, kind, {duck: kind === 'music'});
     }
+  }
+
+  // audio.tracks adds to the lists above. The same file at the same moment is one sound, not two.
+  for (const item of doc.audio.tracks ?? []) {
+    if (item.muted) continue;
+    if (!item.assetId) { warnings.push(`track "${item.id}" has no recording and is silent`); continue; }
+    const twin = tracks.find((t) => t.assetId === item.assetId && (item.start === undefined && item.kind === 'voice' ? t.kind === 'narration' : Math.abs(t.start - (item.start ?? 0)) < 0.05));
+    if (twin) { warnings.push(`track "${item.id}" repeats "${twin.id}" and is played once`); continue; }
+    const duck = item.kind !== 'voice' && (item.duckDb !== undefined ? item.duckDb < 0 : item.kind === 'music' || item.kind === 'ambience');
+    const track = add(item, item.kind, 'track', {duck, ...(item.duckDb === undefined ? {} : {duckDb: item.duckDb}), ...(item.stem ? {stem: true} : {})});
+    if (track && item.kind === 'voice') { const span = [track.start, track.end]; narrated.push(span); }
   }
 
   const speech = merge([...narrated, ...spoken]).map(([a, b]) => [round(a), round(b)]);
@@ -86,5 +104,5 @@ export const trackGain = (plan, track, t) => {
   const fade = Math.min(track.fadeIn ? ramp(t, track.start, track.start + track.fadeIn) : 1, track.fadeOut ? 1 - ramp(t, track.end - track.fadeOut, track.end) : 1);
   const spans = track.kind === 'source' ? plan.narration : plan.speech;
   const near = track.duck ? Math.max(0, ...spans.map(([a, b]) => Math.min(ramp(t, a - plan.attack, a), 1 - ramp(t, b, b + plan.release)))) : 0;
-  return fade * 10 ** ((track.gainDb + plan.duckDb * near) / 20);
+  return fade * 10 ** ((track.gainDb + (track.duckDb ?? plan.duckDb) * near) / 20);
 };
