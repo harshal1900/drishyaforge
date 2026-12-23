@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {confirmUse} from '../engine/assets/gate.mjs';
+import {BUNDLED_FILTERS} from '../engine/audio/index.mjs';
 import {render} from '../engine/render/index.mjs';
 import {emptyDocument} from '../engine/schema.mjs';
 
@@ -28,7 +29,7 @@ const project = (t, brief = {}) => {
       audio: async ({output}) => { calls.audio++; writeFileSync(output, 'sound'); }, still: async ({output}) => writeFileSync(output, 'still'), close: async () => {},
     }),
   };
-  const run = (quality = 'final') => render({projectDir: dir, doc, formats: ['landscape'], quality, outDir: path.join(dir, 'out')}, deps);
+  const run = (quality = 'final', more = {}) => render({projectDir: dir, doc, formats: ['landscape'], quality, outDir: path.join(dir, 'out')}, {...deps, ...more});
   return {dir, doc, asset, calls, run};
 };
 
@@ -54,4 +55,27 @@ test('an unready cinematic project is refused before any voice is recorded', asy
   await assert.rejects(run(), {code: 'NOT_READY'});
   assert.equal(calls.narrated, 0);
   await assert.rejects(run('preview'), /recorded a voice/);
+});
+
+test('with an extra track the mix holds every sound the composition would play, and new mixing rules make a new mix', async (t) => {
+  const {doc, asset, calls, run} = project(t);
+  doc.assets = [asset('clip', 'video', {duration: 9, hasAudio: true}), ...['line', 'song', 'ding', 'rain'].map((id) => asset(id, 'audio', {duration: 1}))];
+  Object.assign(doc.timeline.scenes[0], {layers: [{id: 'l', type: 'video', assetId: 'clip'}], narration: [{id: 'n', text: 'Hi.', assetId: 'line'}]});
+  doc.audio.music = [{id: 'm', assetId: 'song', loop: true}];
+  doc.audio.sfx = [{id: 's', assetId: 'ding', start: 1}];
+  await run('preview');
+  assert.deepEqual([calls.audio, calls.mixes.length], [1, 0]);
+  doc.audio.tracks = [{id: 't', kind: 'ambience', assetId: 'rain'}];
+  await run('preview');
+  assert.deepEqual([calls.audio, calls.mixes.length], [1, 1]);
+  const inputs = calls.mixes[0].flatMap((a, i, all) => (all[i - 1] === '-i' ? [path.basename(a)] : []));
+  const name = (id) => `${doc.assets.find((a) => a.id === id).sha256.slice(0, 24)}.bin`;
+  assert.deepEqual(inputs.sort(), ['clip', 'line', 'song', 'ding', 'rain'].map(name).sort());
+  await run('preview');
+  assert.equal(calls.mixes.length, 1, 'an unchanged mix is kept');
+  // The same document through a mixer that can do more is another mix.
+  doc.audio.mix.processing = {narration: {highpassHz: 80}};
+  await run('preview');
+  await run('preview', {filters: [...BUNDLED_FILTERS, 'highpass']});
+  assert.equal(calls.mixes.length, 3);
 });

@@ -156,13 +156,14 @@ export const render = async (options, deps = {}) => {
       }
       return found;
     };
-    const audioKey = (stem) => cacheKey({doc: timed, files, staged, stem, engine});
     // Extra audio tracks are only heard through the FFmpeg mix; without them the composition makes the sound.
     const tracked = !!timed.audio.tracks?.length;
     const planned = tracked ? planRenderAudio(timed, {
       files: Object.fromEntries(Object.entries(files).map(([id, file]) => [id, path.join(stageDir, file)])),
       hashes: staged, outputDir: workDir, filters: deps.filters,
     }) : undefined;
+    // The mix key covers the whole filter graph, so a change to the mixing rules is not answered with an old mix.
+    const audioKey = (stem) => cacheKey({doc: timed, files, staged, stem, engine, mix: planned?.mix.key});
     if (planned) warnings = [...warnings, ...planned.warnings.map((w) => (typeof w === 'string' ? {code: 'AUDIO_MIX', message: w} : w))];
     const [soundFile, soundInfo] = await kept(soundDir, audioKey(), ['wav', 'json'], async () => {
       let mixed = path.join(workDir, 'sound.wav');
