@@ -5,7 +5,7 @@ import {AbsoluteFill, continueRender, delayRender, cancelRender, Freeze, Sequenc
 // @ts-ignore plain JavaScript module shared with Node
 import {cameraAt, persistentState, propState, sceneActions} from '../../engine/rig-pose.mjs';
 // @ts-ignore plain JavaScript module shared with Node
-import {setFor} from '../../engine/rig-stage.mjs';
+import {cinematicProblems, setFor} from '../../engine/rig-stage.mjs';
 import {actorBox, carryOf} from '../characters/Actor';
 import {cameraStyle, Lighting, Scenery, type SetData, type View} from '../characters/Scenery';
 import {Soundtrack} from './Soundtrack';
@@ -32,6 +32,8 @@ export type TimelineProps = {
   outgoing?: {scene: Scene; frames: number};
   /** One kind of sound on its own, for a stem. */
   stem?: 'source' | 'narration' | 'music' | 'sfx';
+  /** Set for a final render: a cinematic project with stand-in backgrounds or preview mouths is refused. */
+  final?: boolean;
 };
 
 export const emptyTimeline: TimelineProps = {doc: {brief: {}, assets: [], timeline: {fps: 30, scenes: []}, audio: {}}, format: 'landscape', files: {}};
@@ -52,7 +54,9 @@ const useBrandFont = (file: string | undefined) => {
   }, [file, handle]);
 };
 
-export const Timeline = ({doc, format, files, mode = 'all', cues, outgoing, stem}: TimelineProps) => {
+export const Timeline = ({doc, format, files, mode = 'all', cues, outgoing, stem, final}: TimelineProps) => {
+  const refused = final && mode !== 'audio' ? cinematicProblems(doc)[0] : undefined;
+  if (refused) throw new Error(`Not ready for a final render: ${refused.message}`);
   const {fps} = useVideoConfig();
   const colors = palette(doc);
   useBrandFont(doc.brief.brand?.font ? files[doc.brief.brand.font] : undefined);

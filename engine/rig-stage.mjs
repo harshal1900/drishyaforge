@@ -116,3 +116,22 @@ export const anchorShift = ({rig, anchors, rect, name, point, weight = 1}) => {
   const p = placement(rect, rig.size);
   return {x: (point.x - p.x - anchor.x * p.scale) * weight, y: (point.y - p.y - anchor.y * p.scale) * weight};
 };
+
+/**
+ * Why a cinematic project is not ready for its final render: a character scene needs a drawn or pictured place, not a
+ * flat colour, and preview mouth movement must be off. Other styles are not held to this.
+ */
+export const cinematicProblems = (doc) => {
+  if (doc.brief?.style !== 'cinematic') return [];
+  return (doc.timeline?.scenes ?? []).flatMap((scene, i) => {
+    const path = `timeline.scenes.${i}`;
+    const layers = scene.layers ?? [];
+    if (!layers.some((l) => l.type === 'character')) return [];
+    const set = (doc.sets ?? []).find((s) => s.id === scene.setId);
+    const placed = layers.some((l) => l.type === 'video' || l.type === 'image') || (set?.background ?? []).some((b) => b.assetId || b.shapes?.length);
+    return [
+      ...(placed ? [] : [{path, message: `scene "${scene.id}" has no background of its own; give it a set with a picture or drawn background`}]),
+      ...(scene.approximateMouth ? [{path: `${path}.approximateMouth`, message: 'approximate mouth movement is for previews only; add mouth cues from word timings'}] : []),
+    ];
+  });
+};
