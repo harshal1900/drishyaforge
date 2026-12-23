@@ -1,0 +1,2328 @@
+{
+ "schemaVersion": 1,
+ "brief": {
+  "genre": "character-story",
+  "goal": "Test specification only: a quiet motivational story about starting again.",
+  "audience": "general",
+  "durationTargetSeconds": 180,
+  "formats": [
+   "landscape"
+  ],
+  "language": "en",
+  "style": "cinematic",
+  "captions": {
+   "enabled": true
+  },
+  "narration": {
+   "mode": "tts",
+   "voice": "bm_george",
+   "speed": 1,
+   "delivery": "quiet"
+  },
+  "brand": {}
+ },
+ "assets": [],
+ "cast": [
+  {
+   "id": "maya",
+   "name": "Maya",
+   "rig": "maya",
+   "voiceId": "af_bella",
+   "adult": true
+  },
+  {
+   "id": "devon",
+   "name": "Devon",
+   "rig": "devon",
+   "voiceId": "am_adam",
+   "adult": true
+  },
+  {
+   "id": "narrator",
+   "name": "Narrator",
+   "voiceId": "bm_george"
+  }
+ ],
+ "characters": [
+  {
+   "rigVersion": 1,
+   "id": "maya",
+   "name": "Early thirties, tired then resolved",
+   "style": "adult",
+   "license": "Original to DrishyaForge",
+   "size": {
+    "width": 400,
+    "height": 600
+   },
+   "sitDrop": 70,
+   "palette": {
+    "main": "#5b6f86",
+    "legs": "#40507a",
+    "skin": "#d9a27e",
+    "hair": "#2e1d18",
+    "lips": "#5a1f2b",
+    "ink": "#1c1a2b"
+   },
+   "wardrobe": {
+    "evening": {
+     "main": "#6b3d5c"
+    }
+   },
+   "parts": [
+    {
+     "id": "root",
+     "role": "root",
+     "at": {
+      "x": 200,
+      "y": 400
+     },
+     "z": 0,
+     "shapes": []
+    },
+    {
+     "id": "torso",
+     "role": "torso",
+     "at": {
+      "x": 0,
+      "y": 0
+     },
+     "z": 2,
+     "shapes": [
+      {
+       "kind": "rect",
+       "x": -78,
+       "y": -170,
+       "w": 156,
+       "h": 190,
+       "r": 48,
+       "fill": "$main",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      }
+     ],
+     "parent": "root"
+    },
+    {
+     "id": "thighL",
+     "role": "upperLegL",
+     "at": {
+      "x": -38,
+      "y": 4
+     },
+     "z": 1,
+     "shapes": [
+      {
+       "kind": "rect",
+       "x": -24,
+       "y": -8,
+       "w": 48,
+       "h": 100,
+       "r": 22,
+       "fill": "$legs",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      }
+     ],
+     "limits": [
+      -100,
+      100
+     ],
+     "parent": "root"
+    },
+    {
+     "id": "shinL",
+     "role": "lowerLegL",
+     "at": {
+      "x": 0,
+      "y": 84
+     },
+     "z": 1,
+     "shapes": [
+      {
+       "kind": "rect",
+       "x": -21,
+       "y": -8,
+       "w": 42,
+       "h": 96,
+       "r": 20,
+       "fill": "$legs",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      }
+     ],
+     "limits": [
+      -100,
+      100
+     ],
+     "parent": "thighL"
+    },
+    {
+     "id": "footL",
+     "role": "footL",
+     "at": {
+      "x": 0,
+      "y": 82
+     },
+     "z": 2,
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -45.0,
+       "y": -9.0,
+       "w": 70,
+       "h": 34,
+       "fill": "$ink",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      }
+     ],
+     "parent": "shinL"
+    },
+    {
+     "id": "thighR",
+     "role": "upperLegR",
+     "at": {
+      "x": 38,
+      "y": 4
+     },
+     "z": 1,
+     "shapes": [
+      {
+       "kind": "rect",
+       "x": -24,
+       "y": -8,
+       "w": 48,
+       "h": 100,
+       "r": 22,
+       "fill": "$legs",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      }
+     ],
+     "limits": [
+      -100,
+      100
+     ],
+     "parent": "root"
+    },
+    {
+     "id": "shinR",
+     "role": "lowerLegR",
+     "at": {
+      "x": 0,
+      "y": 84
+     },
+     "z": 1,
+     "shapes": [
+      {
+       "kind": "rect",
+       "x": -21,
+       "y": -8,
+       "w": 42,
+       "h": 96,
+       "r": 20,
+       "fill": "$legs",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      }
+     ],
+     "limits": [
+      -100,
+      100
+     ],
+     "parent": "thighR"
+    },
+    {
+     "id": "footR",
+     "role": "footR",
+     "at": {
+      "x": 0,
+      "y": 82
+     },
+     "z": 2,
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -25.0,
+       "y": -9.0,
+       "w": 70,
+       "h": 34,
+       "fill": "$ink",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      }
+     ],
+     "parent": "shinR"
+    },
+    {
+     "id": "head",
+     "role": "head",
+     "at": {
+      "x": 0,
+      "y": -168
+     },
+     "z": 4,
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -95.0,
+       "y": -190.0,
+       "w": 190,
+       "h": 196,
+       "fill": "$skin",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      },
+      {
+       "kind": "path",
+       "d": "M-95 -100 Q-80 -200 0 -192 Q84 -198 95 -96 Q40 -148 -10 -144 Q-60 -140 -95 -100 Z",
+       "fill": "$hair"
+      }
+     ],
+     "limits": [
+      -30,
+      30
+     ],
+     "parent": "torso"
+    },
+    {
+     "id": "upperL",
+     "role": "upperArmL",
+     "at": {
+      "x": -76,
+      "y": -142
+     },
+     "z": 3,
+     "shapes": [
+      {
+       "kind": "rect",
+       "x": -19,
+       "y": -12,
+       "w": 38,
+       "h": 98,
+       "r": 19,
+       "fill": "$main",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      }
+     ],
+     "limits": [
+      -175,
+      175
+     ],
+     "parent": "torso"
+    },
+    {
+     "id": "lowerL",
+     "role": "lowerArmL",
+     "at": {
+      "x": 0,
+      "y": 76
+     },
+     "z": 3,
+     "shapes": [
+      {
+       "kind": "rect",
+       "x": -16,
+       "y": -10,
+       "w": 32,
+       "h": 86,
+       "r": 16,
+       "fill": "$main",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      }
+     ],
+     "limits": [
+      -150,
+      150
+     ],
+     "parent": "upperL"
+    },
+    {
+     "id": "handL",
+     "role": "handL",
+     "at": {
+      "x": 0,
+      "y": 74
+     },
+     "z": 3,
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -20.0,
+       "y": -10.0,
+       "w": 40,
+       "h": 40,
+       "fill": "$skin",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      }
+     ],
+     "parent": "lowerL"
+    },
+    {
+     "id": "eyeL",
+     "role": "eyeL",
+     "at": {
+      "x": -36,
+      "y": -90
+     },
+     "z": 5,
+     "shapes": [],
+     "parent": "head"
+    },
+    {
+     "id": "browL",
+     "role": "browL",
+     "at": {
+      "x": -36,
+      "y": -120
+     },
+     "z": 5,
+     "shapes": [
+      {
+       "kind": "rect",
+       "x": -18,
+       "y": -4,
+       "w": 36,
+       "h": 8,
+       "r": 4,
+       "fill": "$ink",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      }
+     ],
+     "parent": "head"
+    },
+    {
+     "id": "upperR",
+     "role": "upperArmR",
+     "at": {
+      "x": 76,
+      "y": -142
+     },
+     "z": 3,
+     "shapes": [
+      {
+       "kind": "rect",
+       "x": -19,
+       "y": -12,
+       "w": 38,
+       "h": 98,
+       "r": 19,
+       "fill": "$main",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      }
+     ],
+     "limits": [
+      -175,
+      175
+     ],
+     "parent": "torso"
+    },
+    {
+     "id": "lowerR",
+     "role": "lowerArmR",
+     "at": {
+      "x": 0,
+      "y": 76
+     },
+     "z": 3,
+     "shapes": [
+      {
+       "kind": "rect",
+       "x": -16,
+       "y": -10,
+       "w": 32,
+       "h": 86,
+       "r": 16,
+       "fill": "$main",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      }
+     ],
+     "limits": [
+      -150,
+      150
+     ],
+     "parent": "upperR"
+    },
+    {
+     "id": "handR",
+     "role": "handR",
+     "at": {
+      "x": 0,
+      "y": 74
+     },
+     "z": 3,
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -20.0,
+       "y": -10.0,
+       "w": 40,
+       "h": 40,
+       "fill": "$skin",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      }
+     ],
+     "parent": "lowerR"
+    },
+    {
+     "id": "eyeR",
+     "role": "eyeR",
+     "at": {
+      "x": 36,
+      "y": -90
+     },
+     "z": 5,
+     "shapes": [],
+     "parent": "head"
+    },
+    {
+     "id": "browR",
+     "role": "browR",
+     "at": {
+      "x": 36,
+      "y": -120
+     },
+     "z": 5,
+     "shapes": [
+      {
+       "kind": "rect",
+       "x": -18,
+       "y": -4,
+       "w": 36,
+       "h": 8,
+       "r": 4,
+       "fill": "$ink",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      }
+     ],
+     "parent": "head"
+    },
+    {
+     "id": "mouth",
+     "role": "mouth",
+     "at": {
+      "x": 0,
+      "y": -46
+     },
+     "z": 5,
+     "shapes": [],
+     "parent": "head"
+    }
+   ],
+   "anchors": {
+    "seat": {
+     "part": "root",
+     "x": 0,
+     "y": 0
+    },
+    "handL": {
+     "part": "handL",
+     "x": 0,
+     "y": 12
+    },
+    "handR": {
+     "part": "handR",
+     "x": 0,
+     "y": 12
+    },
+    "head": {
+     "part": "head",
+     "x": 0,
+     "y": -90
+    }
+   },
+   "eyes": {
+    "open": {
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -11.0,
+       "y": -13.0,
+       "w": 22,
+       "h": 26,
+       "fill": "$ink"
+      }
+     ]
+    },
+    "closed": {
+     "shapes": [
+      {
+       "kind": "rect",
+       "x": -13,
+       "y": -3,
+       "w": 26,
+       "h": 6,
+       "r": 3,
+       "fill": "$ink",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      }
+     ]
+    }
+   },
+   "mouths": {
+    "rest": {
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -23.0,
+       "y": -3.5,
+       "w": 46,
+       "h": 7,
+       "fill": "$lips"
+      }
+     ]
+    },
+    "aa": {
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -22.0,
+       "y": -19.0,
+       "w": 44,
+       "h": 38,
+       "fill": "$lips"
+      }
+     ]
+    },
+    "ee": {
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -28.0,
+       "y": -9.0,
+       "w": 56,
+       "h": 18,
+       "fill": "$lips"
+      }
+     ]
+    },
+    "ih": {
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -20.0,
+       "y": -10.0,
+       "w": 40,
+       "h": 20,
+       "fill": "$lips"
+      }
+     ]
+    },
+    "oh": {
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -16.0,
+       "y": -17.0,
+       "w": 32,
+       "h": 34,
+       "fill": "$lips"
+      }
+     ]
+    },
+    "oo": {
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -11.0,
+       "y": -11.0,
+       "w": 22,
+       "h": 22,
+       "fill": "$lips"
+      }
+     ]
+    },
+    "ff": {
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -21.0,
+       "y": -4.5,
+       "w": 42,
+       "h": 9,
+       "fill": "$lips"
+      }
+     ]
+    },
+    "mm": {
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -24.0,
+       "y": -3.0,
+       "w": 48,
+       "h": 6,
+       "fill": "$lips"
+      }
+     ]
+    },
+    "pp": {
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -18.0,
+       "y": -3.0,
+       "w": 36,
+       "h": 6,
+       "fill": "$lips"
+      }
+     ]
+    },
+    "th": {
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -19.0,
+       "y": -8.0,
+       "w": 38,
+       "h": 16,
+       "fill": "$lips"
+      }
+     ]
+    },
+    "ss": {
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -23.0,
+       "y": -5.5,
+       "w": 46,
+       "h": 11,
+       "fill": "$lips"
+      }
+     ]
+    },
+    "ch": {
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -14.0,
+       "y": -10.0,
+       "w": 28,
+       "h": 20,
+       "fill": "$lips"
+      }
+     ]
+    }
+   },
+   "expressions": {
+    "neutral": {},
+    "happy": {
+     "browLift": -5
+    },
+    "sad": {
+     "browL": -14,
+     "browR": 14,
+     "headTilt": 6
+    },
+    "surprised": {
+     "browLift": -14
+    },
+    "worried": {
+     "browL": -18,
+     "browR": 18
+    },
+    "tired": {
+     "browLift": 5,
+     "headTilt": 8,
+     "eyes": "closed"
+    }
+   }
+  },
+  {
+   "rigVersion": 1,
+   "id": "devon",
+   "name": "Mid forties, calm bakery owner",
+   "style": "adult",
+   "license": "Original to DrishyaForge",
+   "size": {
+    "width": 400,
+    "height": 600
+   },
+   "sitDrop": 70,
+   "palette": {
+    "main": "#b8794a",
+    "legs": "#40507a",
+    "skin": "#8d5a3c",
+    "hair": "#1d1714",
+    "lips": "#5a1f2b",
+    "ink": "#1c1a2b"
+   },
+   "wardrobe": {
+    "evening": {
+     "main": "#6b3d5c"
+    }
+   },
+   "parts": [
+    {
+     "id": "root",
+     "role": "root",
+     "at": {
+      "x": 200,
+      "y": 400
+     },
+     "z": 0,
+     "shapes": []
+    },
+    {
+     "id": "torso",
+     "role": "torso",
+     "at": {
+      "x": 0,
+      "y": 0
+     },
+     "z": 2,
+     "shapes": [
+      {
+       "kind": "rect",
+       "x": -78,
+       "y": -170,
+       "w": 156,
+       "h": 190,
+       "r": 48,
+       "fill": "$main",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      }
+     ],
+     "parent": "root"
+    },
+    {
+     "id": "thighL",
+     "role": "upperLegL",
+     "at": {
+      "x": -38,
+      "y": 4
+     },
+     "z": 1,
+     "shapes": [
+      {
+       "kind": "rect",
+       "x": -24,
+       "y": -8,
+       "w": 48,
+       "h": 100,
+       "r": 22,
+       "fill": "$legs",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      }
+     ],
+     "limits": [
+      -100,
+      100
+     ],
+     "parent": "root"
+    },
+    {
+     "id": "shinL",
+     "role": "lowerLegL",
+     "at": {
+      "x": 0,
+      "y": 84
+     },
+     "z": 1,
+     "shapes": [
+      {
+       "kind": "rect",
+       "x": -21,
+       "y": -8,
+       "w": 42,
+       "h": 96,
+       "r": 20,
+       "fill": "$legs",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      }
+     ],
+     "limits": [
+      -100,
+      100
+     ],
+     "parent": "thighL"
+    },
+    {
+     "id": "footL",
+     "role": "footL",
+     "at": {
+      "x": 0,
+      "y": 82
+     },
+     "z": 2,
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -45.0,
+       "y": -9.0,
+       "w": 70,
+       "h": 34,
+       "fill": "$ink",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      }
+     ],
+     "parent": "shinL"
+    },
+    {
+     "id": "thighR",
+     "role": "upperLegR",
+     "at": {
+      "x": 38,
+      "y": 4
+     },
+     "z": 1,
+     "shapes": [
+      {
+       "kind": "rect",
+       "x": -24,
+       "y": -8,
+       "w": 48,
+       "h": 100,
+       "r": 22,
+       "fill": "$legs",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      }
+     ],
+     "limits": [
+      -100,
+      100
+     ],
+     "parent": "root"
+    },
+    {
+     "id": "shinR",
+     "role": "lowerLegR",
+     "at": {
+      "x": 0,
+      "y": 84
+     },
+     "z": 1,
+     "shapes": [
+      {
+       "kind": "rect",
+       "x": -21,
+       "y": -8,
+       "w": 42,
+       "h": 96,
+       "r": 20,
+       "fill": "$legs",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      }
+     ],
+     "limits": [
+      -100,
+      100
+     ],
+     "parent": "thighR"
+    },
+    {
+     "id": "footR",
+     "role": "footR",
+     "at": {
+      "x": 0,
+      "y": 82
+     },
+     "z": 2,
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -25.0,
+       "y": -9.0,
+       "w": 70,
+       "h": 34,
+       "fill": "$ink",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      }
+     ],
+     "parent": "shinR"
+    },
+    {
+     "id": "head",
+     "role": "head",
+     "at": {
+      "x": 0,
+      "y": -168
+     },
+     "z": 4,
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -95.0,
+       "y": -190.0,
+       "w": 190,
+       "h": 196,
+       "fill": "$skin",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      },
+      {
+       "kind": "path",
+       "d": "M-95 -100 Q-80 -200 0 -192 Q84 -198 95 -96 Q40 -148 -10 -144 Q-60 -140 -95 -100 Z",
+       "fill": "$hair"
+      }
+     ],
+     "limits": [
+      -30,
+      30
+     ],
+     "parent": "torso"
+    },
+    {
+     "id": "upperL",
+     "role": "upperArmL",
+     "at": {
+      "x": -76,
+      "y": -142
+     },
+     "z": 3,
+     "shapes": [
+      {
+       "kind": "rect",
+       "x": -19,
+       "y": -12,
+       "w": 38,
+       "h": 98,
+       "r": 19,
+       "fill": "$main",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      }
+     ],
+     "limits": [
+      -175,
+      175
+     ],
+     "parent": "torso"
+    },
+    {
+     "id": "lowerL",
+     "role": "lowerArmL",
+     "at": {
+      "x": 0,
+      "y": 76
+     },
+     "z": 3,
+     "shapes": [
+      {
+       "kind": "rect",
+       "x": -16,
+       "y": -10,
+       "w": 32,
+       "h": 86,
+       "r": 16,
+       "fill": "$main",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      }
+     ],
+     "limits": [
+      -150,
+      150
+     ],
+     "parent": "upperL"
+    },
+    {
+     "id": "handL",
+     "role": "handL",
+     "at": {
+      "x": 0,
+      "y": 74
+     },
+     "z": 3,
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -20.0,
+       "y": -10.0,
+       "w": 40,
+       "h": 40,
+       "fill": "$skin",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      }
+     ],
+     "parent": "lowerL"
+    },
+    {
+     "id": "eyeL",
+     "role": "eyeL",
+     "at": {
+      "x": -36,
+      "y": -90
+     },
+     "z": 5,
+     "shapes": [],
+     "parent": "head"
+    },
+    {
+     "id": "browL",
+     "role": "browL",
+     "at": {
+      "x": -36,
+      "y": -120
+     },
+     "z": 5,
+     "shapes": [
+      {
+       "kind": "rect",
+       "x": -18,
+       "y": -4,
+       "w": 36,
+       "h": 8,
+       "r": 4,
+       "fill": "$ink",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      }
+     ],
+     "parent": "head"
+    },
+    {
+     "id": "upperR",
+     "role": "upperArmR",
+     "at": {
+      "x": 76,
+      "y": -142
+     },
+     "z": 3,
+     "shapes": [
+      {
+       "kind": "rect",
+       "x": -19,
+       "y": -12,
+       "w": 38,
+       "h": 98,
+       "r": 19,
+       "fill": "$main",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      }
+     ],
+     "limits": [
+      -175,
+      175
+     ],
+     "parent": "torso"
+    },
+    {
+     "id": "lowerR",
+     "role": "lowerArmR",
+     "at": {
+      "x": 0,
+      "y": 76
+     },
+     "z": 3,
+     "shapes": [
+      {
+       "kind": "rect",
+       "x": -16,
+       "y": -10,
+       "w": 32,
+       "h": 86,
+       "r": 16,
+       "fill": "$main",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      }
+     ],
+     "limits": [
+      -150,
+      150
+     ],
+     "parent": "upperR"
+    },
+    {
+     "id": "handR",
+     "role": "handR",
+     "at": {
+      "x": 0,
+      "y": 74
+     },
+     "z": 3,
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -20.0,
+       "y": -10.0,
+       "w": 40,
+       "h": 40,
+       "fill": "$skin",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      }
+     ],
+     "parent": "lowerR"
+    },
+    {
+     "id": "eyeR",
+     "role": "eyeR",
+     "at": {
+      "x": 36,
+      "y": -90
+     },
+     "z": 5,
+     "shapes": [],
+     "parent": "head"
+    },
+    {
+     "id": "browR",
+     "role": "browR",
+     "at": {
+      "x": 36,
+      "y": -120
+     },
+     "z": 5,
+     "shapes": [
+      {
+       "kind": "rect",
+       "x": -18,
+       "y": -4,
+       "w": 36,
+       "h": 8,
+       "r": 4,
+       "fill": "$ink",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      }
+     ],
+     "parent": "head"
+    },
+    {
+     "id": "mouth",
+     "role": "mouth",
+     "at": {
+      "x": 0,
+      "y": -46
+     },
+     "z": 5,
+     "shapes": [],
+     "parent": "head"
+    }
+   ],
+   "anchors": {
+    "seat": {
+     "part": "root",
+     "x": 0,
+     "y": 0
+    },
+    "handL": {
+     "part": "handL",
+     "x": 0,
+     "y": 12
+    },
+    "handR": {
+     "part": "handR",
+     "x": 0,
+     "y": 12
+    },
+    "head": {
+     "part": "head",
+     "x": 0,
+     "y": -90
+    }
+   },
+   "eyes": {
+    "open": {
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -11.0,
+       "y": -13.0,
+       "w": 22,
+       "h": 26,
+       "fill": "$ink"
+      }
+     ]
+    },
+    "closed": {
+     "shapes": [
+      {
+       "kind": "rect",
+       "x": -13,
+       "y": -3,
+       "w": 26,
+       "h": 6,
+       "r": 3,
+       "fill": "$ink",
+       "stroke": "$ink",
+       "strokeWidth": 6
+      }
+     ]
+    }
+   },
+   "mouths": {
+    "rest": {
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -23.0,
+       "y": -3.5,
+       "w": 46,
+       "h": 7,
+       "fill": "$lips"
+      }
+     ]
+    },
+    "aa": {
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -22.0,
+       "y": -19.0,
+       "w": 44,
+       "h": 38,
+       "fill": "$lips"
+      }
+     ]
+    },
+    "ee": {
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -28.0,
+       "y": -9.0,
+       "w": 56,
+       "h": 18,
+       "fill": "$lips"
+      }
+     ]
+    },
+    "ih": {
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -20.0,
+       "y": -10.0,
+       "w": 40,
+       "h": 20,
+       "fill": "$lips"
+      }
+     ]
+    },
+    "oh": {
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -16.0,
+       "y": -17.0,
+       "w": 32,
+       "h": 34,
+       "fill": "$lips"
+      }
+     ]
+    },
+    "oo": {
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -11.0,
+       "y": -11.0,
+       "w": 22,
+       "h": 22,
+       "fill": "$lips"
+      }
+     ]
+    },
+    "ff": {
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -21.0,
+       "y": -4.5,
+       "w": 42,
+       "h": 9,
+       "fill": "$lips"
+      }
+     ]
+    },
+    "mm": {
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -24.0,
+       "y": -3.0,
+       "w": 48,
+       "h": 6,
+       "fill": "$lips"
+      }
+     ]
+    },
+    "pp": {
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -18.0,
+       "y": -3.0,
+       "w": 36,
+       "h": 6,
+       "fill": "$lips"
+      }
+     ]
+    },
+    "th": {
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -19.0,
+       "y": -8.0,
+       "w": 38,
+       "h": 16,
+       "fill": "$lips"
+      }
+     ]
+    },
+    "ss": {
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -23.0,
+       "y": -5.5,
+       "w": 46,
+       "h": 11,
+       "fill": "$lips"
+      }
+     ]
+    },
+    "ch": {
+     "shapes": [
+      {
+       "kind": "ellipse",
+       "x": -14.0,
+       "y": -10.0,
+       "w": 28,
+       "h": 20,
+       "fill": "$lips"
+      }
+     ]
+    }
+   },
+   "expressions": {
+    "neutral": {},
+    "happy": {
+     "browLift": -5
+    },
+    "sad": {
+     "browL": -14,
+     "browR": 14,
+     "headTilt": 6
+    },
+    "surprised": {
+     "browLift": -14
+    },
+    "worried": {
+     "browL": -18,
+     "browR": 18
+    },
+    "tired": {
+     "browLift": 5,
+     "headTilt": 8,
+     "eyes": "closed"
+    }
+   }
+  }
+ ],
+ "sets": [
+  {
+   "id": "cafe",
+   "name": "Bakery cafe",
+   "background": [
+    {
+     "color": "#2b2a3f"
+    },
+    {
+     "id": "window",
+     "at": {
+      "x": 0.75,
+      "y": 0.35
+     },
+     "size": {
+      "w": 0.3,
+      "h": 0.35
+     },
+     "shapes": [
+      {
+       "kind": "rect",
+       "x": 0,
+       "y": 0,
+       "w": 100,
+       "h": 100,
+       "fill": "#56648c"
+      },
+      {
+       "kind": "rect",
+       "x": 48,
+       "y": 0,
+       "w": 4,
+       "h": 100,
+       "fill": "#2b2a3f"
+      }
+     ]
+    },
+    {
+     "id": "counter",
+     "at": {
+      "x": 0.2,
+      "y": 0.68
+     },
+     "size": {
+      "w": 0.4,
+      "h": 0.3
+     },
+     "shapes": [
+      {
+       "kind": "rect",
+       "x": 0,
+       "y": 0,
+       "w": 100,
+       "h": 100,
+       "fill": "#6b4a38"
+      }
+     ]
+    }
+   ],
+   "props": [
+    {
+     "id": "chair",
+     "at": {
+      "x": 0.32,
+      "y": 0.74
+     },
+     "size": {
+      "w": 0.1,
+      "h": 0.2
+     },
+     "shapes": [
+      {
+       "kind": "rect",
+       "x": 0,
+       "y": 45,
+       "w": 100,
+       "h": 12,
+       "fill": "#7a5a44"
+      },
+      {
+       "kind": "rect",
+       "x": 0,
+       "y": 0,
+       "w": 12,
+       "h": 100,
+       "fill": "#5d4333"
+      }
+     ],
+     "anchors": {
+      "seat": {
+       "x": 0.5,
+       "y": 0.45
+      }
+     }
+    },
+    {
+     "id": "laptop",
+     "at": {
+      "x": 0.45,
+      "y": 0.66
+     },
+     "size": {
+      "w": 0.1,
+      "h": 0.08
+     },
+     "shapes": [
+      {
+       "kind": "rect",
+       "x": 0,
+       "y": 0,
+       "w": 100,
+       "h": 80,
+       "fill": "#b8bcc8"
+      },
+      {
+       "kind": "rect",
+       "x": 0,
+       "y": 80,
+       "w": 100,
+       "h": 20,
+       "fill": "#8a8f9e"
+      }
+     ]
+    },
+    {
+     "id": "cup",
+     "at": {
+      "x": 0.12,
+      "y": 0.62
+     },
+     "size": {
+      "w": 0.035,
+      "h": 0.06
+     },
+     "shapes": [
+      {
+       "kind": "rect",
+       "x": 15,
+       "y": 10,
+       "w": 70,
+       "h": 90,
+       "r": 8,
+       "fill": "#f1e8d8"
+      }
+     ]
+    },
+    {
+     "id": "proposal",
+     "at": {
+      "x": 0.53,
+      "y": 0.7
+     },
+     "size": {
+      "w": 0.08,
+      "h": 0.03
+     },
+     "shapes": [
+      {
+       "kind": "rect",
+       "x": 0,
+       "y": 0,
+       "w": 100,
+       "h": 100,
+       "fill": "#f4f1e8"
+      }
+     ]
+    }
+   ],
+   "foreground": [
+    {
+     "id": "table",
+     "at": {
+      "x": 0.47,
+      "y": 0.84
+     },
+     "size": {
+      "w": 0.26,
+      "h": 0.26
+     },
+     "shapes": [
+      {
+       "kind": "rect",
+       "x": 0,
+       "y": 0,
+       "w": 100,
+       "h": 10,
+       "fill": "#8a6248"
+      },
+      {
+       "kind": "rect",
+       "x": 46,
+       "y": 10,
+       "w": 8,
+       "h": 90,
+       "fill": "#5d4333"
+      }
+     ]
+    }
+   ],
+   "lighting": [
+    {
+     "color": "#22305a",
+     "opacity": 0.35
+    }
+   ]
+  },
+  {
+   "id": "page",
+   "name": "Proposal close-up",
+   "background": [
+    {
+     "color": "#8a6248"
+    },
+    {
+     "id": "sheet",
+     "at": {
+      "x": 0.5,
+      "y": 0.5
+     },
+     "size": {
+      "w": 0.5,
+      "h": 0.8
+     },
+     "shapes": [
+      {
+       "kind": "rect",
+       "x": 0,
+       "y": 0,
+       "w": 100,
+       "h": 100,
+       "fill": "#f4f1e8"
+      },
+      {
+       "kind": "rect",
+       "x": 10,
+       "y": 14,
+       "w": 80,
+       "h": 3,
+       "fill": "#9a968c"
+      },
+      {
+       "kind": "rect",
+       "x": 10,
+       "y": 23,
+       "w": 68,
+       "h": 3,
+       "fill": "#9a968c"
+      },
+      {
+       "kind": "rect",
+       "x": 10,
+       "y": 32,
+       "w": 56,
+       "h": 3,
+       "fill": "#9a968c"
+      },
+      {
+       "kind": "rect",
+       "x": 10,
+       "y": 41,
+       "w": 80,
+       "h": 3,
+       "fill": "#9a968c"
+      },
+      {
+       "kind": "rect",
+       "x": 10,
+       "y": 50,
+       "w": 68,
+       "h": 3,
+       "fill": "#9a968c"
+      },
+      {
+       "kind": "rect",
+       "x": 10,
+       "y": 59,
+       "w": 56,
+       "h": 3,
+       "fill": "#9a968c"
+      },
+      {
+       "kind": "rect",
+       "x": 10,
+       "y": 68,
+       "w": 80,
+       "h": 3,
+       "fill": "#9a968c"
+      },
+      {
+       "kind": "rect",
+       "x": 10,
+       "y": 77,
+       "w": 68,
+       "h": 3,
+       "fill": "#9a968c"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "storyboard": [
+  {
+   "text": "Placeholders only; the script is supplied at acceptance. 5:40 AM, dawn light warming through the piece."
+  },
+  {
+   "text": "Sound: paper cup thud as the cup is put down."
+  },
+  {
+   "text": "Sound: distant truck air-brake hiss before the advice."
+  },
+  {
+   "text": "Sound: laptop typing, then a send chime."
+  },
+  {
+   "text": "Music: warm cue, late, under the closing scene."
+  }
+ ],
+ "timeline": {
+  "fps": 30,
+  "scenes": [
+   {
+    "id": "open",
+    "duration": 30,
+    "role": "establishing",
+    "setId": "cafe",
+    "layers": [
+     {
+      "id": "open-maya",
+      "type": "character",
+      "actorId": "maya",
+      "box": {
+       "x": 0.22,
+       "y": 0.22,
+       "w": 0.26,
+       "h": 0.7
+      }
+     },
+     {
+      "id": "open-devon",
+      "type": "character",
+      "actorId": "devon",
+      "box": {
+       "x": 0.02,
+       "y": 0.22,
+       "w": 0.26,
+       "h": 0.7
+      }
+     }
+    ],
+    "narration": [
+     {
+      "id": "open-n1",
+      "speakerId": "narrator",
+      "text": "Placeholder narration that sets the place and the hour.",
+      "at": 2,
+      "seconds": 7,
+      "pauseAfter": 1.2
+     },
+     {
+      "id": "open-n2",
+      "speakerId": "narrator",
+      "text": "Placeholder narration about the person at the table.",
+      "at": 14,
+      "seconds": 7,
+      "pauseAfter": 1.2
+     }
+    ],
+    "actions": [
+     {
+      "type": "anchor",
+      "actorId": "maya",
+      "at": 0,
+      "propId": "chair"
+     },
+     {
+      "type": "sit",
+      "actorId": "maya",
+      "at": 0,
+      "duration": 0.1
+     },
+     {
+      "type": "type",
+      "actorId": "maya",
+      "at": 6,
+      "propId": "laptop",
+      "duration": 6
+     },
+     {
+      "type": "look",
+      "actorId": "maya",
+      "at": 18,
+      "propId": "laptop",
+      "duration": 5
+     },
+     {
+      "type": "expression",
+      "actorId": "maya",
+      "at": 0,
+      "expression": "tired"
+     }
+    ],
+    "camera": {
+     "shot": "wide",
+     "track": [
+      {
+       "t": 30,
+       "shot": "mid",
+       "focus": {
+        "x": 0.4,
+        "y": 0.55
+       },
+       "easing": "easeInOut"
+      }
+     ]
+    }
+   },
+   {
+    "id": "cup",
+    "duration": 30,
+    "role": "action",
+    "setId": "cafe",
+    "layers": [
+     {
+      "id": "cup-maya",
+      "type": "character",
+      "actorId": "maya",
+      "box": {
+       "x": 0.22,
+       "y": 0.22,
+       "w": 0.26,
+       "h": 0.7
+      }
+     },
+     {
+      "id": "cup-devon",
+      "type": "character",
+      "actorId": "devon",
+      "box": {
+       "x": 0.02,
+       "y": 0.22,
+       "w": 0.26,
+       "h": 0.7
+      }
+     }
+    ],
+    "narration": [
+     {
+      "id": "cup-n1",
+      "speakerId": "devon",
+      "text": "Placeholder line offering a drink.",
+      "at": 8,
+      "seconds": 4,
+      "pauseAfter": 1.2
+     },
+     {
+      "id": "cup-n2",
+      "speakerId": "maya",
+      "text": "Placeholder line saying the work is not going well.",
+      "at": 18,
+      "seconds": 6,
+      "pauseAfter": 1.2
+     }
+    ],
+    "actions": [
+     {
+      "type": "enter",
+      "actorId": "devon",
+      "at": 1,
+      "from": {
+       "x": -1,
+       "y": 0
+      },
+      "to": {
+       "x": 0,
+       "y": 0
+      },
+      "duration": 3
+     },
+     {
+      "type": "hold",
+      "actorId": "devon",
+      "at": 4,
+      "propId": "cup"
+     },
+     {
+      "type": "place",
+      "actorId": "devon",
+      "at": 6,
+      "propId": "cup",
+      "to": {
+       "x": 0.4,
+       "y": 0.67
+      },
+      "duration": 1.2
+     },
+     {
+      "type": "look",
+      "actorId": "maya",
+      "at": 7,
+      "targetId": "devon",
+      "duration": 4
+     },
+     {
+      "type": "expression",
+      "actorId": "maya",
+      "at": 18,
+      "expression": "worried"
+     }
+    ],
+    "transitionIn": {
+     "type": "crossfade",
+     "seconds": 0.6
+    },
+    "lighting": [
+     {
+      "color": "#3a3f66",
+      "opacity": 0.28
+     }
+    ],
+    "camera": {
+     "shot": "mid",
+     "track": [
+      {
+       "t": 6,
+       "shot": "insert",
+       "focus": {
+        "x": 0.4,
+        "y": 0.66
+       },
+       "cut": true
+      },
+      {
+       "t": 12,
+       "shot": "mid",
+       "focus": {
+        "x": 0.35,
+        "y": 0.5
+       },
+       "cut": true
+      }
+     ]
+    }
+   },
+   {
+    "id": "proposal",
+    "duration": 18,
+    "role": "detail",
+    "setId": "page",
+    "layers": [],
+    "narration": [
+     {
+      "id": "proposal-n1",
+      "speakerId": "narrator",
+      "text": "Placeholder narration about the unfinished draft.",
+      "at": 3,
+      "seconds": 8,
+      "pauseAfter": 1.2
+     }
+    ],
+    "actions": [],
+    "transitionIn": {
+     "type": "crossfade",
+     "seconds": 0.6
+    },
+    "camera": {
+     "shot": "wide",
+     "track": [
+      {
+       "t": 18,
+       "shot": "mid"
+      }
+     ]
+    }
+   },
+   {
+    "id": "talk",
+    "duration": 42,
+    "role": "explain",
+    "setId": "cafe",
+    "layers": [
+     {
+      "id": "talk-maya",
+      "type": "character",
+      "actorId": "maya",
+      "box": {
+       "x": 0.22,
+       "y": 0.22,
+       "w": 0.26,
+       "h": 0.7
+      }
+     },
+     {
+      "id": "talk-devon",
+      "type": "character",
+      "actorId": "devon",
+      "box": {
+       "x": 0.02,
+       "y": 0.22,
+       "w": 0.26,
+       "h": 0.7
+      }
+     }
+    ],
+    "narration": [
+     {
+      "id": "talk-n1",
+      "speakerId": "devon",
+      "text": "Placeholder line with a short piece of advice.",
+      "at": 2,
+      "seconds": 8,
+      "pauseAfter": 1.2
+     },
+     {
+      "id": "talk-n2",
+      "speakerId": "maya",
+      "text": "Placeholder line that doubts the advice.",
+      "at": 14,
+      "seconds": 6,
+      "pauseAfter": 1.2
+     },
+     {
+      "id": "talk-n3",
+      "speakerId": "devon",
+      "text": "Placeholder line with an example from the bakery.",
+      "at": 24,
+      "seconds": 9,
+      "pauseAfter": 1.2
+     }
+    ],
+    "actions": [
+     {
+      "type": "point",
+      "actorId": "devon",
+      "at": 4,
+      "propId": "proposal",
+      "duration": 3
+     },
+     {
+      "type": "gesture",
+      "actorId": "devon",
+      "at": 25,
+      "duration": 3
+     },
+     {
+      "type": "eyeDirection",
+      "actorId": "maya",
+      "at": 12,
+      "direction": {
+       "x": 0,
+       "y": 1
+      },
+      "duration": 3
+     },
+     {
+      "type": "headTurn",
+      "actorId": "maya",
+      "at": 34,
+      "amount": -1,
+      "duration": 3
+     }
+    ],
+    "transitionIn": {
+     "type": "crossfade",
+     "seconds": 0.6
+    },
+    "lighting": [
+     {
+      "color": "#8a5a5a",
+      "opacity": 0.2
+     }
+    ],
+    "camera": {
+     "shot": "mid",
+     "track": [
+      {
+       "t": 14,
+       "shot": "reaction",
+       "focusActor": "maya",
+       "cut": true
+      },
+      {
+       "t": 24,
+       "shot": "mid",
+       "focusActor": "devon",
+       "cut": true
+      }
+     ]
+    }
+   },
+   {
+    "id": "rewrite",
+    "duration": 36,
+    "role": "action",
+    "setId": "cafe",
+    "layers": [
+     {
+      "id": "rewrite-maya",
+      "type": "character",
+      "actorId": "maya",
+      "box": {
+       "x": 0.22,
+       "y": 0.22,
+       "w": 0.26,
+       "h": 0.7
+      }
+     },
+     {
+      "id": "rewrite-devon",
+      "type": "character",
+      "actorId": "devon",
+      "box": {
+       "x": 0.02,
+       "y": 0.22,
+       "w": 0.26,
+       "h": 0.7
+      }
+     }
+    ],
+    "narration": [
+     {
+      "id": "rewrite-n1",
+      "speakerId": "narrator",
+      "text": "Placeholder narration while the second draft is written.",
+      "at": 4,
+      "seconds": 9,
+      "pauseAfter": 1.2
+     },
+     {
+      "id": "rewrite-n2",
+      "speakerId": "maya",
+      "text": "Placeholder line reading the new opening aloud.",
+      "at": 22,
+      "seconds": 7,
+      "pauseAfter": 1.2
+     }
+    ],
+    "actions": [
+     {
+      "type": "expression",
+      "actorId": "maya",
+      "at": 0,
+      "expression": "neutral"
+     },
+     {
+      "type": "type",
+      "actorId": "maya",
+      "at": 2,
+      "propId": "laptop",
+      "duration": 18
+     },
+     {
+      "type": "reach",
+      "actorId": "maya",
+      "at": 30,
+      "propId": "laptop",
+      "duration": 1.2
+     },
+     {
+      "type": "expression",
+      "actorId": "maya",
+      "at": 31,
+      "expression": "happy"
+     }
+    ],
+    "transitionIn": {
+     "type": "crossfade",
+     "seconds": 0.6
+    },
+    "lighting": [
+     {
+      "color": "#d98c4a",
+      "opacity": 0.18
+     }
+    ],
+    "camera": {
+     "shot": "close",
+     "track": [
+      {
+       "t": 20,
+       "shot": "mid",
+       "easing": "easeInOut"
+      }
+     ]
+    }
+   },
+   {
+    "id": "close",
+    "duration": 24,
+    "role": "payoff",
+    "setId": "cafe",
+    "layers": [
+     {
+      "id": "close-maya",
+      "type": "character",
+      "actorId": "maya",
+      "box": {
+       "x": 0.22,
+       "y": 0.22,
+       "w": 0.26,
+       "h": 0.7
+      }
+     },
+     {
+      "id": "close-devon",
+      "type": "character",
+      "actorId": "devon",
+      "box": {
+       "x": 0.02,
+       "y": 0.22,
+       "w": 0.26,
+       "h": 0.7
+      }
+     }
+    ],
+    "narration": [
+     {
+      "id": "close-n1",
+      "speakerId": "devon",
+      "text": "Placeholder line that acknowledges the change.",
+      "at": 3,
+      "seconds": 5,
+      "pauseAfter": 1.2
+     },
+     {
+      "id": "close-n2",
+      "speakerId": "narrator",
+      "text": "Placeholder closing narration.",
+      "at": 12,
+      "seconds": 7,
+      "pauseAfter": 1.2
+     }
+    ],
+    "actions": [
+     {
+      "type": "release",
+      "actorId": "maya",
+      "at": 5
+     },
+     {
+      "type": "stand",
+      "actorId": "maya",
+      "at": 5,
+      "duration": 1
+     },
+     {
+      "type": "gesture",
+      "actorId": "maya",
+      "at": 7,
+      "duration": 2
+     },
+     {
+      "type": "look",
+      "actorId": "devon",
+      "at": 7,
+      "targetId": "maya",
+      "duration": 4
+     }
+    ],
+    "transitionIn": {
+     "type": "crossfade",
+     "seconds": 0.6
+    },
+    "lighting": [
+     {
+      "color": "#f0b060",
+      "opacity": 0.16
+     }
+    ],
+    "camera": {
+     "shot": "close",
+     "track": [
+      {
+       "t": 20,
+       "shot": "wide",
+       "easing": "easeOut"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ "audio": {
+  "music": [],
+  "sfx": [],
+  "mix": {
+   "duckDb": -12,
+   "targetLufs": -16,
+   "truePeakDb": -1
+  }
+ },
+ "transcripts": {}
+}

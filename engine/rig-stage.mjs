@@ -38,11 +38,20 @@ export const setProblems = (set, path = 'set') => {
       if (item.shapes !== undefined) checkShapes(c, item.shapes, `${at}.shapes`, {});
     }
   }
-  for (const [i, light] of c.list(set?.lighting ?? [], `${path}.lighting`, 8).entries()) {
-    const at = `${path}.lighting.${i}`;
-    if (!c.object(light, at, ['color', 'opacity', 'blend'])) continue;
+  problems.push(...lightProblems(set?.lighting, `${path}.lighting`));
+  return problems;
+};
+
+/** Problems with a list of light washes, on a set or on one scene. */
+export const lightProblems = (lighting, path = 'lighting') => {
+  const problems = [];
+  const need = (ok, p, message) => { if (!ok) problems.push({path: p, message}); return !!ok; };
+  if (!need(lighting === undefined || (Array.isArray(lighting) && lighting.length <= 8), path, 'must be a list of at most 8')) return problems;
+  for (const [i, light] of (lighting ?? []).entries()) {
+    const at = `${path}.${i}`;
+    if (!need(isObject(light) && Object.keys(light).every((k) => ['color', 'opacity', 'blend'].includes(k)), at, 'holds color, opacity and blend')) continue;
     need(typeof light.color === 'string' && HEX.test(light.color), `${at}.color`, 'must be a hex colour');
-    c.optNum(light.opacity, `${at}.opacity`, 0, 1);
+    need(light.opacity === undefined || (light.opacity >= 0 && light.opacity <= 1), `${at}.opacity`, 'must be a number from 0 to 1');
     if (light.blend !== undefined) need(BLENDS.includes(light.blend), `${at}.blend`, `must be one of ${BLENDS.join(', ')}`);
   }
   return problems;
@@ -53,6 +62,8 @@ export const sceneryProblems = (doc) => [
   ...(doc.sets ?? []).flatMap((set, i) => setProblems(set, `sets.${i}`)),
   ...(doc.timeline?.scenes ?? []).flatMap((scene, i) => {
     const set = (doc.sets ?? []).find((s) => s.id === scene.setId);
+    const light = lightProblems(scene.lighting, `timeline.scenes.${i}.lighting`);
+    if (light.length) return light;
     if (scene.setId && !set) return [{path: `timeline.scenes.${i}.setId`, message: `unknown set "${scene.setId}"`}];
     return (scene.actions ?? []).flatMap((a, j) => (!a?.propId || (set?.props ?? []).some((p) => p.id === a.propId) ? [] :
       [{path: `timeline.scenes.${i}.actions.${j}.propId`, message: set ? `set "${set.id}" has no prop "${a.propId}"` : `prop "${a.propId}" needs the scene to have a set`}]));

@@ -109,7 +109,7 @@ const SceneView = ({scene, frames, doc, files, format}: {scene: Scene; frames: n
   const firstPicture = index((type) => type !== 'color');
   // Foreground and light sit over the actors but under titles and other screen graphics.
   const firstGraphic = index((type) => !WORLD.includes(type));
-  const front = set && <><Scenery set={set} groups={['foreground']} view={view} files={files} /><Lighting set={set} /></>;
+  const front = set && <><Scenery set={set} groups={['foreground']} view={view} files={files} /><Lighting set={scene.lighting ? {lighting: scene.lighting} : set} /></>;
   return (
     <AbsoluteFill style={{opacity: tr.opacity, transform: `translateX(${tr.x * 100}%) scale(${tr.scale})`, clipPath: tr.clip < 1 ? `inset(0 ${(1 - tr.clip) * 100}% 0 0)` : undefined, background: colors.background, overflow: 'hidden'}}>
       {(scene.layers ?? []).map((layer, i) => {
