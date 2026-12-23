@@ -47,6 +47,10 @@ export const remoteTools = (tools, {maxActiveJobs = 2, extra = []} = {}) => [
         return {...rest, remote: {tools: REMOTE_TOOLS, uploads: 'upload_url_create', downloads: 'download_url_create'}};
       }};
     }
+    if (tool.name === 'export_list') {
+      return {...tool, run: async (args, context) => ({exports: (await tool.run(args, context)).exports
+        .map(({files, ...rest}) => ({...rest, files: files.map(({path: _, ...file}) => file)}))})};
+    }
     if (tool.name === 'render_start') {
       return {...tool, run: (args, context) => {
         if (activeJobs(context.engine).length >= maxActiveJobs) throw new EngineError('BUSY', 'wait for a running render to finish, or cancel it');

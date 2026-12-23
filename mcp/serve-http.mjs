@@ -4,8 +4,12 @@ import {mkdirSync, realpathSync} from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {z} from 'zod';
+import {createAudit} from '../api/audit.mjs';
+import {createSigner} from '../api/signed.mjs';
 import {createEngine} from '../engine/index.mjs';
 import {ws} from '../scripts/lib/workspace.mjs';
+import {fileRoutes} from './file-routes.mjs';
+import {fileTools} from './file-tools.mjs';
 import {importRoots} from './files.mjs';
 import {configureHttp, createMcpHttpServer} from './http.mjs';
 import {loadModule} from './modules.mjs';
@@ -16,12 +20,12 @@ import {DATA_NOTE, TOOLS} from './tools.mjs';
 const INSTRUCTIONS = `DrishyaForge makes and edits videos. Call capabilities first. Change a project by reading it, proposing, then applying with the revision you read. Renders are jobs. Only a person can approve; never ask for a way around that. Nothing is published. ${DATA_NOTE}`;
 
 /** `engineFor(tenant)` may be supplied by an embedding application, for example to run renders on workers. */
-export const createHttpApp = (config, {load = loadModule, engineFor, ...options} = {}) => {
+export const createHttpApp = (config, {load = loadModule, engineFor, audit = createAudit(), ...options} = {}) => {
   const tools = fromZodTools(TOOLS, z);
   if (config.mode === 'local') {
     const engine = engineFor?.('local') ?? createEngine();
     const roots = importRoots();
-    return createMcpHttpServer(config, {tools, instructions: INSTRUCTIONS, contextFor: (_, {signal}) => ({engine, load, roots, signal}), ...options});
+    return createMcpHttpServer(config, {tools, instructions: INSTRUCTIONS, contextFor: (_, {signal}) => ({engine, load, roots, signal}), audit, ...options});
   }
   mkdirSync(config.tenantsDir, {recursive: true, mode: 0o700});
   const engines = new Map();
@@ -29,8 +33,11 @@ export const createHttpApp = (config, {load = loadModule, engineFor, ...options}
     if (!engines.has(tenant)) engines.set(tenant, createEngine({dir: path.join(config.tenantsDir, tenant, 'projects')}));
     return engines.get(tenant);
   });
+  const signer = createSigner(config.linkSecret);
+  const links = fromZodTools(fileTools({signer, origin: new URL(config.resource).origin, maxUploadBytes: config.maxUploadBytes}), z);
   return createMcpHttpServer(config, {
-    tools: remoteTools(tools, {maxActiveJobs: config.limits.activeJobs}),
+    tools: remoteTools(tools, {maxActiveJobs: config.limits.activeJobs, extra: links}),
+    files: fileRoutes({signer, engineFor: tenantEngine, audit}), audit,
     instructions: INSTRUCTIONS,
     clean: cleaner([config.tenantsDir, ws()]),
     contextFor: (identity, {signal}) => ({engine: tenantEngine(identity.tenant), load, roots: [], signal}),

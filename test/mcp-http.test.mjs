@@ -196,5 +196,9 @@ test('the real tools: same definitions locally, an allowlist remotely', {skip: !
   const project = await call('project_create', {name: 'Remote'});
   assert.equal(project.revision, 1);
   assert.ok(!JSON.stringify(await call('project_get', {projectId: project.id})).includes(root));
+  const upload = await call('upload_url_create', {projectId: project.id, name: '../x.mp4', rights: {status: 'owned'}});
+  assert.match(upload.url, /^https:\/\/video\.example\/uploads\/[\w.-]+$/);
+  assert.equal((await call('download_url_create', {projectId: project.id, jobId: 'nope', name: 'a.mp4'})).error.code, 'NOT_FOUND');
+  assert.deepEqual((await call('export_list', {projectId: project.id})).exports, []);
   assert.equal(remoteTools(TOOLS.map((x) => ({...x}))).length, REMOTE_TOOLS.length);
 });

@@ -1,7 +1,9 @@
 // Streamable HTTP transport for MCP, stateless: every POST stands alone and is answered with JSON. There are no
 // sessions and no server-initiated stream, so GET and DELETE answer 405. Local mode listens on loopback only;
 // remote mode refuses to start without token verification and the settings below. See docs/MCP.md.
+import {randomBytes} from 'node:crypto';
 import {createServer} from 'node:http';
+import {createAudit} from '../api/audit.mjs';
 import {drain, SECURITY_HEADERS, sendJson} from '../api/http.mjs';
 import {createVerifier} from './auth.mjs';
 import {handleMessage, isRequest, PROTOCOL_VERSIONS, rpcError} from './protocol.mjs';
@@ -49,7 +51,9 @@ export const configureHttp = (env = process.env) => {
   url(jwksUri, 'DF_MCP_JWKS_URI');
   if (env.DF_MCP_TRUSTED_PROXY !== '1') throw new Error('remote mode must sit behind an HTTPS proxy: set DF_MCP_TRUSTED_PROXY=1; refusing to start');
   if (!config.allowedHosts.length) throw new Error('remote mode needs DF_MCP_ALLOWED_HOSTS; refusing to start');
-  return {...config, issuer, jwksUri, resource: resource.href, path: resource.pathname, tenantClaim: env.DF_MCP_TENANT_CLAIM || 'sub', tenantsDir: need('DF_MCP_TENANTS_DIR')};
+  const linkSecret = env.DF_MCP_LINK_SECRET || randomBytes(32).toString('hex');
+  if (Buffer.byteLength(linkSecret) < 32) throw new Error('DF_MCP_LINK_SECRET needs at least 32 characters; refusing to start');
+  return {...config, linkSecret, maxUploadBytes: positive(env.DF_MCP_MAX_UPLOAD_MB, 512) * 1024 ** 2, issuer, jwksUri, resource: resource.href, path: resource.pathname, tenantClaim: env.DF_MCP_TENANT_CLAIM || 'sub', tenantsDir: need('DF_MCP_TENANTS_DIR')};
 };
 
 /** `limit` calls a minute per key, refilled steadily. */
@@ -85,7 +89,7 @@ const readBody = async (req, maxBytes) => {
  * `tools` are protocol-ready definitions. `contextFor(identity, {signal})` returns what a tool runs against, which is
  * how tenants are kept apart. `files(context)` answers the signed file routes and returns false for other paths.
  */
-export const createMcpHttpServer = (config, {tools, contextFor, instructions, serverInfo = {name: 'drishyaforge', version: '0.1.0-alpha'}, clean, files, verifier, fetchKeys, audit = () => {}}) => {
+export const createMcpHttpServer = (config, {tools, contextFor, instructions, serverInfo = {name: 'drishyaforge', version: '0.1.0-alpha'}, clean, files, verifier, fetchKeys, audit = createAudit()}) => {
   const remote = config.mode === 'remote';
   const verify = remote ? verifier ?? createVerifier({issuer: config.issuer, audience: config.resource, jwksUri: config.jwksUri, tenantClaim: config.tenantClaim, ...(fetchKeys ? {fetchKeys} : {})}) : null;
   const endpoint = remote ? config.path : '/mcp';
@@ -168,7 +172,7 @@ export const createMcpHttpServer = (config, {tools, contextFor, instructions, se
     const gone = () => { if (!res.writableEnded) controller.abort(); };
     res.once('close', gone);
     try {
-      const context = await contextFor(identity, {signal: controller.signal});
+      const context = {...await contextFor(identity, {signal: controller.signal}), identity};
       const response = await handleMessage(message, {tools: scoped, context, instructions, serverInfo, clean});
       if (called) audit({action: called.name, outcome: response.result?.isError || response.error ? 'error' : 'ok', ...identity});
       if (!res.destroyed) sendJson(res, 200, response);

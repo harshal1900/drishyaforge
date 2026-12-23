@@ -26,6 +26,14 @@ export const MIME = {
 
 export const fail = (code, message) => { throw new EngineError(code, message); };
 
+/** The file name an upload is stored under: only the base name survives, and only an accepted extension. */
+export const uploadName = (name) => {
+  const extension = path.extname(name).toLowerCase();
+  if (!Object.hasOwn(MIME, extension)) fail('BAD_SOURCE', `this file type is not accepted: ${extension || 'no extension'}`);
+  const stem = name.slice(0, -extension.length).split(/[\\/]/).at(-1).replace(/[^\p{L}\p{N} ._-]+/gu, '_').replace(/^\.+/, '').slice(0, 80) || 'upload';
+  return stem + extension;
+};
+
 export const sendJson = (res, status, value) => {
   const body = JSON.stringify(value);
   res.writeHead(status, {'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(body), 'Cache-Control': 'no-store'});
