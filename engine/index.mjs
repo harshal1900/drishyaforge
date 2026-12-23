@@ -248,7 +248,12 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       return {projectId: id, revision, unmapped: [...episode.unmapped(), ...failed], sources: episode.sources};
     },
     /** With no sources, claims or script, checks the project's own words against its recorded research. */
-    checkResearch: (id, {sources, claims, script} = {}) => onHead(id, async (doc) => {
+    checkResearch: (id, {sources, claims, script, fetch, consent} = {}) => onHead(id, async (doc) => {
+      // With `fetch`, sources named by address and given no text are read first (source-fetch.mjs).
+      if (fetch === true) {
+        localOnly('fetching sources');
+        sources = await (await import('./source-fetch.mjs')).fetchSources(sources, {consent, env: deps.env ?? process.env, fetch: deps.assetFetch, lookup: deps.lookup});
+      }
       const research = await import('./editorial-research.mjs');
       return sources === undefined && claims === undefined && script === undefined ? research.checkDocumentClaims(doc) : research.checkResearch({sources, claims, script});
     }),

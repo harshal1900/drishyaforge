@@ -76,8 +76,9 @@ export const editorialRoutes = ({route, body, P, shape, proposal}) => {
     }),
     route('GET', `projects/${P}/continuity`, (ctx, id) => ctx.engine.continuityCheck(id)),
     route('POST', `projects/${P}/research`, async (ctx, id) => {
-      const input = await body(ctx, {'sources?': 'array', 'claims?': 'array', 'script?': 'string'});
+      const input = await body(ctx, {'sources?': 'array', 'claims?': 'array', 'script?': 'string', 'fetch?': 'boolean', 'consent?': 'boolean'});
       text(input.script, 'script');
+      if (input.fetch && ctx.hosted) fail('NOT_ENTITLED', 'fetching sources is not offered on this service');
       return shown(ctx, id, await ctx.engine.checkResearch(id, input));
     }),
     route('POST', `projects/${P}/broll`, async (ctx, id) => shown(ctx, id, await ctx.engine.planBroll(id, await body(ctx, {'intent?': 'object', 'perMoment?': 'integer'})))),
