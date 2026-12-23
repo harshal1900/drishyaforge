@@ -36,10 +36,10 @@ test('launcher copies match template and only forward stdio to the existing MCP 
 });
 
 test('manual acceptance workflow cannot trigger automatically and does not render by default', () => {
-  const text = read('integrations/cloud/workflows/acceptance.yml');
+  const text = read('.github/workflows/acceptance.yml');
   assert.match(text, /workflow_dispatch:/);
   assert.doesNotMatch(text, /\b(push|pull_request):/);
-  assert.match(text, /run_render:[\s\S]*?default: false/);
+  assert.match(text, /run_media:[\s\S]*?default: false/);
   assert.match(text, /actions\/upload-artifact@v4/);
   assert.match(text, /actions\/cache@v4/);
 });
