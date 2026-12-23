@@ -27,6 +27,8 @@ You never write the document. You send operations; all apply or none do.
 | `speedRamp` | `sceneId, from?, to, steps?` |
 | `setCast` / `setCharacters` / `setSets` | `cast` / `characters` (rigs) / `sets`; each replaces the whole list |
 | `setStoryboard` / `setResearch` | `storyboard` / `research{sources,claims}`; each replaces the whole value |
+| `setContinuity` | `continuity{cast,wardrobe,sets,terms,chapters}`; replaces the whole value |
+| `addTrack` / `updateTrack` / `removeTrack` | `track{id,kind,assetId,...}` / `trackId, changes` / `trackId`; kinds `voice`, `music`, `ambience`, `sfx` |
 
 Field rules for these are in `$DRISHYAFORGE_HOME/docs/REST_API.md`.
 
