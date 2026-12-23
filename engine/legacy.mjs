@@ -3,7 +3,7 @@
 // legacy pipeline is unchanged. Words, order, cast, poses, pictures, recorded takes, sound and claims carry over; the
 // look of the legacy React templates does not, and everything left out is listed. Timing follows the legacy rules,
 // from recorded takes when they match the words and from an estimate otherwise.
-import {existsSync} from 'node:fs';
+import {existsSync, realpathSync} from 'node:fs';
 import path from 'node:path';
 import {loadEpisode, config, publicDir, readJson} from '../scripts/lib/studio.mjs';
 import {resolve} from '../scripts/lib/creative.mjs';
@@ -99,7 +99,8 @@ export const readEpisode = (folder, {sounds: cache = publicDir()} = {}) => {
   };
   const inside = (root, file) => {
     const full = path.resolve(root, file);
-    return full.startsWith(path.resolve(root) + path.sep) && existsSync(full) ? full : undefined;
+    // Compared as real paths too, so a linked folder cannot reach outside.
+    return full.startsWith(path.resolve(root) + path.sep) && existsSync(full) && realpathSync(full).startsWith(realpathSync(root) + path.sep) ? full : undefined;
   };
   const episodeFile = (file) => {
     const prefix = `episodes/${original.episode}/`;
