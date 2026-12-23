@@ -5,7 +5,6 @@
 export const REGISTRY_VERSION = 1;
 
 const APPROVAL = 'approval is a person\'s act; agents have no way to do it';
-const GAP = 'not wired yet';
 const row = (id, {cli = [], rest = [], mcp = [], why = {}}) => ({id, cli, rest, mcp, why});
 
 export const CAPABILITIES = [
@@ -21,16 +20,16 @@ export const CAPABILITIES = [
   row('edit.propose', {cli: ['propose'], rest: ['POST projects/:id/propose'], mcp: ['edit_propose']}),
   row('edit.apply', {cli: ['apply'], rest: ['POST projects/:id/edits'], mcp: ['edit_apply']}),
   row('asset.import', {cli: ['import'], rest: ['POST projects/:id/assets'], mcp: ['asset_import', 'upload_url_create']}),
-  row('asset.rights-set', {rest: ['PATCH projects/:id/assets/:id'], why: {cli: GAP, mcp: 'rights are declared by the person, not rewritten by an agent'}}),
-  row('asset.rights-check', {mcp: ['asset_rights_check'], why: {cli: GAP, rest: 'project reads already carry rights warnings'}}),
-  row('asset.search', {mcp: ['asset_search'], why: {cli: GAP, rest: GAP}}),
-  row('asset.derive', {rest: ['POST projects/:id/assets/:id/derive'], mcp: ['asset_derive'], why: {cli: GAP}}),
+  row('asset.rights-set', {cli: ['rights'], rest: ['PATCH projects/:id/assets/:id'], why: {mcp: 'rights are declared by the person, not rewritten by an agent'}}),
+  row('asset.rights-check', {cli: ['rightsCheck'], mcp: ['asset_rights_check'], why: {rest: 'project reads already carry rights warnings'}}),
+  row('asset.search', {cli: ['assetSearch'], mcp: ['asset_search'], why: {rest: 'listed under catalog.search'}}),
+  row('asset.derive', {rest: ['POST projects/:id/assets/:id/derive'], cli: ['derive'], mcp: ['asset_derive']}),
   row('asset.content', {rest: ['GET projects/:id/assets/:id/content'], why: {cli: 'the file is already on disk', mcp: 'same'}}),
-  row('asset.waveform', {rest: ['GET projects/:id/assets/:id/waveform'], mcp: ['waveform_get'], why: {cli: GAP}}),
-  row('layout', {rest: ['GET projects/:id/layout'], mcp: ['layout_get'], why: {cli: GAP}}),
+  row('asset.waveform', {rest: ['GET projects/:id/assets/:id/waveform'], cli: ['waveform'], mcp: ['waveform_get']}),
+  row('layout', {cli: ['layout'], rest: ['GET projects/:id/layout'], mcp: ['layout_get']}),
   row('transcript.import', {cli: ['transcript'], rest: ['POST projects/:id/transcript'], mcp: ['transcript_propose']}),
   row('transcript.cuts', {cli: ['cuts'], rest: ['POST projects/:id/cuts'], mcp: ['cuts_propose']}),
-  row('transcribe', {cli: ['transcribe'], rest: ['POST projects/:id/transcribe', 'POST projects/:id/transcribe/estimate'], why: {mcp: GAP}}),
+  row('transcribe', {cli: ['transcribe'], rest: ['POST projects/:id/transcribe', 'POST projects/:id/transcribe/estimate'], why: {mcp: 'sends the person\'s recording to an outside service, so the person starts it; agents have transcribe_local'}}),
   row('template.list', {cli: ['templates'], rest: ['GET templates'], mcp: ['template_list']}),
   row('template.build', {cli: ['template'], rest: ['POST projects/:id/template'], mcp: ['template_propose']}),
   row('plan', {cli: ['plan'], rest: ['POST projects/:id/plan'], mcp: ['plan_request']}),
@@ -83,6 +82,6 @@ export const CAPABILITIES = [
   row('render.retry', {cli: ['retry'], rest: ['POST projects/:id/jobs/:id/retry'], mcp: ['job_retry']}),
   row('render.qa', {cli: ['qa'], rest: ['GET projects/:id/jobs/:id/qa'], mcp: ['job_qa']}),
   row('artifact.read', {rest: ['GET projects/:id/jobs/:id/files/:id'], mcp: ['export_list', 'download_url_create'], why: {cli: 'the files are already on disk'}}),
-  row('text.export', {rest: ['GET projects/:id/export/:file'], why: {cli: GAP, mcp: GAP}}),
+  row('text.export', {cli: ['export'], rest: ['GET projects/:id/export/:file'], mcp: ['text_export']}),
   row('approve', {cli: ['approve'], rest: ['POST projects/:id/approvals'], why: {mcp: APPROVAL}}),
 ];

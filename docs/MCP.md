@@ -34,6 +34,7 @@ Examples are in `integrations/mcp/`, all untested. Use absolute paths and set:
 | `rig_propose`, `mouth_cues_propose`, `line_align`, `timemap_get` | Character rigs, approximate mouth cues, word and source timing |
 | `job_qa` | A render's technical checks and whether they still hold |
 | `export_list` | Finished files and whether they match the current revision |
+| `text_export` | Captions, transcript, credits or manifest of a revision, as text |
 | `revision_list`, `revision_restore` | History |
 | `provider_status` | Configured outside services, limits and spending; no keys |
 | `media_search`, `media_add` | Stock search with licences; import of one chosen result |
@@ -91,7 +92,7 @@ Remote clients move files with `upload_url_create` (one use, `PUT`) and `downloa
 
 ## Parity
 
-`api/parity.mjs` records, for each capability, the CLI commands, REST routes and MCP tools that reach it, or why one is missing; `test/parity.test.mjs` keeps it true. `job_retry`, `layout_get`, `waveform_get` and `asset_derive` were added to MCP (the last is local only). Migration: additions only; no REST route, tool or field was renamed or removed.
+`api/parity.mjs` records, for each capability, the CLI commands, REST routes and MCP tools that reach it, or why one is missing; `test/parity.test.mjs` keeps it true. `job_retry`, `layout_get`, `waveform_get`, `asset_derive` (local only) and `text_export` were added to MCP. Migration: additions only; no REST route, tool or field was renamed or removed.
 
 ## Render and storage limits
 
