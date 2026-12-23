@@ -261,3 +261,17 @@ The engine provides no accounts, storage service or security review of a deploym
 - `RATE_LIMITED` answers 429 and `NOT_ENTITLED` answers 403, including a rate limit raised during sign-in.
 
 Derived media: clean-up needs a filter the bundled FFmpeg lacks except loudness; pass `deps.ffmpeg` and `deps.filters` to `createEngine` to use your own. Tested with a stand-in for FFmpeg only.
+
+## JavaScript client
+
+`drishyaforge/client` ([api/client.mjs](../api/client.mjs)) has one method per route and no dependencies. Path values come first, then the body or the query. It fetches the session cookie and CSRF token itself; hosted sign-in headers go in `headers`. A server error is thrown as `ApiError` with `status`, `code` and `details`.
+
+```js
+import {createClient} from 'drishyaforge/client';
+
+const df = createClient({baseUrl: 'http://127.0.0.1:4317'});
+const project = await df.createProject({name: 'Launch teaser'});
+const captions = await (await df.exportFile(project.id, 'captions.srt')).text().catch(() => '');
+```
+
+`approve`, `approveStoryboard` and `confirmAssetRights` record a person's decision. Do not call them on your own.

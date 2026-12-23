@@ -4,6 +4,43 @@
   "private": true,
   "license": "MIT",
   "type": "module",
+  "bin": {
+    "drishyaforge": "bin/drishyaforge.mjs",
+    "drishyaforge-api": "bin/drishyaforge-api.mjs",
+    "drishyaforge-mcp": "bin/drishyaforge-mcp.mjs"
+  },
+  "files": [
+    "bin/",
+    "api/*.mjs",
+    "engine/**/*.mjs",
+    "mcp/*.mjs",
+    "mcp/package.json",
+    "mcp/package-lock.json",
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "scripts/*.mjs",
+    "scripts/lib/*.mjs",
+    "scripts/bench/*.mjs",
+    "characters/*.json",
+    "profiles/*.json",
+    "config/studio.json",
+    "config/voice.json",
+    "config/brain.example.json",
+    "tsconfig.json",
+    "tts/narrate.mjs",
+    "tts/package.json",
+    "tts/package-lock.json",
+    "capture/*.mjs",
+    "!capture/*.test.mjs",
+    "capture/package.json",
+    "capture/package-lock.json",
+    "skills/drishyaforge/",
+    "docs/*.md",
+    "!docs/OPENCODE_*.md",
+    "CHANGELOG.md",
+    "SECURITY.md",
+    "THIRD_PARTY_NOTICES.md"
+  ],
   "exports": {
     ".": "./engine/index.mjs",
     "./api": "./api/server.mjs",
@@ -20,7 +57,8 @@
     "./providers": "./engine/providers/index.mjs",
     "./redact": "./scripts/lib/jobs.mjs",
     "./timeline/*": "./src/timeline/*",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./client": "./api/client.mjs"
   },
   "engines": {"node": ">=22.18"},
   "scripts": {
