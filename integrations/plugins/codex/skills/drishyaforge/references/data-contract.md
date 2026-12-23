@@ -29,6 +29,7 @@ You never write the document. You send operations; all apply or none do.
 | `setStoryboard` / `setResearch` | `storyboard` / `research{sources,claims}`; each replaces the whole value |
 | `setContinuity` | `continuity{cast,wardrobe,sets,terms,chapters}`; replaces the whole value |
 | `addTrack` / `updateTrack` / `removeTrack` | `track{id,kind,assetId,...}` / `trackId, changes` / `trackId`; kinds `voice`, `music`, `ambience`, `sfx` |
+| `setBeats` | `assetId, beats{bpm,confidence,beats}`; beat markers in seconds of the file, `null` removes them |
 
 Field rules for these are in `$DRISHYAFORGE_HOME/docs/REST_API.md`.
 

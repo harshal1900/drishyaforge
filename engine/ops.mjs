@@ -199,6 +199,11 @@ export const OPERATIONS = {
     patch(trackAt(doc, trackId).track, changes);
   },
   removeTrack: (doc, {trackId}) => { doc.audio.tracks.splice(trackAt(doc, trackId).index, 1); },
+  /** Beat markers of one sound file, in seconds of the file; null removes them. */
+  setBeats: (doc, {assetId, beats}) => {
+    const others = (doc.audio.beats ?? []).filter((b) => b.assetId !== assetId);
+    doc.audio.beats = beats ? [...others, {...structuredClone(beats), assetId}] : others;
+  },
   addScene: (doc, {scene, index}) => insert(doc.timeline.scenes, {layers: [], narration: [], ...structuredClone(scene)}, index),
   removeScene: (doc, {sceneId}) => doc.timeline.scenes.splice(sceneAt(doc, sceneId).index, 1),
   moveScene: (doc, {sceneId, index}) => {

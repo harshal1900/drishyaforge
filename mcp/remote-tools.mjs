@@ -12,7 +12,7 @@ export const REMOTE_TOOLS = [
   'template_list', 'template_propose', 'transcript_propose', 'cuts_propose', 'edit_propose', 'edit_apply',
   'storyboard_get', 'storyboard_propose', 'research_check', 'broll_plan', 'variant_propose', 'footage_review', 'footage_analyse',
   'slides_propose', 'capture_plan', 'capture_propose',
-  'assets_plan', 'sound_find', 'deliverable_report', 'rig_propose', 'mouth_cues_propose', 'line_align', 'timemap_get',
+  'assets_plan', 'sound_find', 'deliverable_report', 'rig_propose', 'mouth_cues_propose', 'line_align', 'timemap_get', 'beat_edits_propose', 'music_cue_propose',
   'render_start', 'job_status', 'job_list', 'job_cancel', 'job_retry', 'export_list', 'layout_get', 'waveform_get', 'revision_list', 'revision_restore',
 ];
 /** Why the others are left out; the parity registry and docs use the same words. */
@@ -25,6 +25,9 @@ export const LOCAL_ONLY = {
   plan_request: 'may spend the operator\'s model budget; needs a per-tenant planner',
   revision_propose: 'same',
   slides_read: 'reads a path on the server; remote clients send an outline to slides_propose',
+  transcribe_local: 'runs programs the operator installed; needs a worker queue and per-tenant quota',
+  align_local: 'same',
+  beats_detect: 'long media processing on the server; needs a worker queue and per-tenant quota',
 };
 
 /** One engine per tenant, in its own folder. Its renders never use the voice services the operator pays for. */

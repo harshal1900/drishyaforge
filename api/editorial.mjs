@@ -35,6 +35,16 @@ export const editorialRoutes = ({route, body, P, shape, proposal}) => {
       const {lineId, timings} = await body(ctx, {lineId: 'string', timings: 'string'});
       return ctx.engine.alignLine(id, lineId, timings);
     }),
+    // Listening runs programs on this machine, so a hosted service does not offer it.
+    ...[['transcribe-local', {assetId: 'string', 'language?': 'string'}, (engine, id, i) => engine.transcribeLocal(id, i.assetId, {language: i.language})],
+      ['align-local', {lineId: 'string'}, (engine, id, i) => engine.alignLocal(id, i.lineId)],
+      ['beats', {assetId: 'string'}, (engine, id, i) => engine.detectBeats(id, i.assetId)],
+    ].map(([name, fields, call]) => route('POST', `projects/${P}/${name}`, async (ctx, id) => {
+      if (ctx.hosted) fail('NOT_ENTITLED', 'sound analysis is not offered on this service');
+      return shown(ctx, id, await call(ctx.engine, id, await body(ctx, fields)));
+    })),
+    route('POST', `projects/${P}/beat-edits`, async (ctx, id) => shown(ctx, id, await ctx.engine.proposeBeatEdits(id, await body(ctx, {trackId: 'string', 'maxShift?': 'number', 'minGap?': 'number'})))),
+    route('POST', `projects/${P}/music-cue`, async (ctx, id) => shown(ctx, id, await ctx.engine.cueMusic(id, await body(ctx, {trackId: 'string', 'cueSeconds?': 'number', 'atSeconds?': 'number', 'sceneId?': 'string'})))),
     route('GET', `projects/${P}/assets/${P}/timemap`, (ctx, id, assetId) => ctx.engine.getSourceTimeMap(id, assetId)),
     route('GET', `projects/${P}/storyboard`, (ctx, id) => ctx.engine.getStoryboard(id)),
     route('POST', `projects/${P}/storyboard`, async (ctx, id) => {

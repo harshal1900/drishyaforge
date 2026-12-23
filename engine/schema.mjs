@@ -285,6 +285,13 @@ export const validateDocument = (doc) => {
     soundNumbers(t, p, 3600);
     need(t?.muted === undefined || typeof t.muted === 'boolean', `${p}.muted`, 'must be true or false');
   }
+  for (const [i, marks] of list(doc.audio.beats ?? [], 'audio.beats').entries()) {
+    const p = `audio.beats.${i}`;
+    if (!need(isObject(marks), p, 'must be an object')) continue;
+    assetOf(marks.assetId, ['audio', 'video'], `${p}.assetId`);
+    optionalNum(marks.confidence, `${p}.confidence`, 0, 1);
+    need(Array.isArray(marks.beats) && marks.beats.length <= 20000 && marks.beats.every((t, j, all) => Number.isFinite(t) && t >= (j ? all[j - 1] : 0)), `${p}.beats`, 'needs rising times in seconds');
+  }
   const trackIds = new Set();
   for (const [i, track] of list(doc.audio.tracks ?? [], 'audio.tracks').entries()) {
     const p = `audio.tracks.${i}`;

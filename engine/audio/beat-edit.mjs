@@ -100,7 +100,6 @@ export const proposeBeatEdits = (doc, {trackId, beats, maxShift = 0.25, minGap =
  */
 export const cueMusic = (doc, {trackId, cueSeconds = 0, atSeconds, sceneId, beats} = {}) => {
   const {track, item} = findMusic(doc, trackId);
-  if (track === 'tracks') throw bad('only music and sfx items have an operation that can move them');
   const at = atSeconds ?? sceneTimes(doc).find((s) => s.scene.id === sceneId)?.start;
   if (!(at >= 0 && at < totalSeconds(doc))) throw bad('give atSeconds or a sceneId inside the video');
   if (!(cueSeconds >= 0)) throw bad('cueSeconds is a time in the file');
@@ -110,7 +109,7 @@ export const cueMusic = (doc, {trackId, cueSeconds = 0, atSeconds, sceneId, beat
   const changes = lead <= at ? {start: round(at - lead)} : {start: 0, in: round(cue - at * speed)};
   // A negative lead means the cue was cropped away; the crop is moved back to it.
   if (lead < 0) Object.assign(changes, {start: round(at), in: round(cue)});
-  const ops = [{op: 'updateAudio', track, id: trackId, changes}];
+  const ops = [track === 'tracks' ? {op: 'updateTrack', trackId, changes} : {op: 'updateAudio', track, id: trackId, changes}];
   applyOps(doc, ops);
   return {ops, cueSeconds: cue, atSeconds: round(at)};
 };
