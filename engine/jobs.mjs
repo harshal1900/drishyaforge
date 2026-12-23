@@ -79,7 +79,7 @@ export const cancelJob = (projectDir, id) => {
  * Queues a stopped, failed or abandoned job again; answers the new job's id. Scenes it finished are still in the
  * cache, so only the rest is drawn. Consent to paid voices belonged to the old request and is not carried over.
  */
-export const resumeJob = (projectDir, id) => {
+export const resumeJob = (projectDir, id, {media, localVoiceOnly: localOnly} = {}) => {
   const job = readJob(projectDir, id);
   if (job.state === 'done') throw new EngineError('BAD_REQUEST', 'the job finished; there is nothing to resume');
   if (!FINISHED.includes(job.state)) {
@@ -87,5 +87,5 @@ export const resumeJob = (projectDir, id) => {
     updateJob(projectDir, id, {state: 'failed', problems: [{code: 'WORKER_LOST', message: 'the render process stopped unexpectedly'}]});
   }
   const {projectId, revision, hash, formats, quality, localVoiceOnly, timeoutMs} = job;
-  return createJob(projectDir, {projectId, revision, hash, formats, quality, localVoiceOnly, timeoutMs, resumedFrom: id});
+  return createJob(projectDir, {projectId, revision, hash, formats, quality, media, localVoiceOnly: localOnly || localVoiceOnly, timeoutMs, resumedFrom: id});
 };

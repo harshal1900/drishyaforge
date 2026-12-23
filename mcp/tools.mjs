@@ -261,10 +261,7 @@ export const TOOLS = [
     async ({projectId, jobId}, {engine, load, signal}) => {
       await need(load, 'render');
       cancelled(signal);
-      const job = engine.getJob(projectId, jobId);
-      if (job.state === 'done' || (!FINISHED.includes(job.state) && !job.stale)) throw new EngineError('BAD_REQUEST', 'only a failed, cancelled or stopped render can be retried');
-      if (job.stale) engine.cancelJob(projectId, jobId);
-      return engine.requestRender(projectId, {formats: job.formats, quality: job.quality, revision: job.revision});
+      return engine.requestRender(projectId, {resume: jobId});
     }),
   tool('layout_get', 'Where each layer sits on screen at a moment, computed without rendering.',
     {projectId: id, format: z.enum(FORMATS), time: z.number().min(0).default(0), revision: revision.optional()},

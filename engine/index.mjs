@@ -1,7 +1,7 @@
 // The one programmatic API. CLI, MCP server and REST API call this and hold no engine logic of their own.
 import {existsSync, readFileSync} from 'node:fs';
 import path from 'node:path';
-import {cancelJob, createJob, listJobs, readJob, startWorker} from './jobs.mjs';
+import {cancelJob, createJob, listJobs, readJob, resumeJob, startWorker} from './jobs.mjs';
 import {openStore, writeJson} from './store.mjs';
 import {sourceTimeMap} from './timing.mjs';
 import {CLIENT_OPERATIONS} from './ops.mjs';
@@ -214,14 +214,20 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
      * Queues a render of chosen formats only. A final render needs a person's approval of this exact revision's preview.
      * `start: false` leaves the job queued for a separate worker.
      */
-    requestRender(id, {formats, quality = 'preview', revision, start = true, media} = {}) {
+    requestRender(id, {formats, quality = 'preview', revision, start = true, media, resume} = {}) {
+      // A retry renders what the stopped job asked for, and passes every check below again.
+      const old = resume ? readJob(projectDir(id), resume) : undefined;
+      if (old) ({formats, quality, revision} = old);
       const project = store.get(id, revision);
       if (!['preview', 'final'].includes(quality)) throw new EngineError('BAD_REQUEST', 'quality must be preview or final');
       const chosen = formats ?? (project.doc.brief.formats.length === 1 ? project.doc.brief.formats : null);
       if (!chosen?.length || !chosen.every((f) => FORMATS.includes(f))) throw new EngineError('BAD_REQUEST', `choose formats from: ${FORMATS.join(', ')}`);
       if (!project.doc.timeline.scenes.length) throw new EngineError('NOTHING_TO_RENDER', 'the timeline has no scenes');
       if (quality === 'final' && !store.isApproved(id, 'preview', project.revision)) throw new EngineError('APPROVAL_REQUIRED', 'a person must approve the preview of this revision first');
-      const jobId = createJob(projectDir(id), {projectId: id, revision: project.revision, hash: project.hash, formats: [...new Set(chosen)], quality, media: consented(media), localVoiceOnly});
+      if (old && old.hash !== project.hash) throw new EngineError('STALE_APPROVAL', 'the revision this job rendered has changed; start a new render');
+      // Consent to paid voices is only ever the one given with this request.
+      const jobId = old ? resumeJob(projectDir(id), resume, {media: consented(media), localVoiceOnly})
+        : createJob(projectDir(id), {projectId: id, revision: project.revision, hash: project.hash, formats: [...new Set(chosen)], quality, media: consented(media), localVoiceOnly});
       if (start) (deps.startWorker ?? startWorker)(projectDir(id), jobId);
       return readJob(projectDir(id), jobId);
     },
