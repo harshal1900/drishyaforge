@@ -3,6 +3,7 @@
 import {existsSync} from 'node:fs';
 import path from 'node:path';
 import {root} from '../../scripts/lib/workspace.mjs';
+import {VOICE_IDS, voiceFromEnv} from '../providers/voice.mjs';
 import {DELIVERIES, EngineError} from '../schema.mjs';
 
 const ALTERNATIVES = ['record the line yourself and attach it as the narration take', 'enable a local expressive voice provider that lists this delivery'];
@@ -14,7 +15,7 @@ const enabled = new Map();
 
 /** {id, local: true, deliveries: [...], cloning?: boolean, synthesize(request) -> {file}}. Registered but off until a person enables it. */
 export const registerExpressiveProvider = (provider) => {
-  if (!/^[\w-]+$/.test(provider?.id ?? '') || ['kokoro', 'recorded', 'none', 'expressive'].includes(provider.id) || typeof provider.synthesize !== 'function'
+  if (!/^[\w-]+$/.test(provider?.id ?? '') || ['kokoro', 'recorded', 'none', 'expressive', ...VOICE_IDS].includes(provider.id) || typeof provider.synthesize !== 'function'
     || !Array.isArray(provider.deliveries) || !provider.deliveries.every((d) => DELIVERIES.includes(d))) {
     throw new EngineError('BAD_REQUEST', 'an expressive voice provider needs an id, known deliveries and synthesize()');
   }
@@ -30,7 +31,15 @@ export const removeExpressiveProvider = (id) => { enabled.delete(id); providers.
 
 export const kokoroInstalled = () => existsSync(path.join(root, 'tts/node_modules/kokoro-js/package.json'));
 
-export const voiceCapabilities = (backend = 'kokoro') => {
+export const voiceCapabilities = (backend = 'kokoro', {env = process.env} = {}) => {
+  if (VOICE_IDS.includes(backend)) {
+    const service = voiceFromEnv(backend, env);
+    return {
+      backend, available: !!service, ...(service ? {} : {reason: 'not configured; see docs/PROVIDERS.md'}), languages: 'depends on the configured model',
+      controls: service ? {voice: true, speed: service.speed, pauses: true} : {},
+      deliveries: deliveries(service?.deliveries ?? [], 'the configured service and model have no documented control for it'), cloning,
+    };
+  }
   if (backend === 'kokoro') {
     return {
       backend, available: kokoroInstalled(), languages: ['en'], defaultVoice: 'am_puck',

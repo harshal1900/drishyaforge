@@ -1,22 +1,53 @@
-// Narration mode 'tts': records the document's lines with the local voice and adds them to a render-time copy.
+// Narration mode 'tts': records the document's lines and adds them to a render-time copy. Lines go to the voice
+// services the person configured (engine/providers), in their order, and to the built-in local voice otherwise.
 // The saved document is never changed.
 import {constants, copyFileSync, mkdirSync} from 'node:fs';
 import path from 'node:path';
+import {createSpeaker} from '../providers/speak.mjs';
 import {EngineError} from '../schema.mjs';
 
 const VOICE = /^[a-z]{2}_[a-z]{2,20}$/;
 
-/** tts/narrate.mjs takes per-line voices only through a cast, so each voice and speed becomes a speaker. */
-export const ttsRequest = (doc) => {
+/** What one line asks for, with the project's narration settings filled in. */
+const direction = (line, narration) => ({
+  text: line.text, voice: line.voice ?? narration.voice ?? 'am_puck', speed: line.speed ?? narration.speed ?? 1,
+  delivery: line.delivery ?? narration.delivery ?? 'conversational',
+});
+const spokenLines = (doc) => doc.timeline.scenes.flatMap((scene) => (scene.narration ?? [])
+  .filter((n) => !n.assetId && n.text.trim()).map((line) => ({scene, line})));
+
+/**
+ * What recording this document would be charged, without sending anything. `estimatedUsd` is null when a
+ * service in line to read has no configured price; such lines are not sent to it.
+ */
+export const narrationEstimate = (doc, {speaker = createSpeaker()} = {}) => {
+  const byProvider = {};
+  let total = 0, unpriced = false;
+  for (const {line} of spokenLines(doc)) {
+    const {provider, usd} = speaker.estimate(direction(line, doc.brief.narration ?? {}));
+    byProvider[provider] = (byProvider[provider] ?? 0) + 1;
+    if (usd === null) unpriced = true; else total += usd;
+  }
+  return {lines: spokenLines(doc).length, byProvider, estimatedUsd: unpriced ? null : total};
+};
+
+/**
+ * tts/narrate.mjs takes per-line voices only through a cast, so each voice and speed becomes a speaker.
+ * `skip` holds ids already recorded elsewhere; `substitute` replaces voice names the local voice does not have.
+ */
+export const ttsRequest = (doc, {skip = new Set(), substitute = false} = {}) => {
   const {narration = {}, language = 'en'} = doc.brief;
   const cast = {}, speakers = new Map(), queue = [], scenes = [], unsupported = new Set();
   for (const scene of doc.timeline.scenes) {
-    const lines = (scene.narration ?? []).filter((n) => !n.assetId && n.text.trim());
+    const lines = (scene.narration ?? []).filter((n) => !n.assetId && n.text.trim() && !skip.has(n.id));
     if (!lines.length) continue;
     const dialogue = lines.map((line) => {
-      const voice = line.voice ?? narration.voice ?? 'am_puck', speed = line.speed ?? narration.speed ?? 1;
+      let {voice, speed, delivery} = direction(line, narration);
+      if (substitute && !VOICE.test(voice)) {
+        unsupported.add(`voice:${voice}`);
+        voice = 'am_puck';
+      }
       if (!VOICE.test(voice) || !(speed >= 0.5 && speed <= 2)) throw new EngineError('TTS_UNSUPPORTED', `line "${line.id}" needs a voice such as am_puck and a speed from 0.5 to 2`);
-      const delivery = line.delivery ?? narration.delivery ?? 'conversational';
       // The local voice cannot perform an emotion; saying so is better than faking it with volume or pitch.
       if (delivery !== 'conversational') unsupported.add(delivery);
       const key = `${voice}:${speed}`;
@@ -30,27 +61,53 @@ export const ttsRequest = (doc) => {
     queue,
     spec: {episode: 'timeline', take: 'narration', cast, scenes},
     project: {language, voice: {voice: narration.voice ?? 'am_puck', speed: narration.speed ?? 1}},
-    warnings: [...unsupported].map((d) => ({code: 'DELIVERY_UNSUPPORTED', message: `the local voice cannot perform "${d}"; lines were read conversationally`})),
+    warnings: [...unsupported].map((d) => (d.startsWith('voice:')
+      ? {code: 'VOICE_FALLBACK', message: `the local voice has no voice "${d.slice(6)}"; its default was used`}
+      : {code: 'DELIVERY_UNSUPPORTED', message: `the local voice cannot perform "${d}"; lines were read conversationally`})),
   };
 };
 
-export const addNarration = async ({doc, workDir, stageDir, files, synthesize, signal}) => {
-  const request = ttsRequest(doc);
-  if (!request.queue.length) return {doc, warnings: []};
-  const {dir, narration} = await synthesize({spec: request.spec, project: request.project, workDir, signal});
+export const addNarration = async ({doc, workDir, stageDir, files, synthesize, signal, speaker}) => {
+  const lines = spokenLines(doc);
+  if (!lines.length) return {doc, warnings: []};
+  speaker ??= createSpeaker({cacheDir: path.join(workDir, 'remote'), signal});
   const copy = structuredClone(doc);
-  const warnings = [...request.warnings];
+  const warnings = [];
   mkdirSync(path.join(stageDir, 'tts'), {recursive: true});
-  request.queue.forEach(({sceneId, lineId, index}, n) => {
-    const take = narration.scenes?.[sceneId]?.[index];
-    if (!take || !/^[\w.-]+\.wav$/.test(take.file) || !(take.seconds > 0)) throw new EngineError('TTS_FAILED', `no recording for line "${lineId}"`);
-    const id = `tts-line-${n}`;
-    const staged = `tts/${take.file}`;
-    copyFileSync(path.join(dir, take.file), path.join(stageDir, staged), constants.COPYFILE_FICLONE);
+  let count = 0;
+  const attach = (sceneId, lineId, source, name, seconds, rights) => {
+    const id = `tts-line-${count++}`;
+    const staged = `tts/${name}`;
+    copyFileSync(source, path.join(stageDir, staged), constants.COPYFILE_FICLONE);
     files[id] = staged;
-    copy.assets.push({id, kind: 'audio', file: staged, duration: take.seconds});
+    copy.assets.push({id, kind: 'audio', file: staged, duration: seconds, ...(rights ? {rights} : {})});
     const scene = copy.timeline.scenes.find((s) => s.id === sceneId);
-    Object.assign(scene.narration.find((l) => l.id === lineId), {assetId: id, seconds: take.seconds});
-  });
-  return {doc: copy, warnings};
+    Object.assign(scene.narration.find((l) => l.id === lineId), {assetId: id, seconds});
+  };
+
+  const done = new Set(), services = new Set();
+  if (speaker.providers.length) {
+    for (const {scene, line} of lines) {
+      const {take, warnings: notes} = await speaker.speak(direction(line, doc.brief.narration ?? {}));
+      warnings.push(...notes);
+      if (!take) continue;
+      attach(scene.id, line.id, take.file, path.basename(take.file), take.seconds, take.rights);
+      done.add(line.id);
+      services.add(take.provider);
+    }
+    if (done.size) warnings.push({code: 'AI_VOICE', message: `narration was synthesised by ${[...services].join(', ')} (an AI-generated voice; label it where required)`});
+  }
+
+  const request = ttsRequest(doc, {skip: done, substitute: speaker.providers.length > 0});
+  if (request.queue.length) {
+    const {dir, narration} = await synthesize({spec: request.spec, project: request.project, workDir, signal});
+    warnings.push(...request.warnings);
+    for (const {sceneId, lineId, index} of request.queue) {
+      const take = narration.scenes?.[sceneId]?.[index];
+      if (!take || !/^[\w.-]+\.wav$/.test(take.file) || !(take.seconds > 0)) throw new EngineError('TTS_FAILED', `no recording for line "${lineId}"`);
+      attach(sceneId, lineId, path.join(dir, take.file), take.file, take.seconds);
+    }
+  }
+  // One notice per distinct problem, not one per line.
+  return {doc: copy, warnings: [...new Map(warnings.map((w) => [`${w.code} ${w.message}`, w])).values()]};
 };

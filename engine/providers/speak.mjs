@@ -1,0 +1,85 @@
+// Speaks one line with the first configured service that can perform it, reusing a finished take for the same
+// text, voice and delivery. Returns {take: null} when only the built-in local voice is left.
+import {createHash} from 'node:crypto';
+import {existsSync, readFileSync, writeFileSync} from 'node:fs';
+import path from 'node:path';
+import {ws} from '../../scripts/lib/workspace.mjs';
+import {EngineError} from '../schema.mjs';
+import {limitsFromEnv, openLedger, requireConsent, spend} from './budget.mjs';
+import {readWav, save} from './files.mjs';
+import {generatedRights, termsFrom} from './rights.mjs';
+import {TERMS, voiceChain} from './voice.mjs';
+
+// Nothing later in the same run can succeed after these, so the service is not asked again.
+const GIVE_UP = new Set(['CONSENT_REQUIRED', 'BUDGET_EXCEEDED', 'PROVIDER_CONFIG', 'QUOTA_EXCEEDED', 'NOT_ENTITLED']);
+
+export const createSpeaker = ({env = process.env, cacheDir, ledgerDir, chain, billing, fetch, sleep, signal, now = () => new Date().toISOString()} = {}) => {
+  const limits = limitsFromEnv(env);
+  const providers = chain ?? voiceChain(env, {fetch, sleep, timeoutMs: limits.timeoutMs});
+  const dead = new Set();
+
+  const keyOf = (provider, {text, voice, delivery, speed}) => createHash('sha256').update(JSON.stringify([provider.id, provider.origin, provider.model, voice, delivery, speed, text])).digest('hex').slice(0, 32);
+
+  /** What the chain would try first for a line, without sending anything. */
+  const plan = ({delivery = 'conversational', speed = 1, voice: name, text}) => {
+    const able = providers.filter((p) => p.deliveries.includes(delivery));
+    return [...able, ...providers.filter((p) => !able.includes(p))].filter((p) => !dead.has(p.id)).map((provider) => ({
+      provider, voice: provider.voiceFor(name), text,
+      delivery: provider.deliveries.includes(delivery) ? delivery : 'conversational',
+      speed: Math.min(provider.speed.max, Math.max(provider.speed.min, speed)),
+    }));
+  };
+
+  const record = async (provider, take) => {
+    const known = path.join(cacheDir, `${keyOf(provider, take)}.json`);
+    if (existsSync(known)) {
+      const saved = JSON.parse(readFileSync(known, 'utf8'));
+      const file = path.join(cacheDir, saved.file);
+      if (existsSync(file)) return {...saved, file, seconds: readWav(readFileSync(file)).seconds, reused: true};
+    }
+    if (provider.remote) requireConsent(env, 'the narration text');
+    const {text, voice, delivery, speed} = take;
+    const account = {ledger: openLedger(ledgerDir ?? ws('providers')), limits, billing, env};
+    const sound = await spend(account, {provider: provider.id, kind: 'voice', usd: provider.cost(text)},
+      () => provider.synthesize({text, voice, delivery, speed, signal}));
+    const {file} = save(cacheDir, sound.data, {prefix: 'ai-voice', extension: '.wav'});
+    const terms = TERMS[provider.id];
+    const rights = generatedRights({provider: provider.id, model: provider.model, input: text, type: 'audio', terms: termsFrom(env[terms?.env]), termsUrl: terms?.url, now: now()});
+    writeFileSync(known, JSON.stringify({file: path.basename(file), provider: provider.id, rights}, null, 2) + '\n');
+    return {file, seconds: sound.seconds, provider: provider.id, rights, reused: false};
+  };
+
+  return {
+    providers,
+    /** The estimated charge for one line, without sending it. `usd` is null when no price is configured. */
+    estimate(line) {
+      const first = plan(line).find((p) => p.voice);
+      if (!first) return {provider: 'built-in', usd: 0};
+      if (cacheDir && existsSync(path.join(cacheDir, `${keyOf(first.provider, first)}.json`))) return {provider: first.provider.id, usd: 0, cached: true};
+      const usd = first.provider.cost(first.text);
+      return {provider: first.provider.id, usd: Number.isFinite(usd) ? usd : null};
+    },
+    /** `line`: {text, voice, delivery, speed}. Returns {take, warnings: [{code, message}], error?}. */
+    async speak(line) {
+      const {delivery = 'conversational', speed = 1} = line;
+      const warnings = [];
+      let failure;
+      for (const attempt of plan(line)) {
+        const {provider} = attempt;
+        if (!attempt.voice) { warnings.push({code: 'VOICE_FALLBACK', message: `${provider.id} has no voice configured for "${line.voice}"`}); continue; }
+        try {
+          const take = await record(provider, attempt);
+          if (attempt.delivery !== delivery) warnings.push({code: 'DELIVERY_UNSUPPORTED', message: `${provider.id} cannot perform "${delivery}"; the line was read conversationally`});
+          if (attempt.speed !== speed) warnings.push({code: 'SPEED_LIMITED', message: `${provider.id} allows speed ${provider.speed.min} to ${provider.speed.max}; ${attempt.speed} was used`});
+          return {take: {...take, delivery: attempt.delivery}, warnings};
+        } catch (error) {
+          if (signal?.aborted || error.code === 'CANCELLED' || !(error instanceof EngineError)) throw error;
+          if (GIVE_UP.has(error.code) || error.status === 401 || error.status === 403) dead.add(provider.id);
+          failure = error;
+          warnings.push({code: 'VOICE_FALLBACK', message: `${provider.id} was not used: ${error.message}`});
+        }
+      }
+      return {take: null, warnings, error: failure};
+    },
+  };
+};
