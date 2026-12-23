@@ -5,9 +5,11 @@ import {openStore} from './store.mjs';
 import {CLIENT_OPERATIONS} from './ops.mjs';
 import {ANIMATIONS, DELIVERIES, EngineError, FORMATS, GENRES, LAYER_TYPES, NARRATION_MODES, SCHEMA_VERSION, SHOT_ROLES, STYLES, TRANSITIONS} from './schema.mjs';
 import {editingCapabilities} from './editing.mjs';
+import {CAPABILITY_GROUPS, CONTRACT_VERSION, migrateDocument} from './contracts.mjs';
 import {ws} from '../scripts/lib/workspace.mjs';
 
 export {EngineError} from './schema.mjs';
+export * from './contracts.mjs';
 
 /**
  * `dir` holds the projects (default <workspace>/projects). A hosted service passes one folder per tenant,
@@ -32,10 +34,14 @@ export const createEngine = ({dir = ws('projects'), deps = {}} = {}) => {
     capabilities: () => ({
       schemaVersion: SCHEMA_VERSION, formats: FORMATS, genres: GENRES, styles: STYLES, layerTypes: LAYER_TYPES, shotRoles: SHOT_ROLES,
       transitions: TRANSITIONS, animations: ANIMATIONS, narrationModes: NARRATION_MODES, deliveries: DELIVERIES, operations: CLIENT_OPERATIONS, ...editingCapabilities(),
+      contractVersion: CONTRACT_VERSION, capabilityGroups: CAPABILITY_GROUPS,
     }),
-    createProject: (input) => store.create(input),
+    createProject: (input) => store.create(migrateDocument(input)),
     listProjects: (options) => store.list(options),
-    getProject: (id, revision) => store.get(id, revision),
+    getProject: (id, revision) => {
+      const project = store.get(id, revision);
+      return {...project, doc: migrateDocument(project.doc)};
+    },
     renameProject: (id, name) => store.rename(id, name),
     duplicateProject: (id, name) => store.duplicate(id, name),
     archiveProject: (id, archived) => store.archive(id, archived),

@@ -3,6 +3,7 @@
 // Field reference: docs/ARCHITECTURE.md.
 
 import {CAPTION_POSITIONS, FONT_IDS, FONT_WEIGHTS, FRAME_RATES, isColor, RESOLUTION_IDS, TEXT_ALIGNS, TEXT_SIZE} from './style.mjs';
+import {AUDIO_TRACK_KINDS, CAMERA_SHOTS, MOTION_CHANNELS, VISEME_SYLLABLES} from './contracts.mjs';
 
 export const SCHEMA_VERSION = 1;
 
@@ -108,6 +109,37 @@ export const validateDocument = (doc) => {
   }
   const assetOf = (id, kinds, path) => need(assets.has(id) && kinds.includes(assets.get(id).kind), path, `needs an imported ${kinds.join(' or ')} asset`);
 
+  const castIds = new Set();
+  for (const [i, c] of list(doc.cast ?? [], 'cast').entries()) {
+    const at = `cast.${i}`;
+    if (!need(isObject(c), at, 'must be an object')) continue;
+    need(ID.test(c?.id ?? '') && !castIds.has(c.id), `${at}.id`, 'needs a unique cast id');
+    castIds.add(c.id);
+    need(typeof c?.name === 'string' && c.name.trim().length > 0, `${at}.name`, 'needs a name');
+    flag(c?.adult);
+    if (c?.voiceId !== undefined) need(typeof c.voiceId === 'string' && c.voiceId.length <= 120, `${at}.voiceId`, 'needs a stable voice identifier');
+    if (c?.rig !== undefined) need(typeof c.rig === 'string' && c.rig.length <= 200, `${at}.rig`, 'needs a rig identifier');
+    if (c?.palette !== undefined) need(isObject(c.palette) || typeof c.palette === 'string', `${at}.palette`, 'needs a palette name or colour map');
+    for (const key of ['wardrobe', 'expressions', 'poses']) if (c?.[key] !== undefined) need(Array.isArray(c[key]), `${at}.${key}`, 'must be a list');
+  }
+  const actor = (id, path) => need(!id || !castIds.size || castIds.has(id), path, 'unknown cast id; add the character to cast first');
+  const setIds = new Set();
+  for (const [i, s] of list(doc.sets ?? [], 'sets').entries()) {
+    const at = `sets.${i}`;
+    if (!need(isObject(s), at, 'must be an object')) continue;
+    need(ID.test(s?.id ?? '') && !setIds.has(s.id), `${at}.id`, 'needs a unique set id');
+    setIds.add(s.id);
+    need(typeof s?.name === 'string' && s.name.trim().length > 0, `${at}.name`, 'needs a name');
+    for (const key of ['background', 'foreground', 'props', 'lighting', 'layers']) if (s?.[key] !== undefined) need(Array.isArray(s[key]) || isObject(s[key]), `${at}.${key}`, 'must be an object or list');
+  }
+  for (const [i, shot] of list(doc.storyboard ?? [], 'storyboard').entries()) {
+    const at = `storyboard.${i}`;
+    if (!need(isObject(shot), at, 'must be an object')) continue;
+    need(typeof shot?.text === 'string' || Array.isArray(shot?.shots), at, 'needs text or shot entries');
+    optionalNum(shot?.seconds, `${at}.seconds`, 0, 86400);
+    optional(shot?.genre, GENRES, `${at}.genre`);
+  }
+
   oneOf(doc.timeline.fps, FRAME_RATES, 'timeline.fps');
   const ids = new Set();
   const unique = (id, path) => { need(ID.test(id ?? '') && !ids.has(id), path, 'needs a unique id'); ids.add(id); };
@@ -117,12 +149,67 @@ export const validateDocument = (doc) => {
     unique(s.id, `${at}.id`);
     num(s.duration, `${at}.duration`, 0.1, 3600);
     optional(s.role, SHOT_ROLES, `${at}.role`);
+    actor(s.speakerId, `${at}.speakerId`);
+    if (s.camera !== undefined && need(isObject(s.camera), `${at}.camera`, 'must be an object')) {
+      optional(s.camera.shot, CAMERA_SHOTS, `${at}.camera.shot`);
+      for (const [k, key] of list(s.camera.track ?? [], `${at}.camera.track`).entries()) {
+        const cp = `${at}.camera.track.${k}`;
+        if (!need(isObject(key), cp, 'must be an object')) continue;
+        num(key.t, `${cp}.t`, 0, 3600);
+        optional(key.shot, CAMERA_SHOTS, `${cp}.shot`);
+        optional(key.easing, EASINGS, `${cp}.easing`);
+        optionalNum(key.scale, `${cp}.scale`, 0.1, 8);
+        point(key.focus, `${cp}.focus`);
+      }
+    }
+    for (const [k, action] of list(s.actions ?? [], `${at}.actions`).entries()) {
+      const ap = `${at}.actions.${k}`;
+      if (!need(isObject(action), ap, 'must be an object')) continue;
+      need(typeof action.type === 'string' && action.type.length > 0, `${ap}.type`, 'needs an action type');
+      optionalNum(action.at, `${ap}.at`, 0, s.duration);
+      optionalNum(action.duration, `${ap}.duration`, 0, 3600);
+      optional(action.easing, EASINGS, `${ap}.easing`);
+      actor(action.actorId, `${ap}.actorId`);
+      actor(action.targetId, `${ap}.targetId`);
+    }
+    let lastCue = 0;
+    for (const [k, cue] of list(s.mouthCues ?? [], `${at}.mouthCues`).entries()) {
+      const mp = `${at}.mouthCues.${k}`;
+      if (!need(isObject(cue), mp, 'must be an object')) continue;
+      num(cue.start, `${mp}.start`, 0, 3600);
+      num(cue.end, `${mp}.end`, 0, 3600);
+      need(cue.end >= cue.start && cue.start >= lastCue - 0.001, mp, 'mouth cues need ordered start and end times');
+      oneOf(cue.viseme, VISEME_SYLLABLES, `${mp}.viseme`);
+      optionalNum(cue.confidence, `${mp}.confidence`, 0, 1);
+      flag(cue.approximate);
+      lastCue = cue.end;
+    }
     if (s.transitionIn) { oneOf(s.transitionIn.type, TRANSITIONS, `${at}.transitionIn.type`); optionalNum(s.transitionIn.seconds, `${at}.transitionIn.seconds`, 0, 3); flag(s.transitionIn.audio, `${at}.transitionIn.audio`); }
     for (const [j, l] of list(s.layers ?? [], `${at}.layers`).entries()) {
       const p = `${at}.layers.${j}`;
       if (!need(isObject(l), p, 'must be an object')) continue;
       unique(l.id, `${p}.id`);
       oneOf(l.type, LAYER_TYPES, `${p}.type`);
+      actor(l.actorId, `${p}.actorId`);
+      if (l.motion !== undefined && need(isObject(l.motion), `${p}.motion`, 'must be an object')) {
+        optional(l.motion.channel, MOTION_CHANNELS, `${p}.motion.channel`);
+        optionalNum(l.motion.amount, `${p}.motion.amount`, 0, 4);
+        optionalNum(l.motion.at, `${p}.motion.at`, 0, 3600);
+        optionalNum(l.motion.duration, `${p}.motion.duration`, 0, 3600);
+        optional(l.motion.easing, EASINGS, `${p}.motion.easing`);
+      }
+      if (l.grading !== undefined && need(isObject(l.grading), `${p}.grading`, 'must be an object')) {
+        for (const key of ['contrast', 'brightness', 'saturation', 'temperature']) optionalNum(l.grading[key], `${p}.grading.${key}`, -2, 2);
+      }
+      if (l.blend !== undefined) optional(l.blend.mode, ['normal', 'screen', 'multiply', 'overlay', 'lighten', 'darken'], `${p}.blend.mode`);
+      if (l.mask !== undefined) {
+        if (typeof l.mask === 'string') optional(l.mask, ['none', 'circle', 'rounded', 'rect', 'ellipse'], `${p}.mask`);
+        else if (need(isObject(l.mask), `${p}.mask`, 'must be a shape name or object')) {
+          oneOf(l.mask.type, ['rect', 'ellipse', 'polygon', 'feather'], `${p}.mask.type`);
+          optionalNum(l.mask.feather, `${p}.mask.feather`, 0, 1);
+          for (const key of ['box', 'crop']) if (l.mask[key] !== undefined) need(inUnit(l.mask[key]), `${p}.mask.${key}`, 'x, y, w, h must lie within 0 to 1');
+        }
+      }
       if (l.type === 'video' || l.type === 'image' || l.type === 'logo') assetOf(l.assetId, l.type === 'video' ? ['video'] : ['image'], `${p}.assetId`);
       if (['text', 'title', 'kinetic', 'callout', 'lowerThird', 'cta'].includes(l.type)) need(typeof l.text === 'string' && l.text.length > 0 && l.text.length <= 500, `${p}.text`, 'needs 1 to 500 characters');
       optionalNum(l.at, `${p}.at`, 0, s.duration);
@@ -161,6 +248,7 @@ export const validateDocument = (doc) => {
       const p = `${at}.narration.${j}`;
       unique(n?.id, `${p}.id`);
       need(typeof n?.text === 'string' && n.text.length <= 2000, `${p}.text`, 'needs text of at most 2000 characters');
+      actor(n?.speakerId, `${p}.speakerId`);
       optional(n?.delivery, DELIVERIES, `${p}.delivery`);
       optionalNum(n?.at, `${p}.at`, 0, s.duration);
       optionalNum(n?.volume, `${p}.volume`, 0, 2);
@@ -175,6 +263,25 @@ export const validateDocument = (doc) => {
     optionalNum(t?.start, `${p}.start`, 0, 86400);
     optionalNum(t?.gainDb, `${p}.gainDb`, -60, 12);
     need(t?.muted === undefined || typeof t.muted === 'boolean', `${p}.muted`, 'must be true or false');
+  }
+  const trackIds = new Set();
+  for (const [i, track] of list(doc.audio.tracks ?? [], 'audio.tracks').entries()) {
+    const p = `audio.tracks.${i}`;
+    if (!need(isObject(track), p, 'must be an object')) continue;
+    need(ID.test(track?.id ?? '') && !trackIds.has(track.id), `${p}.id`, 'needs a unique track id');
+    trackIds.add(track.id);
+    oneOf(track.kind, AUDIO_TRACK_KINDS, `${p}.kind`);
+    if (track.assetId) assetOf(track.assetId, ['audio'], `${p}.assetId`);
+    optionalNum(track.start, `${p}.start`, 0, 86400);
+    optionalNum(track.duration, `${p}.duration`, 0, 86400);
+    optionalNum(track.gainDb, `${p}.gainDb`, -60, 12);
+    optionalNum(track.duckDb, `${p}.duckDb`, -60, 0);
+    optionalNum(track.fadeIn, `${p}.fadeIn`, 0, 30);
+    optionalNum(track.fadeOut, `${p}.fadeOut`, 0, 30);
+    flag(track.loop);
+    flag(track.muted);
+    flag(track.stem);
+    actor(track.speakerId, `${p}.speakerId`);
   }
   for (const [assetId, t] of Object.entries(doc.transcripts ?? {})) {
     let last = 0;
