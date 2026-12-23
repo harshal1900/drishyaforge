@@ -106,6 +106,9 @@ const assetInfo = (req) => {
   if (!Object.hasOwn(MIME, extension)) fail('BAD_SOURCE', `this file type is not accepted: ${extension || 'no extension'}`);
   // Only the base name survives, so a name can never steer where the upload is written.
   const stem = info.name.slice(0, -extension.length).split(/[\\/]/).at(-1).replace(/[^\p{L}\p{N} ._-]+/gu, '_').replace(/^\.+/, '').slice(0, 80) || 'upload';
+  // A browser may say nothing about the type; if it names one, it has to fit the extension. The bytes are checked at import.
+  const declared = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+  if (declared && declared !== 'application/octet-stream' && declared !== MIME[extension].split(';')[0]) fail('BAD_SOURCE', `the content type ${declared.slice(0, 80)} does not fit a ${extension} file`);
   return {name: stem + extension, rights};
 };
 

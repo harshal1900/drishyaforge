@@ -120,6 +120,8 @@ test('uploads are confined, typed and size limited; playback supports ranges', a
     'x-df-asset': Buffer.from(JSON.stringify({name, rights: {status: 'owned'}})).toString('base64url'),
   });
   assert.equal((await upload('page.html', Buffer.from('<script>'))).json.error.code, 'BAD_SOURCE');
+  const lied = await web.call('POST', `/api/v1/projects/${id}/assets`, Buffer.from('x'), {'content-type': 'image/png', 'x-df-asset': Buffer.from(JSON.stringify({name: 'clip.mp4', rights: {status: 'owned'}})).toString('base64url')});
+  assert.equal(lied.json.error.code, 'BAD_SOURCE');
   assert.equal((await upload('big.mp4', Buffer.alloc(1024 * 1024 + 1))).status, 413);
   const stored = await upload('../../etc/clip.mp4', Buffer.from('0123456789'));
   assert.equal(stored.status, 200, stored.text);

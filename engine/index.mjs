@@ -11,7 +11,8 @@ export {EngineError} from './schema.mjs';
 
 /**
  * `dir` holds the projects (default <workspace>/projects). A hosted service passes one folder per tenant,
- * so an id from a request can never reach another tenant's data. `deps` replaces heavy parts in tests.
+ * so an id from a request can never reach another tenant's data. `deps` replaces heavy parts in tests;
+ * `deps.scan(file, {projectId, name, kind, origin})` -> {allowed, reason?} screens every imported file (see store.mjs).
  */
 /** A person's consent to outside voice services for one render, with the most they accepted to pay. */
 const consented = (media) => (media?.consent === true && media.maxUsd >= 0 && Number.isFinite(media.maxUsd) ? {consent: true, maxUsd: media.maxUsd} : undefined);
@@ -48,7 +49,7 @@ export const createEngine = ({dir = ws('projects'), deps = {}} = {}) => {
       // The base goes down to the write, so another process cannot slip a change in between.
       return store.apply(id, clientOps(ops), {author, summary, ...(baseRevision === undefined ? {} : {baseRevision})});
     },
-    importAsset: (id, file, {rights, origin, maxBytes} = {}) => store.importAsset(id, file, {rights, origin, maxBytes, inspect}),
+    importAsset: (id, file, {rights, origin, maxBytes} = {}) => store.importAsset(id, file, {rights, origin, maxBytes, inspect, scan: deps.scan}),
     setAssetRights: (id, assetId, rights, options) => store.setAssetRights(id, assetId, rights, options),
     /** New working media from an asset (see media/derive.mjs). Runs FFmpeg, one job at a time. */
     async deriveAsset(id, assetId, {type, options} = {}, {signal, maxBytes} = {}) {
@@ -56,7 +57,7 @@ export const createEngine = ({dir = ws('projects'), deps = {}} = {}) => {
       if (!asset) throw new EngineError('NOT_FOUND', 'no such asset');
       const {derive} = await import('./media/derive.mjs');
       return derive({projectDir: projectDir(id), asset, type, options, signal, maxBytes, run: deps.ffmpeg, filters: deps.filters,
-        importFile: (file, info) => store.importAsset(id, file, {...info, maxBytes, inspect})});
+        importFile: (file, info) => store.importAsset(id, file, {...info, maxBytes, inspect, scan: deps.scan})});
     },
     approve: (id, input) => store.approve(id, input),
     isApproved: (id, kind, revision) => store.isApproved(id, kind, revision),

@@ -30,6 +30,19 @@ export const hashFile = async (file) => {
 const slug = (name) => String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'project';
 const revisionFile = (n) => `${String(n).padStart(6, '0')}.json`;
 
+/**
+ * The installation's own malware or moderation check, when it has one. None ships. It answers {allowed, reason?};
+ * anything but a clear yes, including a failure of the checker, refuses the file.
+ */
+const screen = async (scan, file, about) => {
+  let verdict;
+  try { verdict = await scan(file, about); } catch (error) {
+    console.error(`file check failed: ${error.message}`);
+    throw new EngineError('SCAN_FAILED', 'the file could not be checked, so it was not accepted');
+  }
+  if (verdict?.allowed !== true) throw new EngineError('FILE_REFUSED', String(verdict?.reason ?? 'the file was refused').slice(0, 300));
+};
+
 export const openStore = (dir) => {
   const base = path.resolve(dir);
   const folder = (id) => {
@@ -161,7 +174,7 @@ export const openStore = (dir) => {
      * Copies a file into the project as an immutable source. The original is only read.
      * `inspect` returns media facts and rejects broken or unsupported files (engine/media).
      */
-    async importAsset(id, file, {rights, inspect, origin = 'supplied', maxBytes = 4 * 1024 ** 3} = {}) {
+    async importAsset(id, file, {rights, inspect, scan, origin = 'supplied', maxBytes = 4 * 1024 ** 3} = {}) {
       const source = path.resolve(file);
       const stat = existsSync(source) ? lstatSync(source) : null;
       if (!stat?.isFile()) throw new EngineError('BAD_SOURCE', 'the source must be a regular file (not a link or folder)');
@@ -177,7 +190,10 @@ export const openStore = (dir) => {
       mkdirSync(path.dirname(target), {recursive: true});
       if (!existsSync(target)) copyFileSync(source, target, constants.COPYFILE_EXCL);
       let facts;
-      try { facts = await inspect(target); } catch (error) {
+      try {
+        facts = await inspect(target);
+        if (scan) await screen(scan, target, {projectId: id, name: path.basename(source), kind: facts.kind, origin});
+      } catch (error) {
         rmSync(target, {force: true});
         throw error;
       }
