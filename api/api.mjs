@@ -8,6 +8,7 @@ import {canvasSize, outputSettings} from '../engine/output.mjs';
 import {emptyDocument, EngineError, FORMATS, validateDocument} from '../engine/schema.mjs';
 import {captionCues, toSrt, toTranscriptText, toVtt} from '../engine/timing.mjs';
 import {confined, fail, MIME, readJsonBody, sendFile, sendJson, sendText, streamToFile} from './http.mjs';
+import {providerRoutes} from './providers.mjs';
 
 const RIGHTS = ['owned', 'licensed', 'public-domain', 'unverified'];
 const ACTIVE = (job) => !['done', 'failed', 'cancelled'].includes(job.state) && !job.stale;
@@ -137,6 +138,7 @@ const P = '([^/]+)';
 const route = (method, pattern, handler) => ({method, pattern: new RegExp(`^/api/v1/${pattern}$`), handler});
 
 export const ROUTES = [
+  ...providerRoutes({route, body, P}),
   route('GET', 'session', (ctx) => ({mode: ctx.mode, user: {userId: ctx.user.userId, role: ctx.user.role}, canWrite: ctx.canWrite, csrf: ctx.csrf})),
   route('GET', 'capabilities', async (ctx) => {
     const audio = await ctx.modules.audio();

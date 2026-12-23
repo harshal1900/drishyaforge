@@ -9,6 +9,7 @@ export const MODULES = {
   planner: '../engine/brain/index.mjs',
   templates: '../engine/templates/index.mjs',
   assets: '../engine/assets/index.mjs',
+  providers: '../engine/providers/index.mjs',
 };
 
 const urlOf = (name) => new URL(MODULES[name], import.meta.url);

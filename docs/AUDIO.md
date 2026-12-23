@@ -23,7 +23,7 @@ Code: `engine/media/`, `engine/audio/`. Nothing here has been run on real media 
 | conversational | yes | yes | if it lists it |
 | quiet, whisper, excited, serious, sad, emphatic | no | yes | if it lists it |
 
-Kokoro offers voice, speed (0.5 to 2) and pauses between lines. Emphasis works only through wording and punctuation. Volume or speed changes are never presented as an emotion. No expressive provider is included; `registerExpressiveProvider` accepts local, free ones, and a named person has to enable it. Voice cloning needs a consent record (speaker, by, date, scope) and a provider that declares it.
+Kokoro offers voice, speed (0.5 to 2) and pauses between lines. Emphasis works only through wording and punctuation. Volume or speed changes are never presented as an emotion. Outside speech services (OpenAI-compatible and ElevenLabs, off until you configure them) are used by narration renders; see [PROVIDERS.md](PROVIDERS.md). `registerExpressiveProvider` still accepts local, free adapters of your own, and a named person has to enable it. Voice cloning needs a consent record (speaker, by, date, scope) and a provider that declares it.
 
 Hear one line: `node engine/audio/preview.mjs --text "Hello there." --voice am_puck --speed 1` (needs the voice add-on).
 

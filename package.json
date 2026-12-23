@@ -16,6 +16,7 @@
     "./timing": "./engine/timing.mjs",
     "./worker": "./engine/worker.mjs",
     "./workspace": "./scripts/lib/workspace.mjs",
+    "./providers": "./engine/providers/index.mjs",
     "./redact": "./scripts/lib/jobs.mjs",
     "./timeline/*": "./src/timeline/*",
     "./package.json": "./package.json"

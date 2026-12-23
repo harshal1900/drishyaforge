@@ -10,7 +10,7 @@ export {cancelGeneration, enableGenerator, generationRights, generationStatus, l
 
 /**
  * A stock provider is {id, search(query, {kind, intent, limit, allowNetwork, signal}) -> [{kind, rights, ...}]}
- * (openverse.mjs is one). Generated images, video, voice and music use the adapter contract in generate.mjs.
+ * (openverse.mjs is one). Configured services are in engine/providers; generate.mjs is the contract for your own.
  *
  * Local catalog first. Online providers are asked only with allowNetwork: true. Results whose rights do not
  * allow `intent` are returned separately with the reasons.

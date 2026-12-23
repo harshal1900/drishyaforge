@@ -130,7 +130,7 @@ export const createApiServer = (config, {engine, modules = defaultModules(), uiD
       await handleApi({
         req, res, url, user, csrf, canWrite, modules, limits, env: config.env, mode: config.mode, hosted: !!hosted,
         engine: tenantEngine, entitlements: hosted?.entitlements, startWorkers: hosted?.startWorkers !== false,
-        recordDownload: hosted?.recordDownload,
+        recordDownload: hosted?.recordDownload, billingFor: hosted?.billingFor,
         plan: hosted?.plan && ((projectId, request, options) => hosted.plan(user.tenantId, projectId, request, options)),
       });
     } catch (error) {

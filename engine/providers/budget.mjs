@@ -1,0 +1,137 @@
+// Consent, spending limits, the record of what was spent, and the one hook an embedding application uses to
+// require customer credits. Every chargeable call is estimated, held, then reconciled or released.
+//
+// The hook (all methods may be async). It is bound to one customer by whoever creates it:
+//   reserve({operationId, provider, kind, estimatedUsd}) -> {allowed: true, reservationId?} | {allowed: false, reason?}
+//   reconcile({operationId, reservationId, provider, kind, estimatedUsd, actualUsd, estimated, outcome})
+//       outcome: 'done' | 'failed' | 'unknown'. `estimated: true` when the service reported no cost.
+//   release({operationId, reservationId, provider, kind, estimatedUsd, reason})   nothing was charged
+//
+// The local record holds provider names, kinds and amounts, never prompts or keys.
+import {randomBytes} from 'node:crypto';
+import {existsSync, mkdirSync, readFileSync, rmdirSync, statSync} from 'node:fs';
+import path from 'node:path';
+import {EngineError} from '../schema.mjs';
+import {writeJson} from '../store.mjs';
+
+export const MEDIA_CONSENT = 'send-media-requests';
+const amount = (value, fallback) => (value !== undefined && value !== '' && Number(value) >= 0 && Number.isFinite(Number(value)) ? Number(value) : fallback);
+
+export const limitsFromEnv = (env = {}) => ({
+  maxRequestUsd: amount(env.DRISHYAFORGE_MEDIA_MAX_COST_USD, 0.5),
+  budgetUsd: amount(env.DRISHYAFORGE_MEDIA_BUDGET_USD, 5),
+  timeoutMs: amount(env.DRISHYAFORGE_MEDIA_TIMEOUT_MS, 180_000) || 180_000,
+});
+
+/** Data leaves this machine only after the person has configured consent. */
+export const requireConsent = (env, what) => {
+  if (env.DRISHYAFORGE_MEDIA_CONSENT !== MEDIA_CONSENT) {
+    throw new EngineError('CONSENT_REQUIRED', `${what} would leave this machine; the person has to set DRISHYAFORGE_MEDIA_CONSENT=${MEDIA_CONSENT}`);
+  }
+};
+
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+export const openLedger = (dir, {now = () => new Date().toISOString()} = {}) => {
+  const file = path.join(dir, 'ledger.json');
+  const lock = path.join(dir, 'ledger.lock');
+  const entries = () => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).entries : []);
+  const spent = (list = entries()) => list.reduce((sum, e) => sum + e.usd, 0);
+  /** One writer at a time, so two processes cannot both fit under the budget. */
+  const update = (change) => {
+    mkdirSync(dir, {recursive: true});
+    for (let i = 0; ; i++) {
+      try { mkdirSync(lock); break; } catch (error) {
+        if (error.code !== 'EEXIST' || i > 200) throw new EngineError('BUSY', 'the spending record is locked');
+        try { if (Date.now() - statSync(lock).mtimeMs > 10_000) rmdirSync(lock); } catch { /* released meanwhile */ }
+        pause(10);
+      }
+    }
+    try {
+      const list = entries();
+      const result = change(list);
+      writeJson(file, {schemaVersion: 1, entries: list});
+      return result;
+    } finally { rmdirSync(lock); }
+  };
+  return {
+    entries, spent: () => spent(),
+    reserve({provider, kind, usd}, {maxRequestUsd, budgetUsd}) {
+      if (usd > maxRequestUsd) throw new EngineError('BUDGET_EXCEEDED', `this request is estimated at $${usd.toFixed(4)}, above the per-request limit of $${maxRequestUsd}`);
+      return update((list) => {
+        if (spent(list) + usd > budgetUsd + 1e-9) throw new EngineError('BUDGET_EXCEEDED', `the media budget of $${budgetUsd} would be exceeded ($${spent(list).toFixed(4)} already used)`);
+        const id = randomBytes(8).toString('hex');
+        list.push({id, at: now(), provider, kind, usd, estimated: true});
+        return id;
+      });
+    },
+    settle(id, usd) {
+      if (!(usd >= 0) || !Number.isFinite(usd)) return;
+      update((list) => { const entry = list.find((e) => e.id === id); if (entry) Object.assign(entry, {usd, estimated: false}); });
+    },
+    release(id) { update((list) => { const at = list.findIndex((e) => e.id === id); if (at >= 0) list.splice(at, 1); }); },
+  };
+};
+
+let processHook = null;
+/** For a render worker that serves one customer per process: set before the job runs. */
+export const setBillingHook = (hook) => { processHook = hook ?? null; };
+const hookOf = (billing) => billing ?? processHook;
+
+const notify = async (fn, data) => {
+  // The provider already did (or did not do) the work; a failing hook must not lose the result. The local record still holds it.
+  try { await fn?.(data); } catch (error) { console.error(`billing hook failed for operation ${data.operationId}: ${error.message}`); }
+};
+
+/** Holds the estimate, or refuses. Returns a plain object that can be saved and closed later, or null when free. */
+export const hold = async ({ledger, limits, billing, env = {}}, {provider, kind, usd}) => {
+  if (usd === 0) return null;
+  if (!(usd > 0) || !Number.isFinite(usd)) throw new EngineError('PROVIDER_CONFIG', `no cost can be estimated for ${provider}; configure its price`);
+  const hook = hookOf(billing);
+  if (!hook && env.DRISHYAFORGE_BILLING_REQUIRED === 'yes') throw new EngineError('NOT_ENTITLED', 'this installation requires customer credits, and no billing hook is connected');
+  const held = {operationId: randomBytes(12).toString('hex'), provider, kind, estimatedUsd: usd};
+  held.ledgerId = ledger.reserve({provider, kind, usd}, limits);
+  if (hook) {
+    let verdict;
+    try {
+      verdict = await hook.reserve({operationId: held.operationId, provider, kind, estimatedUsd: usd});
+    } catch (error) {
+      ledger.release(held.ledgerId);
+      throw error;
+    }
+    if (verdict?.allowed !== true) {
+      ledger.release(held.ledgerId);
+      throw new EngineError('QUOTA_EXCEEDED', verdict?.reason ?? 'there are not enough credits for this');
+    }
+    if (verdict.reservationId !== undefined) held.reservationId = verdict.reservationId;
+  }
+  return held;
+};
+
+/** `charged: false` releases the hold; otherwise it is reconciled with the reported cost, or the estimate. */
+export const close = async ({ledger, billing}, held, {charged = true, costUsd, outcome = 'done', reason} = {}) => {
+  if (!held) return;
+  const hook = hookOf(billing);
+  const {ledgerId, ...about} = held;
+  if (!charged) {
+    ledger.release(ledgerId);
+    return notify(hook?.release?.bind(hook), {...about, reason: reason ?? 'not processed'});
+  }
+  const reported = costUsd >= 0 && Number.isFinite(costUsd);
+  if (reported) ledger.settle(ledgerId, costUsd);
+  return notify(hook?.reconcile?.bind(hook), {...about, actualUsd: reported ? costUsd : held.estimatedUsd, estimated: !reported, outcome});
+};
+
+/** A synchronous chargeable request. A failure that cannot have been charged gives the money back. */
+export const spend = async (account, charge, work) => {
+  const held = await hold(account, charge);
+  let result;
+  try {
+    result = await work();
+  } catch (error) {
+    await close(account, held, {charged: error.billable !== false, outcome: 'unknown', reason: error.message});
+    throw error;
+  }
+  await close(account, held, {costUsd: result?.costUsd});
+  return result;
+};

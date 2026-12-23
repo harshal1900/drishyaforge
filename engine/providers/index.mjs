@@ -1,0 +1,267 @@
+// The one service the REST API, MCP server and command line use for outside media. It enforces, in this order:
+// consent, an estimate the caller has accepted, the local limits, the billing hook, then the request.
+import {createHash, randomBytes} from 'node:crypto';
+import {existsSync, readFileSync, rmSync} from 'node:fs';
+import path from 'node:path';
+import {ws} from '../../scripts/lib/workspace.mjs';
+import {safeFetch} from '../assets/net.mjs';
+import {narrationEstimate} from '../render/narration.mjs';
+import {EngineError} from '../schema.mjs';
+import {writeJson} from '../store.mjs';
+import {close, hold, limitsFromEnv, MEDIA_CONSENT, openLedger, requireConsent, spend} from './budget.mjs';
+import {save} from './files.mjs';
+import {GENERATOR_KINDS, generatorFromEnv} from './generators.mjs';
+import {generatedRights, termsFrom} from './rights.mjs';
+import {createSpeaker} from './speak.mjs';
+import {stockFromEnv} from './stock.mjs';
+import {VOICE_IDS, voiceFromEnv} from './voice.mjs';
+
+export {setBillingHook} from './budget.mjs';
+
+export const STOCK_IDS = ['openverse', 'pexels', 'pixabay'];
+export const KINDS = ['voice', ...GENERATOR_KINDS];
+const ASPECTS = ['landscape', 'portrait', 'vertical', 'square'];
+const CACHE_MS = 24 * 3600 * 1000; // Pixabay asks for this; it suits the others too
+const MAX_POLLS = 240;
+const MAX_JOB_MS = 2 * 3600 * 1000;
+const TYPES = {
+  image: {'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif'},
+  video: {'video/mp4': '.mp4'},
+  audio: {'audio/mpeg': '.mp3', 'audio/ogg': '.ogg', 'application/ogg': '.ogg', 'audio/wav': '.wav', 'audio/x-wav': '.wav', 'audio/flac': '.flac'},
+};
+const MAX_BYTES = {image: 32 * 1024 ** 2, video: 256 * 1024 ** 2, audio: 64 * 1024 ** 2};
+
+const bad = (message) => new EngineError('BAD_REQUEST', message);
+const read = (file, fallback) => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : fallback);
+
+/**
+ * `dir` holds the spending record, search results and pending jobs; a hosted service passes one per customer,
+ * together with a `billing` hook bound to that customer (see budget.mjs). `deps` are for tests.
+ */
+export const createMediaService = ({env = process.env, dir = ws('providers'), billing, fetch, assetFetch, lookup, sleep, now = () => new Date().toISOString()} = {}) => {
+  const limits = limitsFromEnv(env);
+  const deps = {fetch, sleep, timeoutMs: limits.timeoutMs};
+  const account = () => ({ledger: openLedger(dir), limits, billing, env});
+  const staging = path.join(dir, 'staging');
+  const searchFile = path.join(dir, 'search.json');
+  const jobsFile = path.join(dir, 'jobs.json');
+
+  const allowed = (consent, what, remote = true) => {
+    if (!remote) return;
+    if (consent !== true) throw new EngineError('CONSENT_REQUIRED', `confirm that ${what} may be sent to the provider`);
+    requireConsent(env, what);
+  };
+  const stock = (id) => {
+    if (!STOCK_IDS.includes(id)) throw bad(`choose a stock provider from: ${STOCK_IDS.join(', ')}`);
+    const found = stockFromEnv(id, env, {...deps, assetFetch, lookup, now});
+    if (!found) throw new EngineError('UNAVAILABLE', `${id} is not configured`);
+    return found;
+  };
+
+  const voice = (id) => {
+    const order = id ? [id] : String(env.DRISHYAFORGE_VOICE_PROVIDERS ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+    const chain = order.map((p) => voiceFromEnv(p, env, deps)).filter(Boolean);
+    if (!chain.length) throw new EngineError('UNAVAILABLE', 'no voice service is configured; the built-in local voice narrates during a render');
+    return chain;
+  };
+
+  /** Checked parameters, the adapter and the estimated charge. Nothing is sent. */
+  const prepare = ({kind, prompt, provider, seconds, aspect, instrumental, loop, voice: name, delivery, speed} = {}) => {
+    if (!KINDS.includes(kind)) throw bad(`kind must be one of: ${KINDS.join(', ')}`);
+    if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > (kind === 'voice' ? 2000 : 4000)) throw bad('give a text of at most 4000 characters (2000 for voice)');
+    if (aspect !== undefined && !ASPECTS.includes(aspect)) throw bad(`aspect must be one of: ${ASPECTS.join(', ')}`);
+    if (kind === 'voice') {
+      const chain = voice(provider);
+      const line = {text: prompt, voice: name, delivery, speed};
+      const {provider: first, usd} = createSpeaker({env, chain, cacheDir: path.join(dir, 'voice'), ledgerDir: dir}).estimate(line);
+      // Only the estimated service is used here: a fallback could charge more than the amount accepted.
+      const only = chain.filter((p) => p.id === first);
+      return {kind, provider: first, model: only[0]?.model, line, chain: only, usd: usd ?? NaN, remote: only.some((p) => p.remote)};
+    }
+    const adapter = generatorFromEnv(kind, env, deps);
+    if (!adapter || (provider && provider !== adapter.id)) throw new EngineError('UNAVAILABLE', `no ${kind} provider${provider ? ` "${provider}"` : ''} is configured`);
+    const params = {prompt, aspect, instrumental, loop};
+    if (adapter.seconds) {
+      params.seconds = seconds ?? adapter.seconds.default;
+      if (!(params.seconds >= adapter.seconds.min && params.seconds <= adapter.seconds.max)) throw bad(`seconds must be from ${adapter.seconds.min} to ${adapter.seconds.max}`);
+    }
+    return {kind, provider: adapter.id, model: adapter.model, adapter, params, usd: adapter.cost(params), remote: adapter.remote};
+  };
+
+  /** The caller must have seen the estimate: `maxUsd` covers it, or nothing is sent. */
+  const accept = (plan, maxUsd) => {
+    if (plan.usd === 0) return;
+    if (!Number.isFinite(plan.usd)) throw new EngineError('PROVIDER_CONFIG', `no price is configured for ${plan.provider} ${plan.kind}, so it cannot run under a budget`);
+    if (!(maxUsd >= plan.usd)) throw new EngineError('APPROVAL_REQUIRED', `this is estimated at $${plan.usd.toFixed(4)}; accept it by passing maxUsd of at least that amount`);
+  };
+
+  const rightsFor = (adapter, prompt) => generatedRights({provider: adapter.id, model: adapter.model, input: prompt, type: adapter.type,
+    terms: termsFrom(env[adapter.terms.env]), termsUrl: adapter.terms.url, now: now()});
+
+  const result = (data, extension, kind, rights, costUsd) => ({
+    state: 'done', ...save(staging, data, {prefix: `ai-${kind}`, extension}), kind, rights, origin: 'ai-generated', aiGenerated: true, ...(costUsd >= 0 ? {costUsd} : {}),
+  });
+
+  const jobs = () => read(jobsFile, {jobs: {}}).jobs;
+  const saveJob = (job) => writeJson(jobsFile, {jobs: {...jobs(), [job.id]: job}});
+  const publicJob = ({remoteId, held, ...job}) => job;
+
+  return {
+    speaker: () => createSpeaker({env, billing, fetch, sleep, cacheDir: path.join(dir, 'voice'), ledgerDir: dir, now}),
+
+    status() {
+      const price = (adapter, params) => { const usd = adapter.cost(params); return Number.isFinite(usd) ? usd : null; };
+      return {
+        consent: env.DRISHYAFORGE_MEDIA_CONSENT === MEDIA_CONSENT,
+        limits: {maxRequestUsd: limits.maxRequestUsd, budgetUsd: limits.budgetUsd}, spentUsd: openLedger(dir).spent(),
+        stock: STOCK_IDS.map((id) => { const found = stockFromEnv(id, env, {}); return {id, configured: !!found, kinds: found?.kinds ?? [], paid: false}; }),
+        voice: [...VOICE_IDS.map((id) => {
+          const p = voiceFromEnv(id, env, {});
+          return {id, configured: !!p, ...(p ? {remote: p.remote, model: p.model, deliveries: p.deliveries, priced: Number.isFinite(p.cost('x'))} : {})};
+        }), {id: 'kokoro', configured: true, remote: false, deliveries: ['conversational'], note: 'built-in local voice, used last'}],
+        voiceOrder: String(env.DRISHYAFORGE_VOICE_PROVIDERS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
+        generation: GENERATOR_KINDS.map((kind) => {
+          const a = generatorFromEnv(kind, env, {});
+          return {kind, configured: !!a, ...(a ? {id: a.id, model: a.model, remote: a.remote, async: !!a.async, priced: price(a, {seconds: a.seconds?.default}) !== null} : {})};
+        }),
+      };
+    },
+
+    estimate(request) {
+      const {kind, provider, model, usd} = prepare(request);
+      return {kind, provider, model, estimatedUsd: Number.isFinite(usd) ? usd : null, chargeable: usd !== 0, basis: 'the price configured on this installation'};
+    },
+
+    async search(query, {provider = 'openverse', kind = 'image', limit = 10, consent, signal} = {}) {
+      if (typeof query !== 'string' || !query.trim() || query.length > 200) throw bad('say what to search for in at most 200 characters');
+      if (!Number.isInteger(limit) || limit < 1 || limit > 20) throw bad('limit must be from 1 to 20');
+      const source = stock(provider);
+      if (!source.kinds.includes(kind)) throw new EngineError('UNSUPPORTED', `${provider} offers ${source.kinds.join(' and ')} only`);
+      const key = createHash('sha256').update(JSON.stringify([provider, kind, limit, query.trim()])).digest('hex').slice(0, 24);
+      const cache = read(searchFile, {queries: {}, items: {}});
+      const fresh = (at) => Date.parse(now()) - Date.parse(at) < CACHE_MS;
+      let refs = cache.queries[key] && fresh(cache.queries[key].at) ? cache.queries[key].refs : null;
+      const cached = !!refs;
+      if (!refs) {
+        allowed(consent, 'the search words');
+        const found = await source.search(query.trim(), {kind, limit, signal});
+        refs = found.map((i) => i.ref);
+        for (const [k, q] of Object.entries(cache.queries)) if (!fresh(q.at)) delete cache.queries[k];
+        cache.queries[key] = {at: now(), refs};
+        for (const item of found) cache.items[item.ref] = item;
+        const live = new Set(Object.values(cache.queries).flatMap((q) => q.refs));
+        cache.items = Object.fromEntries(Object.entries(cache.items).filter(([ref]) => live.has(ref)));
+        writeJson(searchFile, cache);
+      }
+      return {provider, cached, results: refs.map((ref) => cache.items[ref]).filter(Boolean).map(({downloadUrl, ...item}) => item)};
+    },
+
+    /** Downloads one search result. Only what a search returned can be fetched, with the licence recorded then. */
+    async fetchStock(ref, {consent, signal} = {}) {
+      const item = read(searchFile, {items: {}}).items[ref];
+      if (!item) throw new EngineError('NOT_FOUND', 'search again, then pick one of the results');
+      const source = stock(item.provider);
+      allowed(consent, 'the download request');
+      const types = TYPES[item.kind];
+      const {data, type} = await safeFetch(item.downloadUrl, {allowHosts: source.hosts, types: Object.keys(types), maxBytes: MAX_BYTES[item.kind], fetch: assetFetch, lookup, signal});
+      const saved = save(staging, data, {prefix: `${item.provider}-${item.kind}`, extension: types[type]});
+      return {state: 'done', ...saved, kind: item.kind, rights: {...item.rights, hash: saved.sha256}, origin: 'stock'};
+    },
+
+    async generate(request, {consent, maxUsd, signal, projectId} = {}) {
+      const plan = prepare(request);
+      allowed(consent, 'your description', plan.remote);
+      accept(plan, maxUsd);
+      if (plan.kind === 'voice') {
+        const speaker = createSpeaker({env, chain: plan.chain, billing, fetch, sleep, signal, cacheDir: path.join(dir, 'voice'), ledgerDir: dir, now});
+        const {take, warnings, error} = await speaker.speak(plan.line);
+        if (!take) throw error ?? new EngineError('PROVIDER_FAILED', warnings.at(-1)?.message ?? 'no voice service could read this');
+        const copy = save(staging, readFileSync(take.file), {prefix: 'ai-voice', extension: '.wav'});
+        return {state: 'done', ...copy, kind: 'voice', rights: take.rights, origin: 'ai-generated', aiGenerated: true, seconds: take.seconds, warnings};
+      }
+      const {adapter, params, usd} = plan;
+      if (!adapter.async) {
+        const made = await spend(account(), {provider: adapter.id, kind: plan.kind, usd}, () => adapter.run(params, signal));
+        return result(made.data, made.extension, plan.kind, rightsFor(adapter, params.prompt), made.costUsd);
+      }
+      const held = await hold(account(), {provider: adapter.id, kind: plan.kind, usd});
+      let remoteId;
+      try { ({remoteId} = await adapter.submit(params, signal)); } catch (error) {
+        await close(account(), held, {charged: error.billable !== false, outcome: 'unknown', reason: error.message});
+        throw error;
+      }
+      const job = {id: randomBytes(8).toString('hex'), remoteId, held, kind: plan.kind, provider: adapter.id, state: 'pending', polls: 0,
+        createdAt: now(), estimatedUsd: usd, ...(projectId ? {projectId} : {}), rights: rightsFor(adapter, params.prompt)};
+      saveJob(job);
+      return {state: 'pending', jobId: job.id, estimatedUsd: usd};
+    },
+
+    /**
+     * Looks at a pending video once; the caller decides when to ask again. Polls and age are capped.
+     * `deliver(result)` runs when the file arrives and its return value is kept on the job.
+     */
+    async jobStatus(jobId, {consent, signal, deliver, projectId} = {}) {
+      const job = Object.hasOwn(jobs(), jobId) ? jobs()[jobId] : null;
+      // A job started for one project is only visible to that project.
+      if (!job || (projectId && job.projectId !== projectId)) throw new EngineError('NOT_FOUND', 'no such generation job');
+      if (job.state !== 'pending') return publicJob(job);
+      const settle = async (charge) => {
+        if (job.held) { const {held} = job; job.held = null; saveJob(job); await close(account(), held, charge); }
+      };
+      if (job.polls >= MAX_POLLS || Date.parse(now()) - Date.parse(job.createdAt) > MAX_JOB_MS) {
+        await settle({outcome: 'unknown'});
+        saveJob({...job, state: 'abandoned', message: 'the service did not finish in time; check with the provider before trying again'});
+        return publicJob(jobs()[jobId]);
+      }
+      const adapter = generatorFromEnv(job.kind, env, deps);
+      if (!adapter) throw new EngineError('UNAVAILABLE', `the ${job.kind} provider is no longer configured`);
+      allowed(consent, 'the job request', adapter.remote);
+      job.polls++;
+      saveJob(job);
+      const seen = await adapter.status(job.remoteId, signal);
+      if (seen.state === 'pending' || seen.state === 'in_progress') return publicJob(job);
+      await settle({costUsd: seen.costUsd, outcome: seen.state === 'completed' ? 'done' : 'failed'});
+      if (seen.state !== 'completed') {
+        saveJob({...job, state: 'failed', message: `the service reported ${seen.state}`});
+        return publicJob(jobs()[jobId]);
+      }
+      if (!seen.contentUrl) throw new EngineError('PROVIDER_FAILED', 'the finished video has no usable address');
+      const made = await adapter.download(seen.contentUrl, signal);
+      const done = result(made.data, made.extension, job.kind, job.rights, seen.costUsd);
+      const delivered = deliver ? await deliver(done) : {file: done.file};
+      saveJob({...job, state: 'done', ...delivered});
+      return publicJob(jobs()[jobId]);
+    },
+  };
+};
+
+/** Imports a fetched or generated file as a project asset, keeping its provenance, and removes the staged copy. */
+export const importResult = async (engine, projectId, made) => {
+  const {asset, project, reused} = await engine.importAsset(projectId, made.file, {rights: made.rights, origin: made.origin});
+  rmSync(made.file, {force: true});
+  const {file, ...shown} = asset;
+  return {asset: shown, revision: project.revision, reused};
+};
+
+/** The service's actions on one project: what comes back is imported as an asset with its provenance. */
+export const projectMedia = (service, engine, projectId) => {
+  engine.getProject(projectId);
+  const imported = async (made) => {
+    const {file, ...about} = made;
+    return {...about, ...(await importResult(engine, projectId, made))};
+  };
+  return {
+    async add(ref, options) { return imported(await service.fetchStock(ref, options)); },
+    /** Narration is estimated from the project's own lines; everything else from the request. */
+    async estimate(request) {
+      if (request?.kind !== 'narration') return service.estimate(request);
+      return {kind: 'narration', ...narrationEstimate(engine.getProject(projectId).doc, {speaker: service.speaker()}), basis: 'the prices configured on this installation'};
+    },
+    async generate(request, options = {}) {
+      const made = await service.generate(request, {...options, projectId});
+      return made.state === 'done' ? imported(made) : made;
+    },
+    job: (jobId, options = {}) => service.jobStatus(jobId, {...options, projectId,
+      deliver: async (made) => { const {asset, revision} = await importResult(engine, projectId, made); return {assetId: asset.id, revision, costUsd: made.costUsd}; }}),
+  };
+};

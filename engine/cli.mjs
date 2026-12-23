@@ -2,6 +2,7 @@
 // Command line over the engine API. Output is JSON. Usage: npm run df -- <command> [args]
 import {readFileSync} from 'node:fs';
 import {createEngine} from './index.mjs';
+import {PROVIDER_HELP, providerCommands} from './providers/cli.mjs';
 
 const HELP = `df capabilities
 df list | get <project> [revision] | revisions <project>
@@ -24,7 +25,8 @@ df route <project> "<request>" [--context file.json]
                                          which model plan would call and why; nothing is sent
 df models [config.json]                  configured models, their record and whether they are paused
 df models refresh [config.json] --consent [--write]
-                                         update OpenRouter prices and limits from its public model list`;
+                                         update OpenRouter prices and limits from its public model list
+${PROVIDER_HELP}`;
 
 const json = (file) => (file ? JSON.parse(readFileSync(file, 'utf8')) : undefined);
 
@@ -96,7 +98,7 @@ export const run = async (argv, engine = createEngine()) => {
     route: async () => (await import('./brain/index.mjs')).explainRoute({project: engine.getProject(a), ...asked([b, ...rest])}),
     models: () => models(argv.slice(1)),
   };
-  if (!Object.hasOwn(commands, command)) return HELP;
+  if (!Object.hasOwn(commands, command)) return (await providerCommands(engine, argv)?.()) ?? HELP;
   return commands[command]();
 };
 

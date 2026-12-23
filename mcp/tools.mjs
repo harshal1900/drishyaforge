@@ -54,6 +54,16 @@ const exportsOf = ({engine}, projectId, limit) => {
   }));
 };
 
+const consent = z.boolean().default(false).describe('True only after the person agreed, in this conversation, that this text may go to the provider');
+const generation = {
+  kind: z.enum(['voice', 'music', 'sfx', 'image', 'video', 'narration']).describe('narration (estimate only) covers the lines of the project'),
+  prompt: z.string().max(4000).optional(), provider: z.string().max(40).optional(), seconds: z.number().min(0.5).max(600).optional(),
+  aspect: z.enum(['landscape', 'portrait', 'vertical', 'square']).optional(), instrumental: z.boolean().optional(), loop: z.boolean().optional(),
+  voice: z.string().max(80).optional(), delivery: z.string().max(20).optional(), speed: z.number().min(0.25).max(4).optional(),
+};
+const service = async ({load}) => (await need(load, 'providers', 'createMediaService')).createMediaService();
+const outside = async ({engine, load}, projectId) => (await need(load, 'providers', 'projectMedia')).projectMedia(await service({load}), engine, projectId);
+
 const tool = (name, description, shape, run, annotations = {}) => ({
   name, description: `${description} ${DATA_NOTE}`, input: z.strictObject(shape), run,
   annotations: {readOnlyHint: false, destructiveHint: false, openWorldHint: false, ...annotations},
@@ -109,6 +119,24 @@ export const TOOLS = [
       const {searchAssets, openCatalog} = await need(load, 'assets', 'searchAssets');
       return searchAssets(query, {kind, limit, signal, catalog: openCatalog?.(ws('assets'))});
     }, {...read, openWorldHint: true}),
+
+  tool('provider_status', 'Which outside voice, music, stock, picture and video services the person configured, their limits and what has been spent. No keys are shown.', {},
+    async (_, context) => (await service(context)).status(), read),
+  tool('media_search', 'Search a stock service (openverse needs no key). Nothing is downloaded; show the results and their licences to the person.',
+    {provider: z.enum(['openverse', 'pexels', 'pixabay']).default('openverse'), kind: z.enum(['image', 'video', 'audio']).default('image'), query: z.string().min(1).max(200), limit: z.int().min(1).max(20).default(10), consent},
+    async ({query, ...options}, context) => (await service(context)).search(query, {...options, signal: context.signal}), {...read, openWorldHint: true}),
+  tool('media_add', 'Download one search result and import it into a project with its licence record. Creates a new revision.',
+    {projectId: id, ref: z.string().max(300), consent},
+    async ({projectId, ref, consent: agreed}, context) => (await outside(context, projectId)).add(ref, {consent: agreed, signal: context.signal}), {openWorldHint: true}),
+  tool('media_estimate', 'What generating would be charged, at the configured prices. Sends nothing. Show it to the person before media_generate.',
+    {projectId: id, ...generation},
+    async ({projectId, ...request}, context) => (await outside(context, projectId)).estimate(request), read),
+  tool('media_generate', 'Generate voice, music, a sound effect, a picture or a video and import it, labelled AI-generated. A charged request needs maxUsd, the amount the person accepted. Video returns a jobId: poll media_job.',
+    {projectId: id, ...generation, kind: z.enum(['voice', 'music', 'sfx', 'image', 'video']), consent, maxUsd: z.number().min(0).max(1000).optional()},
+    async ({projectId, consent: agreed, maxUsd, ...request}, context) => (await outside(context, projectId)).generate(request, {consent: agreed, maxUsd, signal: context.signal}), {openWorldHint: true}),
+  tool('media_job', 'Look once at a pending video generation; when it has finished it is imported. Wait some seconds between calls.',
+    {projectId: id, jobId: z.string().regex(ID), consent},
+    async ({projectId, jobId, consent: agreed}, context) => (await outside(context, projectId)).job(jobId, {consent: agreed, signal: context.signal}), {openWorldHint: true}),
 
   tool('template_list', 'List the installed scene templates.', {},
     async (_, {load}) => ({templates: await (await need(load, 'templates', 'listTemplates')).listTemplates()}), read),
