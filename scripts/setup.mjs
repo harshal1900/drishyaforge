@@ -1,18 +1,23 @@
 // Installs what the studio needs inside this folder, from the lockfiles. Nothing is installed system-wide.
 //   npm run setup               video engine and the free local voice
-//   npm run setup -- --capture  also the optional browser capture (downloads a Chromium)
-//   npm run setup -- --no-voice captions-only videos
+//   npm run setup -- --help     the lighter and optional variants
 import {execSync} from 'node:child_process';
+import {planSetup, SETUP_FLAGS} from './lib/setup-plan.mjs';
 import {node, root} from './lib/studio.mjs';
 import {createWorkspace} from './lib/workspace.mjs';
 
 const flags = process.argv.slice(2);
-console.log('your work will be kept in', createWorkspace());
-// Skips an unused GPU download on Linux, and with it the archive library that has open advisories.
-const env = {...process.env, ONNXRUNTIME_NODE_INSTALL_CUDA: 'skip'};
-const sh = (command) => { console.log(`> ${command}`); execSync(command, {cwd: root, stdio: 'inherit', env}); };
-sh('npm ci');
-if (!flags.includes('--no-voice')) sh('npm ci --prefix tts');
-if (flags.includes('--capture')) { sh('npm ci --prefix capture'); sh('npm exec --prefix capture -- playwright install chromium'); }
-sh('npx remotion browser ensure');
-node(['scripts/doctor.mjs']);
+let commands;
+try { commands = planSetup(flags); } catch (error) { console.error(error.message); process.exit(2); }
+if (flags.includes('--help')) {
+  for (const [flag, what] of Object.entries(SETUP_FLAGS)) console.log(flag.padEnd(12), what);
+} else if (flags.includes('--dry-run')) {
+  for (const command of commands) console.log(command);
+} else {
+  console.log('your work will be kept in', createWorkspace());
+  // Skips an unused GPU download on Linux, and with it the archive library that has open advisories.
+  const env = {...process.env, ONNXRUNTIME_NODE_INSTALL_CUDA: 'skip'};
+  for (const command of commands) { console.log(`> ${command}`); execSync(command, {cwd: root, stdio: 'inherit', env}); }
+  // The doctor reports what a lighter setup left out, and would fail it for that.
+  if (!flags.includes('--light')) node(['scripts/doctor.mjs']);
+}

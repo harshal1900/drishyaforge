@@ -1,0 +1,24 @@
+// What `npm run setup` would do for a set of flags. Pure, so it can be shown and tested without installing.
+export const SETUP_FLAGS = {
+  '--light': 'engine dependencies only: no voice, no headless browser, nothing to render with yet',
+  '--no-voice': 'captions-only videos: skip the local voice add-on',
+  '--mcp': 'also the MCP server dependencies',
+  '--capture': 'also the optional browser capture (downloads a Chromium)',
+  '--dry-run': 'print the commands and run nothing',
+  '--help': 'show this list',
+};
+
+export const planSetup = (flags = []) => {
+  const unknown = flags.find((f) => !Object.hasOwn(SETUP_FLAGS, f));
+  if (unknown) throw new Error(`unknown option ${unknown}; see npm run setup -- --help`);
+  const wants = (f) => flags.includes(f);
+  if (wants('--light') && wants('--capture')) throw new Error('--light and --capture ask for opposite things');
+  const light = wants('--light');
+  return [
+    'npm ci',
+    ...(light || wants('--no-voice') ? [] : ['npm ci --prefix tts']),
+    ...(wants('--mcp') ? ['npm ci --ignore-scripts --prefix mcp'] : []),
+    ...(wants('--capture') ? ['npm ci --prefix capture', 'npm exec --prefix capture -- playwright install chromium'] : []),
+    ...(light ? [] : ['npx remotion browser ensure']),
+  ];
+};
