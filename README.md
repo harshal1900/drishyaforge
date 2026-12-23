@@ -42,15 +42,17 @@ Try the bundled example, no agent needed:
 npm run video -- examples/solar-system
 ```
 
-## Studio, agents and editing your own footage
+## Agents, the API and editing your own footage
 
-New and **not yet run or tested**: a project engine that edits your clips and recordings, with a browser studio, a command line and an MCP server over the same files.
+New: a project engine that edits your clips and recordings, with a command line, an MCP server and a REST API over the same files. It has unit tests with mocks but **has not been used to render a real video**.
 
 ```bash
-npm run web
+npm run api
 ```
 
-See [the studio](docs/STUDIO.md), [architecture](docs/ARCHITECTURE.md), [using it from another project](docs/INTEGRATE.md), [MCP](docs/MCP.md) and [what works and what does not](docs/STATUS.md).
+That starts the API on this computer only. It has no web page; a visual studio is not part of this repository.
+
+See [the REST API](docs/REST_API.md), [architecture](docs/ARCHITECTURE.md), [using it from another project](docs/INTEGRATE.md), [MCP](docs/MCP.md), [the planner and models](docs/AI_BRAIN.md) and [what works and what does not](docs/STATUS.md).
 
 ## Ask for things in plain words
 
@@ -115,6 +117,6 @@ The engine passes its example on macOS, Linux and Windows. The agent workflow ha
 
 ## Licensing
 
-DrishyaForge's own code is [MIT](LICENSE). It builds on [Remotion](https://www.remotion.dev), which has [its own licence](https://github.com/remotion-dev/remotion/blob/main/LICENSE.md): free for individuals and organisations of up to 3 people and non-profits, paid for larger companies. The optional voice add-on includes GPL components. Read [third-party notices](THIRD_PARTY_NOTICES.md). You are responsible for the content you make.
+DrishyaForge's own code is [MIT](LICENSE). It builds on [Remotion](https://www.remotion.dev), which has [its own licence](https://github.com/remotion-dev/remotion/blob/main/LICENSE.md): free for individuals and organisations of up to 3 people and non-profits, paid for larger companies. A larger organisation building video editors, prompt-to-video products or embedding the Remotion Player needs "Remotion for Automators", listed on [Remotion's pricing page](https://www.remotion.dev/docs/license/pricing) on 2026-12-23 as $0.01 per render with a $100 per month minimum. Terms change: verify on remotion.pro before relying on this. The optional voice add-on includes GPL components. Read [third-party notices](THIRD_PARTY_NOTICES.md). You are responsible for the content you make.
 
 [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)

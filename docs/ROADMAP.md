@@ -4,7 +4,7 @@ Everything under "Next" is a plan, not a feature. No step here allows spending, 
 
 ## Today
 
-The table below describes the episode pipeline. The project engine, studio and agent entry points added on 2026-12-23 are untested; see [STATUS.md](STATUS.md).
+The table below describes the episode pipeline. The project engine, REST API and agent entry points added on 2026-12-23 have not rendered a real video; see [STATUS.md](STATUS.md).
 
 | Works (tested on one Intel Mac) | Untested or missing |
 | --- | --- |

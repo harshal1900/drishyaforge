@@ -23,13 +23,13 @@ Examples are in `integrations/mcp/`, all untested. Use absolute paths and set:
 | `capabilities` | Formats, operations, installed modules, import folders |
 | `project_create`, `project_list`, `project_get`, `project_duplicate` | Projects |
 | `asset_import`, `asset_rights_check`, `asset_search` | Assets and recorded rights |
-| `template_list`, `plan_request` | Templates and a proposed plan (nothing is applied) |
+| `template_list`, `plan_request` | Templates and a proposed plan (nothing is applied); `plan_request` takes optional editor `context` |
 | `edit_propose`, `edit_apply` | Operations; applying needs the `baseRevision` you read |
 | `render_start`, `job_status`, `job_list`, `job_cancel` | Renders as jobs |
 | `export_list` | Finished files and whether they match the current revision |
 | `revision_list`, `revision_restore` | History |
 
-There is **no approve tool**. A person approves a preview in their own terminal or in the web studio; until then a final render returns `APPROVAL_REQUIRED`. The server never publishes or uploads.
+There is **no approve tool**. A person approves a preview in their own terminal or in an application built on the [REST API](REST_API.md); until then a final render returns `APPROVAL_REQUIRED`. The server never publishes or uploads.
 
 `template_list`, `plan_request`, the asset tools, `asset_import` and `render_start` depend on engine modules that may not be installed. They then return `NOT_AVAILABLE`, and `capabilities.modules` says which are present.
 

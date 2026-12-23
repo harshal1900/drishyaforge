@@ -21,10 +21,11 @@ Set `DRISHYAFORGE_HOME` (the checkout) and `DRISHYAFORGE_WORKSPACE` (a folder fo
 
 - **Agent with MCP** (Claude Code, Claude Desktop, Gemini CLI, Codex and others): adapt a [connection example](../integrations/README.md).
 - **Agent with a terminal**: it calls `node "$DRISHYAFORGE_HOME/engine/cli.mjs"`.
-- **Your own Node code**: import the API by path or through a local link (`npm install --ignore-scripts /path/to/drishyaforge` creates one).
+- **Over HTTP**: run `npm run api` and use the [REST API](REST_API.md).
+- **Your own Node code**: import the package through a local link (`npm install --ignore-scripts /path/to/drishyaforge` creates one).
 
 ```js
-import {createEngine} from 'drishyaforge/engine/index.mjs';
+import {createEngine} from 'drishyaforge';
 
 const engine = createEngine({dir: '/path/to/projects'});
 const project = engine.createProject({name: 'Launch teaser', brief: {formats: ['vertical']}});

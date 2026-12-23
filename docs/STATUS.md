@@ -1,5 +1,7 @@
 # Status of the 2026-12-23 development run
 
+Later additions (REST API, router, editor context, new operations) have pure and mocked unit tests that pass; nothing has been rendered.
+
 Two separate questions: is it written (**implementation**), and has it been shown to work (**verification**). For all new code, verification is at most *static checked*: type check, syntax check, side-effect-free imports and a UI compile. Nothing new has run. See [ACCEPTANCE.md](ACCEPTANCE.md).
 
 ## Starting point
@@ -12,7 +14,7 @@ Two separate questions: is it written (**implementation**), and has it been show
 
 | Requirement | Implementation | Where | Notes and gaps |
 | --- | --- | --- | --- |
-| Versioned project, revisions, approvals, job queue, CLI and API | Implemented | [ARCHITECTURE.md](ARCHITECTURE.md) | |
+| Versioned project, revisions, approvals, job queue, CLI and programmatic API | Implemented | [ARCHITECTURE.md](ARCHITECTURE.md) | |
 | Editing supplied footage: trim, split, reorder, jump cuts, crop, zoom, speed, freeze, picture-in-picture, transitions | Implemented | [TIMELINE_RENDERING.md](TIMELINE_RENDERING.md) | Transitions play over the background, not as cross-dissolves. No tracking, rotoscoping, 3D or generated footage |
 | Motion design and genre templates, including product and cinematic commercial | Implemented | [TIMELINE_RENDERING.md](TIMELINE_RENDERING.md) | Text fitting is estimated; visual quality unknown |
 | Transcripts | Partial | [AUDIO.md](AUDIO.md) | SRT, VTT and JSON import and cut proposals. No built-in speech recognition |
@@ -20,20 +22,21 @@ Two separate questions: is it written (**implementation**), and has it been show
 | Audio mix, ducking, loudness | Implemented | [AUDIO.md](AUDIO.md) | Noise reduction and EQ are unsupported by the bundled ffmpeg |
 | Rights-aware assets | Partial | [ASSETS_AND_RIGHTS.md](ASSETS_AND_RIGHTS.md) | One no-key adapter (Openverse), written without calling it. Stock video search: not implemented |
 | MCP server, portable skill, agent integration | Implemented | [MCP.md](MCP.md), [INTEGRATE.md](INTEGRATE.md) | No real client has connected. Cross-agent run pending |
-| Browser studio | Partial | [STUDIO.md](STUDIO.md) | Forms-based timeline: no drag and drop, no live preview before rendering |
-| AI planner, offline and OpenRouter-compatible | Implemented | [AI_BRAIN.md](AI_BRAIN.md) | No model has been called |
-| Hosted foundations | Partial | [HOSTING.md](HOSTING.md) | Disk queue and storage only; no database, cloud storage, sign-in pages, payment vendor or security review. Not deployable as a public service yet |
+| REST API | Implemented | [REST_API.md](REST_API.md) | Unit tested with mock modules. No real upload or render has gone through it |
+| Visual studio | Not in this repository | | The API is what a user interface would build on |
+| Planner: offline rules, editor context, model router | Implemented | [AI_BRAIN.md](AI_BRAIN.md) | Unit tested with fakes. No model has been called |
+| Scale, rotation, sound fades, mute, caption size | Implemented | [REST_API.md](REST_API.md#operations) | Type-checked and unit tested; no video rendered with them |
+| Hosted mode hooks | Partial | [REST_API.md](REST_API.md#embedding-the-api-in-another-application) | The embedding application supplies sign-in, tenants and limits. Disk queue and storage only; no security review |
 | Long-form reuse | Partial | [TIMELINE_RENDERING.md](TIMELINE_RENDERING.md) | Per-scene cache; the bundle is rebuilt each job. No 1, 5 or 15 minute measurement on this engine. No separate chapter manifest or continuity bible |
-| Commercialisation and deployment plan | Documented | [COMMERCIAL_ROADMAP.md](COMMERCIAL_ROADMAP.md) | Launch, billing, production security and live providers deferred |
 
 ## Open items
 
 | Item | State |
 | --- | --- |
 | VA-001 voice add-on advisories | Lockfile overrides in place, unverified: [VA-001.md](VA-001.md) |
-| Remotion licence | Free only for individuals and organisations of up to 3 people; an automated service may need its automation licence. Check before any commercial use: [HOSTING.md](HOSTING.md) |
+| Remotion licence | Free only for individuals and organisations of up to 3 people; an automated service may need its automation licence. Check before any commercial use: [third-party notices](../THIRD_PARTY_NOTICES.md) |
 | 9:16 captions on existing episode scenes | By reading, two or three line captions may overlap content; not changed |
-| Local approval | No sign-in locally: an agent with a shell could script the studio or fake a terminal and imitate your approval |
+| Local approval | No sign-in locally: an agent with a shell could script the API or fake a terminal and imitate your approval |
 | Two mix rules | `planMix` and the renderer's `src/timeline/audio.ts` are separate and could drift |
 | Asset catalog | Nothing fills it yet, so local asset search returns nothing |
 | Creative defects CRE-001, CRE-002, AUD-001 to AUD-003, AGT-001, QA-001 | Not re-tested; scenario A |

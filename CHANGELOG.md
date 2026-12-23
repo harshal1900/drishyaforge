@@ -2,11 +2,15 @@
 
 ## Unreleased
 
-Written 2026-12-23 and not yet run or tested ([status](docs/STATUS.md)):
+Written 2026-12-23. Parts have pure or mocked unit tests; no real video has been rendered ([status](docs/STATUS.md)):
 
 - Project engine with revisions, approvals and a render queue; editing of supplied footage; motion templates.
-- Browser studio, command line, MCP server, portable agent skill, offline and optional model planner.
+- Command line, MCP server, portable agent skill, offline and optional model planner.
 - Media checks, transcript import, cut suggestions, rights records, hosted-mode foundations.
+- REST API (`npm run api`, `/api/v1`) and package exports, with hosted-mode injection and `/api/x/` extension routes. The browser studio, hosted services and deployment files are no longer in this repository.
+- Model router: your own model registry, quality floors, budgets, fallback, caching and cost reporting.
+- Planner editor context (selection, playhead, history) and more offline requests.
+- Operations to trim and duplicate, edit one narration line or transcript segment; layer scale, rotation and sound fades; mute; caption size.
 - Music ducking now follows speech across music loops; chunked rendering honours every requested format.
 
 - Your episodes, outputs, history, preferences and cache now live in one ignored `workspace/` folder (configurable); the engine writes nothing else into the repository.

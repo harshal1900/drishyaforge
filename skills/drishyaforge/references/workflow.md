@@ -15,7 +15,7 @@
 
 ## Approval
 
-The person runs this themselves in a terminal, or uses the web studio:
+The person runs this themselves in a terminal, or uses an application built on the REST API:
 
 Their terminal needs the same `DRISHYAFORGE_WORKSPACE` as yours, so give them the line with its real values:
 

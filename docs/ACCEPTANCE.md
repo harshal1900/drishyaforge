@@ -1,6 +1,6 @@
 # Acceptance guide (to be run later)
 
-**Nothing here has been run on the current code.** The 2026-12-23 work was development only: type checks, syntax checks, side-effect-free imports and a UI compile. No test, render, narration, browser session or provider call. Treat every item as NOT RUN until you record a result.
+**None of these acceptance steps has been run on the current code.** The 2026-12-23 work was development only: type checks, syntax checks and, later, some pure or mocked unit tests (brain, router, editing, API, timeline, templates, docs). No render, narration, browser session or provider call, and no run of the whole suite. Treat every item as NOT RUN until you record a result.
 
 Use a fresh clone, never your working folder. Node 22.18 or newer.
 
@@ -37,7 +37,7 @@ npm audit --prefix mcp
 npm audit --prefix tts
 ```
 
-The new tests under `test/` have never run, so expect to find mistakes in the tests as well as in the code. Record each failure; do not weaken an assertion to pass.
+Most of the new tests under `test/` have never run, so expect to find mistakes in the tests as well as in the code. Record each failure; do not weaken an assertion to pass.
 
 The voice add-on finding has its own steps: [VA-001.md](VA-001.md).
 
@@ -55,14 +55,14 @@ npm run jobs
 
 Two intended changes: music ducking now follows the video clock across music loops, and `scripts/chunks.mjs` renders every requested format and invalidates fewer scenes. Listen for the first; rebuild twice and edit one line for the second.
 
-## 4. Project engine, studio and agents
+## 4. Project engine, API and agents
 
 ```bash
-npm run web      # http://127.0.0.1:4317
+npm run api      # http://127.0.0.1:4317/api/v1
 npm run df       # lists the commands
 ```
 
-Journey to check in the studio, then repeat with `npm run df` and through an MCP client ([MCP.md](MCP.md)); all three must show the same revisions and jobs:
+Journey to check over the API ([REST_API.md](REST_API.md)), then repeat with `npm run df` and through an MCP client ([MCP.md](MCP.md)); all three must show the same revisions and jobs:
 
 1. Create a project, choose one format, upload your own clip, record its rights.
 2. Start from a template or ask for a plan. Nothing changes until you apply it.
@@ -86,7 +86,8 @@ Each needs a person to watch and listen. Use your own or rights-cleared material
 | E2 | Same 30 s metal-versus-wood spoon brief in separate Claude and Codex sessions | Compare contracts and outputs | NOT RUN |
 | F | Edit of your own 30 to 45 s talking-head and screen recording | Source untouched, speech in sync, no cut inside a word, inserts, picture-in-picture, targeted revision | NOT RUN |
 | G | One product or food ad from your photos or clips | Product fidelity, hero shots, motion, tagline and call to action, rights | NOT RUN |
-| H | Studio and hosted readiness | Keyboard use, mobile layout, cancel and retry, tenant isolation, private downloads, quota and mock billing events; live model providers only with your say-so and a cost limit | NOT RUN |
+| H | API and hosted mode | Cancel and retry, tenant isolation, private downloads, entitlement refusals; live model providers only with your say-so and a cost limit | NOT RUN |
+| I | Editing controls | Render scale, rotation, sound fades, mute and caption size in every format; check the picture and listen | NOT RUN |
 
 For each, record the commit, commands, `ffprobe` and loudness figures (target about -16 LUFS, peak at most -1 dBTP), representative frames, caption checks and your notes.
 
