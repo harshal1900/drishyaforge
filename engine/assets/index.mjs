@@ -6,6 +6,8 @@ export {checkRights, creditsFor, creditsText, licenseName, normalizeRights, pars
 export {assertDeliverable, confirmUse, deliverableReport, obligationsText} from './gate.mjs';
 export {openCatalog} from './catalog.mjs';
 export {planAssets, relevance, TIERS} from './discovery.mjs';
+export {clearedImport, findSound, OBTAINED} from './sound.mjs';
+export {checkAtlas, checkFont} from './data.mjs';
 export {openverse} from './openverse.mjs';
 export {isPublicAddress, safeFetch} from './net.mjs';
 export {cancelGeneration, enableGenerator, generationRights, generationStatus, listGenerators, negotiate, registerGenerator, removeGenerator, submitGeneration} from './generate.mjs';
