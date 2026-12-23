@@ -49,15 +49,17 @@ export const Timeline = ({doc, format, files, mode = 'all', cues, outgoing}: Tim
       {mode !== 'audio' && sceneFrames(doc).map(({scene, from, frames}) => {
         const under = outgoing ?? crossfadeInto(doc, scene.id);
         const overlap = Math.min(frames, under?.frames ?? 0, Math.round((scene.transitionIn?.seconds ?? 0.4) * fps));
+        const dissolve = !!under && scene.transitionIn?.type === 'crossfade' && overlap > 0;
         return (
           <Sequence key={scene.id} from={from} durationInFrames={frames}>
-            {under && scene.transitionIn?.type === 'crossfade' && overlap > 0 && (
+            {dissolve && (
               // The outgoing scene is held on its last frame underneath, so nothing on the timeline has to move.
               <Sequence durationInFrames={overlap} layout="none">
                 <Freeze frame={under.frames - 1}><SceneView scene={under.scene} frames={under.frames} doc={doc} files={files} format={format} /></Freeze>
               </Sequence>
             )}
-            <SceneView scene={scene} frames={frames} doc={doc} files={files} format={format} />
+            {/* A short neighbour shortens the dissolve, so both sides of it end together. */}
+            <SceneView scene={dissolve ? {...scene, transitionIn: {type: 'crossfade', seconds: overlap / fps}} : scene} frames={frames} doc={doc} files={files} format={format} />
           </Sequence>
         );
       })}

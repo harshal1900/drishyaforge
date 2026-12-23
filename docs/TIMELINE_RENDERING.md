@@ -2,7 +2,7 @@
 
 How a project document (`engine/schema.mjs`) becomes video. The episode pipeline (`scripts/`, `src/Episode.tsx`) is separate and unchanged, except the two `scripts/chunks.mjs` fixes below.
 
-Nothing here has been rendered yet: the code is type-checked and syntax-checked only, and the tests are written but not run.
+Nothing here has been rendered yet. The code is type-checked and compiled, and the tests use stand-ins for the renderer and FFmpeg.
 
 ## Parts
 
