@@ -31,6 +31,16 @@ df footage <project> <assetId>
 df slides <project> <file.pptx|pdf|txt|md> [assetId...]
 df capture <input.json>                  plan a tutorial capture; nothing is run
 df captureScenes <project> <input.json>  {"manifest": ..., "assets": ...}
+df assets <project> <needs.json>         [{"id", "query", "kind"}] from held material
+df sound <project> <music|ambience> "<mood>"
+df catalog ["<words>"] | catalog --remove <key> | catalog --purge   (a person removes)
+df deliverable <project> [noncommercial|commercial]
+df clearedImport <project> <file> <declaration.json>    (a person runs this)
+df confirmRights <project> <assetId> <input.json>       (a person runs this)
+df rig <project> <rig.json> [replace]    propose adding a character rig
+df mouth <project> <timings.json>        {"<lineId>": [{"text","start","end"}]} to mouth cues
+df align <project> <lineId> <timings.srt|vtt|json>
+df timemap <project> <assetId>           where source times land after the edit
 df plan <project> "<request>" [--context file.json]
                                          propose a plan with the offline planner or a configured model
 df route <project> "<request>" [--context file.json]
@@ -125,6 +135,26 @@ export const run = async (argv, engine = createEngine()) => {
     slides: () => engine.planSlides(a, {file: b, images: rest.length ? rest : undefined}),
     capture: () => engine.planCapture(json(a)),
     captureScenes: () => engine.planFromCapture(a, json(b)),
+    assets: () => engine.planAssets(a, json(b)),
+    sound: () => engine.findSound(a, {type: b, mood: rest.join(' ')}),
+    catalog: () => {
+      if (a !== '--remove' && a !== '--purge') return engine.searchCatalog([a, b, ...rest].filter(Boolean).join(' '));
+      person('removing from the catalogue');
+      return a === '--purge' ? engine.purgeCatalog() : engine.removeCatalogItem(b);
+    },
+    deliverable: () => engine.deliverableReport(a, {use: b}),
+    clearedImport: () => {
+      person('a rights declaration');
+      return engine.importCleared(a, b, json(rest[0]));
+    },
+    confirmRights: () => {
+      person('a rights confirmation');
+      return engine.confirmAssetRights(a, b, {...json(rest[0]), confirm: true});
+    },
+    rig: () => engine.importRig(a, readFileSync(b, 'utf8'), {replace: rest[0] === 'replace'}),
+    mouth: () => engine.proposeMouthCues(a, json(b)),
+    align: () => engine.alignLine(a, b, readFileSync(rest[0], 'utf8')),
+    timemap: () => engine.getSourceTimeMap(a, b),
     plan: async () => (await import('./brain/index.mjs')).planRequest({project: engine.getProject(a), ...asked([b, ...rest])}),
     route: async () => (await import('./brain/index.mjs')).explainRoute({project: engine.getProject(a), ...asked([b, ...rest])}),
     models: () => models(argv.slice(1)),

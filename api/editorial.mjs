@@ -14,6 +14,28 @@ export const editorialRoutes = ({route, body, P, shape, proposal}) => {
   const shown = (ctx, id, result) => (result.ops?.length ? {...result, ...proposal(ctx, id, result.ops), baseRevision: result.baseRevision} : result);
 
   return [
+    route('POST', `projects/${P}/asset-plan`, async (ctx, id) => {
+      const {needs, intent} = await body(ctx, {needs: 'array', 'intent?': 'object'});
+      return ctx.engine.planAssets(id, needs, {intent});
+    }),
+    route('POST', `projects/${P}/sound`, async (ctx, id) => ctx.engine.findSound(id, await body(ctx, {mood: 'string', 'type?': 'string', 'minSeconds?': 'number'}))),
+    route('GET', `projects/${P}/deliverable`, (ctx, id) => ctx.engine.deliverableReport(id, {use: ctx.url.searchParams.get('use') ?? undefined, modify: ctx.url.searchParams.get('modify') !== '0'})),
+    route('POST', `projects/${P}/assets/${P}/confirmations`, async (ctx, id, assetId) => {
+      const input = await body(ctx, {use: 'string', accepts: 'array', note: 'string', 'permission?': 'string', 'by?': 'string', confirm: 'boolean'});
+      text(input.note, 'note', 500);
+      text(input.permission, 'permission', 500);
+      return ctx.engine.confirmAssetRights(id, assetId, {...input, by: ctx.hosted ? String(ctx.user.userId) : input.by});
+    }),
+    route('POST', `projects/${P}/rigs`, async (ctx, id) => {
+      const {rig, replace} = await body(ctx, {rig: 'string', 'replace?': 'boolean'});
+      return shown(ctx, id, await ctx.engine.importRig(id, rig, {replace}));
+    }),
+    route('POST', `projects/${P}/mouth-cues`, async (ctx, id) => shown(ctx, id, await ctx.engine.proposeMouthCues(id, (await body(ctx, {timings: 'object'})).timings))),
+    route('POST', `projects/${P}/align`, async (ctx, id) => {
+      const {lineId, timings} = await body(ctx, {lineId: 'string', timings: 'string'});
+      return ctx.engine.alignLine(id, lineId, timings);
+    }),
+    route('GET', `projects/${P}/assets/${P}/timemap`, (ctx, id, assetId) => ctx.engine.getSourceTimeMap(id, assetId)),
     route('GET', `projects/${P}/storyboard`, (ctx, id) => ctx.engine.getStoryboard(id)),
     route('POST', `projects/${P}/storyboard`, async (ctx, id) => {
       const input = await body(ctx, {'script?': 'string', 'topic?': 'string', 'assetIds?': 'array', 'replace?': 'boolean', 'genre?': 'string', 'style?': 'string', 'formats?': 'array', 'targetSeconds?': 'number', 'narration?': 'string'});

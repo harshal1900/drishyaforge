@@ -86,3 +86,45 @@ test('REST proposes without saving and approves a storyboard the person saw', as
   const slides = await call('POST', `projects/${id}/slides`, {file: {name: 'deck.md', data: Buffer.from('# A\n- b').toString('base64')}});
   assert.equal(slides.json.format, 'outline', JSON.stringify(slides.json));
 });
+
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+
+test('assets are planned from held material and only a person confirms their rights', async (t) => {
+  const {root, engine} = engineIn(t);
+  const {id} = engine.createProject({name: 'A'});
+  const file = path.join(root, 'bread.png');
+  writeFileSync(file, PNG);
+  const {asset} = await engine.importAsset(id, file, {});
+  const {plan} = await engine.planAssets(id, [{id: 'n1', query: 'bread', kind: 'image'}]);
+  assert.equal(plan[0].selected.id, asset.id);
+  engine.applyEdit(id, [{op: 'addScene', scene: {id: 's1', duration: 3, layers: [{id: 'l1', type: 'image', assetId: asset.id}]}}]);
+  assert.equal((await engine.deliverableReport(id)).ok, false);
+  const input = {use: 'commercial', accepts: ['unknown'], by: 'Ann', note: 'I took this photo'};
+  await assert.rejects(engine.confirmAssetRights(id, asset.id, input), {code: 'BAD_REQUEST'});
+  await engine.confirmAssetRights(id, asset.id, {...input, confirm: true});
+  assert.equal((await engine.deliverableReport(id)).ok, true);
+  await assert.rejects(engine.searchCatalog(), {code: 'NOT_AVAILABLE'});
+  assert.deepEqual(engine.getSourceTimeMap(id, asset.id).spans, []);
+  if (!process.stdin.isTTY) {
+    for (const argv of [['confirmRights', id, asset.id, 'x.json'], ['clearedImport', id, file, 'x.json'], ['catalog', '--purge']]) {
+      await assert.rejects(async () => run(argv, engine), {code: 'HUMAN_REQUIRED'});
+    }
+  }
+});
+
+test('mouth cues and word times are proposals against the revision read', async (t) => {
+  const {engine} = engineIn(t);
+  const {id} = engine.createProject({name: 'M'});
+  engine.applyEdit(id, [
+    {op: 'setCast', cast: [{id: 'pip', name: 'Pip'}]},
+    {op: 'addScene', scene: {id: 's1', duration: 3, speakerId: 'pip', layers: [{id: 'c', type: 'character', character: 'pip'}], narration: [{id: 'n1', text: 'Good morning'}]}},
+  ]);
+  const words = [{text: 'Good', start: 0, end: 0.4}, {text: 'morning', start: 0.5, end: 1}];
+  assert.equal((await engine.alignLine(id, 'n1', words)).coverage, 1);
+  const plan = await engine.proposeMouthCues(id, {n1: words});
+  assert.equal(plan.baseRevision, 2);
+  assert.ok(plan.ops[0].changes.mouthCues.length);
+  engine.applyEdit(id, plan.ops, {baseRevision: plan.baseRevision});
+  await assert.rejects(engine.importRig(id, 'not json'), {code: 'BAD_REQUEST'});
+  await assert.rejects(engine.proposeMouthCues(id, []), {code: 'BAD_REQUEST'});
+});

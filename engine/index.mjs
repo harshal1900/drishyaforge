@@ -1,7 +1,9 @@
 // The one programmatic API. CLI, MCP server and REST API call this and hold no engine logic of their own.
+import {existsSync, readFileSync} from 'node:fs';
 import path from 'node:path';
 import {cancelJob, createJob, listJobs, readJob, startWorker} from './jobs.mjs';
-import {openStore} from './store.mjs';
+import {openStore, writeJson} from './store.mjs';
+import {sourceTimeMap} from './timing.mjs';
 import {CLIENT_OPERATIONS} from './ops.mjs';
 import {ANIMATIONS, DELIVERIES, EngineError, FORMATS, GENRES, LAYER_TYPES, NARRATION_MODES, SCHEMA_VERSION, SHOT_ROLES, STYLES, TRANSITIONS} from './schema.mjs';
 import {editingCapabilities} from './editing.mjs';
@@ -42,6 +44,15 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
     if (refused) throw new EngineError('OP_UNKNOWN', `unknown or reserved operation "${refused?.op}"`);
     return ops;
   };
+
+  const held = () => {
+    if (!catalogDir) throw new EngineError('NOT_AVAILABLE', 'this engine has no asset catalogue');
+    return import('./assets/catalog.mjs').then((m) => m.openCatalog(catalogDir));
+  };
+  const confirmationsFile = (id) => path.join(projectDir(id), 'rights-confirmations.json');
+  const confirmationsOf = (id) => (existsSync(confirmationsFile(id)) ? JSON.parse(readFileSync(confirmationsFile(id), 'utf8')) : []);
+  /** Word times per line: a list of {text, start, end}, or the text of an SRT, VTT or JSON timing file. */
+  const wordsOf = async (value) => (await import('./audio/word-timings.mjs')).parseTimings(typeof value === 'string' ? value : JSON.stringify(value));
 
   return {
     capabilities: () => ({
@@ -127,6 +138,74 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
     readPresentation: async (file) => (await import('./intake-slides.mjs')).readPresentation(file),
     planCapture: async (input) => (await import('./intake-capture.mjs')).planCapture(input),
     planFromCapture: (id, input) => onHead(id, async (doc) => (await import('./intake-capture.mjs')).planFromCapture(doc, input)),
+
+    // Assets and rights. Searches use held material only; nothing is downloaded.
+    async planAssets(id, needs, {intent} = {}) {
+      const {doc} = store.get(id);
+      const {planAssets} = await import('./assets/discovery.mjs');
+      return planAssets(needs, {userAssets: doc.assets, catalog: catalogDir ? await held() : undefined, intent});
+    },
+    async findSound(id, wanted) {
+      const {doc} = store.get(id);
+      const {findSound} = await import('./assets/sound.mjs');
+      return findSound(wanted ?? {}, {userAssets: doc.assets, catalog: catalogDir ? await held() : undefined});
+    },
+    searchCatalog: async (query = '', options = {}) => (await held()).search(query, options),
+    /** Deletions are a person's: the catalogue may be the only record of a licence. */
+    removeCatalogItem: async (key) => ({removed: (await held()).remove(key)}),
+    purgeCatalog: async () => ({removed: (await held()).purgeExpired()}),
+    /** A person's declaration about a file they hold, then an ordinary import. Never offered to agents. */
+    async importCleared(id, file, declaration) {
+      const {clearedImport} = await import('./assets/sound.mjs');
+      const cleared = clearedImport(file, declaration);
+      return store.importAsset(id, cleared.file, {rights: cleared.rights, inspect, scan: deps.scan});
+    },
+    /** What a person accepts about one asset for one use. It is their statement, kept beside the project, not proof. */
+    async confirmAssetRights(id, assetId, {use, accepts, by, note, permission, confirm} = {}) {
+      if (confirm !== true) throw new EngineError('BAD_REQUEST', 'a person must confirm');
+      const asset = assetOf(store.get(id).doc, assetId);
+      const {confirmUse} = await import('./assets/gate.mjs');
+      const made = confirmUse({assetId, sha256: asset.sha256, use, accepts, by, note, permission});
+      writeJson(confirmationsFile(id), [...confirmationsOf(id), made]);
+      return made;
+    },
+    async deliverableReport(id, {use, modify} = {}) {
+      const {revision, doc} = store.get(id);
+      const {deliverableReport} = await import('./assets/gate.mjs');
+      return {revision, ...deliverableReport(doc, {use, modify, confirmations: confirmationsOf(id)})};
+    },
+
+    // Rigs, mouth cues and timing.
+    /** `content` is the text of a rig file. Proposes the project's rigs with this one; applying saves it. */
+    importRig: (id, content, {replace} = {}) => onHead(id, async (doc) => {
+      const {rig, characters} = (await import('./rig-import.mjs')).importRig(doc, content, {replace});
+      return {rig, ops: [{op: 'setCharacters', characters}]};
+    }),
+    /** Approximate mouth shapes guessed from spelling and word times; not lip-sync. `timings` maps line ids to words. */
+    proposeMouthCues: (id, timings) => onHead(id, async (doc) => {
+      if (!timings || typeof timings !== 'object' || Array.isArray(timings)) throw new EngineError('BAD_REQUEST', 'give the word times of each line, by line id');
+      const words = Object.fromEntries(await Promise.all(Object.entries(timings).map(async ([line, value]) => [line, await wordsOf(value)])));
+      const scenes = (await import('./rig-mouth.mjs')).projectMouthCues(doc, words);
+      return {
+        ops: scenes.filter((s) => s.cues.length).map((s) => ({op: 'updateScene', sceneId: s.sceneId, changes: {mouthCues: s.cues}})),
+        missing: scenes.flatMap((s) => s.missing), warnings: scenes.flatMap((s) => s.warnings),
+      };
+    }),
+    /** A narration line's own words, timed from `timings`. */
+    async alignLine(id, lineId, timings) {
+      const {revision, doc} = store.get(id);
+      const line = doc.timeline.scenes.flatMap((s) => s.narration ?? []).find((n) => n.id === lineId);
+      if (!line) throw new EngineError('NOT_FOUND', 'no such narration line');
+      const {alignWords} = await import('./audio/word-timings.mjs');
+      return {revision, lineId, ...alignWords(line.text, await wordsOf(timings), {seconds: line.seconds})};
+    },
+    getSourceTimeMap(id, assetId) {
+      const {revision, doc} = store.get(id);
+      assetOf(doc, assetId);
+      return {revision, assetId, spans: sourceTimeMap(doc, assetId)};
+    },
+    /** For the embedding application; custom templates for everyone else are files in the workspace's templates folder. */
+    registerTemplate: async (definition) => (await import('./templates/index.mjs')).registerTemplate(definition),
 
     /**
      * Queues a render of chosen formats only. A final render needs a person's approval of this exact revision's preview.
