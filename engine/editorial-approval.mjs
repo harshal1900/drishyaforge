@@ -39,3 +39,13 @@ export const approveStoryboard = (projectDir, doc, {by, hash, confirm} = {}) => 
   writeJson(file(projectDir), [...read(projectDir), entry]);
   return entry;
 };
+
+/**
+ * A final render of a project with a storyboard needs a person's approval of it as it is now. A project whose
+ * storyboard was approved once keeps needing it, so deleting the storyboard does not remove the check.
+ */
+export const assertStoryboardApproved = (projectDir, doc) => {
+  if (!doc.storyboard?.length && !read(projectDir).length) return;
+  const {state} = storyboardState(projectDir, doc);
+  if (state !== 'approved') throw new EngineError('APPROVAL_REQUIRED', state === 'stale' ? 'the storyboard changed after it was approved; a person must approve it again' : 'a person must approve the storyboard before a final render');
+};

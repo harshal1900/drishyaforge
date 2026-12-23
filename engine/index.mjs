@@ -2,6 +2,7 @@
 import {existsSync, readFileSync} from 'node:fs';
 import path from 'node:path';
 import {assertContinuity, checkContinuity} from './continuity.mjs';
+import {assertStoryboardApproved} from './editorial-approval.mjs';
 import {cancelJob, createJob, listJobs, readJob, startWorker} from './jobs.mjs';
 import {openStore, writeJson} from './store.mjs';
 import {sourceTimeMap} from './timing.mjs';
@@ -217,7 +218,8 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
     registerTemplate: async (definition) => (await import('./templates/index.mjs')).registerTemplate(definition),
 
     /**
-     * Queues a render of chosen formats only. A final render needs a person's approval of this exact revision's preview.
+     * Queues a render of chosen formats only. A final render needs a person's approval of this exact revision's preview,
+     * and of its storyboard when it has one.
      * `start: false` leaves the job queued for a separate worker.
      */
     requestRender(id, {formats, quality = 'preview', revision, start = true, media} = {}) {
@@ -226,7 +228,10 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       const chosen = formats ?? (project.doc.brief.formats.length === 1 ? project.doc.brief.formats : null);
       if (!chosen?.length || !chosen.every((f) => FORMATS.includes(f))) throw new EngineError('BAD_REQUEST', `choose formats from: ${FORMATS.join(', ')}`);
       if (!project.doc.timeline.scenes.length) throw new EngineError('NOTHING_TO_RENDER', 'the timeline has no scenes');
-      if (quality === 'final') assertContinuity(project.doc);
+      if (quality === 'final') {
+        assertContinuity(project.doc);
+        assertStoryboardApproved(projectDir(id), project.doc);
+      }
       if (quality === 'final' && !store.isApproved(id, 'preview', project.revision)) throw new EngineError('APPROVAL_REQUIRED', 'a person must approve the preview of this revision first');
       const jobId = createJob(projectDir(id), {projectId: id, revision: project.revision, hash: project.hash, formats: [...new Set(chosen)], quality, media: consented(media), localVoiceOnly});
       if (start) (deps.startWorker ?? startWorker)(projectDir(id), jobId);

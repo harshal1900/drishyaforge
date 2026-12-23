@@ -245,7 +245,7 @@ export const TOOLS = [
       return engine.applyEdit(projectId, ops, {baseRevision, author: 'agent', summary});
     }),
 
-  tool('render_start', 'Queue a local render and return its job at once. Poll with job_status. A final render fails with APPROVAL_REQUIRED until a person approves the preview.',
+  tool('render_start', 'Queue a local render and return its job at once. Poll with job_status. A final render fails with APPROVAL_REQUIRED until a person approves the preview, and the storyboard if the project has one.',
     {projectId: id, quality: z.enum(['preview', 'final']).default('preview'), formats: z.array(z.enum(FORMATS)).min(1).max(FORMATS.length).optional(), revision: revision.optional()},
     async ({projectId, ...options}, {engine, load, signal}) => {
       await need(load, 'render');
