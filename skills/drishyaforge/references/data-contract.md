@@ -18,5 +18,9 @@ You never write the document. You send operations; all apply or none do.
 | `addAudio` / `updateAudio` / `removeAudio` | `track, item` / `track, id, changes` / `track, id` |
 | `updateMix` | `changes` |
 | `setTranscript` | `assetId, segments[{start,end,text}], source?` |
+| `trimScene` / `duplicateScene` | `sceneId, from?, to?` / `sceneId, newId?, index?` |
+| `duplicateLayer` | `sceneId, layerId, newId?, toSceneId?` |
+| `updateNarration` | `sceneId, lineId, changes` |
+| `updateTranscriptSegment` | `assetId, index, changes` |
 
 A patch is shallow: a given key replaces the whole value and `null` removes it. Assets enter only through import. Example operation files: `$DRISHYAFORGE_HOME/integrations/quickstart/ops/`.
