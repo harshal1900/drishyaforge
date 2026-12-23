@@ -1,6 +1,6 @@
 # Engine completion matrix
 
-Read from the code at `3c3c314` (2026-12-23), against §3–§11 of the Final Development Master Prompt. The original per-ID audit text is not available, and the prompt states requirements per section, not per ID. So each section lists its IDs as **not individually mappable** and tracks them by the prompt's bullets. Unless marked as a retained regression item, a section's original audit status is red/orange (section-level only).
+First read from the code at `3c3c314`, updated after the third round (2026-12-23), against §3–§11 of the Final Development Master Prompt. The original per-ID audit text is not available, and the prompt states requirements per section, not per ID. So each section lists its IDs as **not individually mappable** and tracks them by the prompt's bullets. Unless marked as a retained regression item, a section's original audit status is red/orange (section-level only).
 
 **Status:** complete = code, a real caller and a mock or unit test; partial; missing; conditional (needs an external service or platform the code cannot provide); blocked. "Complete" is about source and wiring only. **NOT RUN** marks what needs a real runtime, provider, browser or FFmpeg. Acceptance has not started for any row.
 
@@ -12,11 +12,11 @@ IDs (not individually mappable): ENG-06, ENG-09, ENG-10, OUT-05, OUT-08, OUT-09,
 
 | Requirement bullet | Status | Source and symbols | Entry point | Tests | Remaining | Acceptance |
 | --- | --- | --- | --- | --- | --- | --- |
-| One core for legacy episodes and timeline; versioned migrations; edit/propose/apply/diff/restore | partial | `engine/store.mjs` `openStore`; `engine/ops.mjs` `applyOps`, `diffDocuments`; `engine/contracts.mjs` `migrateDocument`; `engine/legacy.mjs`, CLI `episode`; `test/legacy.test.mjs` | `E` | `test/editing.test.mjs`, `test/integration.test.mjs` | Legacy adapter carries words, cast, pictures and claims; legacy visuals, music and poses do not, and `scripts/video.mjs` remains | not started |
+| One core for legacy episodes and timeline; versioned migrations; edit/propose/apply/diff/restore | partial | `engine/store.mjs` `openStore`; `engine/ops.mjs` `applyOps`, `diffDocuments`; `engine/contracts.mjs` `migrateDocument`; `engine/legacy.mjs`, CLI `episode`; `test/legacy.test.mjs` | `E` | `test/editing.test.mjs`, `test/integration.test.mjs` | Adapter now carries takes, timing, voices, expressions, music, effects, ambience and most story views; template look, backgrounds, custom figures and several templates' settings have no engine equivalent (reported to the user); `scripts/video.mjs` remains | not started |
 | Authored continuity bible, validated and linked to shots | complete | `engine/chapters.mjs` `chapterManifest` only lists what recurs; `engine/continuity.mjs` on CLI/REST/MCP, blocks finals; `test/continuity.test.mjs` | `render` | `test/export-extras.test.mjs` | Per-scene wardrobe is not renderable (reported as a mismatch) | not started |
 | Human approvals bound to revision, content and output settings; fail closed remotely; no self-approval | complete | `engine/store.mjs` `approve`; `engine/editorial-approval.mjs` `approveStoryboard`; `api/api.mjs` approvals route; `api/server.mjs` `configure`; bound per format to revision, hash, size and fps; storyboard approval required for finals; `test/render-approval.test.mjs` | CLI `approve`, REST | `test/api.test.mjs`, `test/integration.test.mjs` | Approvals without a binding fail closed; runtime NOT RUN | not started. Review: a storyboard approval now goes stale when sets, cast, camera or staging change; it is reported, not enforced |
 | Custom dimensions reach segments, cache keys and manifest | complete | `src/timeline/plan.ts` `sliceScene`; `engine/output.mjs` `canvasSize`, `outputSettings` | `render` | `test/export-extras.test.mjs`, `test/render-cache.test.mjs` | Real frames at custom sizes NOT RUN | not started |
-| Content-aware reframing, safe areas, caption overlap, wrapping, Unicode and RTL fonts | partial | `src/timeline/layout.ts` `reframe`, `mediaGeometry`; `src/timeline/boxes.ts`; `framing_propose`, CLI `frame`, REST `/framing`; `test/framing.test.mjs` | `render`, `layout_get` | `test/media-layout.test.mjs`, `test/timelineEditing.test.mjs` | No local subject detector (boxes are supplied); no RTL handling or bundled fonts; browser layout NOT RUN | not started |
+| Content-aware reframing, safe areas, caption overlap, wrapping, Unicode and RTL fonts | partial | `src/timeline/layout.ts` `reframe`, `mediaGeometry`; `src/timeline/boxes.ts`; `framing_propose`, CLI `frame`, REST `/framing`; `test/framing.test.mjs`; RTL direction and Unicode widths in captions and text layers | `render`, `layout_get` | `test/media-layout.test.mjs`, `test/timelineEditing.test.mjs` | No local subject detector (boxes are supplied); no bundled RTL fonts; CJK wrapping unchanged; browser layout NOT RUN | not started |
 | Post-render QA report bound to revision | complete | `engine/render/qa.mjs` `inspectRender`; CLI `qa`, REST `.../qa`, MCP `job_qa`; `test/job-qa.test.mjs` | `render` writes `qa.json` | `test/render-qa.test.mjs` | Real ffprobe NOT RUN | not started |
 | Export set: MP4, SRT/VTT, transcript, stems, posters, credits, chapters, manifest | complete | `render`; `engine/render/chapter-marks.mjs` `chapterMarks` | `E` `requestRender` | `test/render-jobs.test.mjs`, `test/export-extras.test.mjs` | Real encode NOT RUN | not started |
 
@@ -36,8 +36,8 @@ IDs (not individually mappable): VID-01–VID-11, EDT-09, EDT-11, EDT-12, EDT-13
 | Intelligent B-roll without silent placeholders | complete | `engine/editorial-broll.mjs` `planBroll` | `broll_plan` | `test/editorial-research.test.mjs` | Held material only | not started |
 | Product/food marketing and variants | partial | `engine/templates/builders.mjs` `BUILDERS`; `engine/editorial-variants.mjs` `planVariant` | `variant_propose` | `test/templates.test.mjs`, `test/editorial-review.test.mjs` | Synthetic food motion is conditional on a video provider | not started |
 | AI planner over validated operations; routing, budgets, consent | complete | `engine/brain/index.mjs` `planRequest`; `engine/brain/router.mjs` `createRouter` | `plan_request`, CLI `plan` | `test/brain.test.mjs`, `test/router.test.mjs`, `test/router-money.test.mjs` | Real models NOT RUN | not started |
-| Source research with claim/evidence mapping | partial | `engine/editorial-research.mjs` `checkResearch`, `checkDocumentClaims` | `research_check` | `test/editorial-research.test.mjs` | Checks supplied sources; does not fetch or find them | not started |
-| Visual-frame analysis and post-render review loop | partial | `engine/editorial-review.mjs` `reviewRender`, `analyseFootage`, `ffmpegSampler`, `modelAnalyser` | `footage_review`, `footage_analyse` | `test/editorial-review.test.mjs` | Surfaces run local checks only; `ffmpegSampler` and `modelAnalyser` have no caller. NOT RUN | not started |
+| Source research with claim/evidence mapping | complete | `engine/editorial-research.mjs` `checkResearch`, `checkDocumentClaims`; `fetch` / `--fetch` | `research_check` | `test/editorial-research.test.mjs` | Fetches sources a person names (safeFetch); it does not search for them; live fetch NOT RUN | not started |
+| Visual-frame analysis and post-render review loop | complete | `engine/editorial-review.mjs` `reviewRender`, `analyseFootage`, `ffmpegSampler`, `modelAnalyser`; CLI `--analyse`, REST, MCP with consent, price and budget checks | `footage_review`, `footage_analyse` | `test/editorial-review.test.mjs` | No real model, FFmpeg or render run; hosted and remote callers refused | not started |
 
 ## §5 Characters and animation
 
@@ -89,7 +89,7 @@ IDs (not individually mappable): PERF-06–PERF-09, PERF-11–PERF-14. Retained 
 | Per-scene dependency keys, locks, atomic writes, recovery | complete | `engine/render/cache.mjs` `segmentKey`, `pin`; `engine/render/lock.mjs` `acquire`; `engine/jobs.mjs` `updateJob` | `render`, `engine/worker.mjs` | `test/render-cache.test.mjs`, `test/render-jobs.test.mjs` | — | not started |
 | Resource-bounded concurrency, cancellation, resume, cache quota | complete | `engine/render/resources.mjs` `defaultConcurrency`; `engine/jobs.mjs` `resumeJob`; `engine/render/cache.mjs` `pruneCache`; `engine/limits.mjs`, retries use `resumeJob`; `test/limits.test.mjs`, `test/render-resume.test.mjs` | `job_retry` | `test/render-jobs.test.mjs` | Quotas are not atomic or enforced mid-write; hosted REST must pass `limits` | not started |
 | Stream-copy join with compatibility check and re-encode fallback | complete | `render` concat join; ffprobe check and re-encode fallback; `test/render-streams.test.mjs` | `render` | `test/timeline.test.mjs` | FFmpeg/ffprobe NOT RUN | not started |
-| Stage metrics and benchmarks for 1/3/5/15 minutes | partial | `engine/render/resources.mjs` `stopwatch`; `scripts/bench/timeline-bench.mjs` `runBench`; `test/render-metrics.test.mjs` | `manifest.json`; script with `--run` | `test/render-cache.test.mjs` | Child CPU Linux-only, child RSS unmeasured, provider counts cover narration only; benchmarks NOT RUN | not started |
+| Stage metrics and benchmarks for 1/3/5/15 minutes | partial | `engine/render/resources.mjs` `stopwatch`; `scripts/bench/timeline-bench.mjs` `runBench`; `test/render-metrics.test.mjs`; `providerUsage` for generation, transcription and review | `manifest.json`; script with `--run` | `test/render-cache.test.mjs` | Child CPU Linux-only, child RSS unmeasured; usage totals are project-cumulative; benchmarks NOT RUN | not started |
 
 ## §9 Plugins and interoperability
 
@@ -100,7 +100,7 @@ IDs (not individually mappable): INT-11–INT-16. Retained: CLI, API, MCP, AGENT
 | Core package: exports, bin, safe pack, allowlist | complete | `package.json` `exports`; exports, bin, allowlist, `api/client.mjs`; `test/package.test.mjs`, `test/client.test.mjs` | — | `integrations/tooling/test-packages.test.mjs` | Still private; a tarball install cannot render, inspect layout or propose mouth cues (TypeScript sources) | not started |
 | Claude, ChatGPT/Codex, Gemini and generic packages | complete | `integrations/tooling/package-plugins.mjs`, `integrations/tooling/validate-packages.mjs`; `integrations/plugins/`; `.claude-plugin/marketplace.json` | packaging scripts, CI | `integrations/tooling/test-packages.test.mjs` | Client installs NOT RUN; directory listing conditional | not started |
 | Authenticated remote MCP over Streamable HTTP with tenant isolation | complete | `mcp/http.mjs` `createMcpHttpServer`, `configureHttp`; `mcp/auth.mjs` `createVerifier`; `mcp/remote-tools.mjs` `remoteTools`; `mcp/serve-http.mjs` `createHttpApp` | `npm run mcp:http` | `test/mcp-http.test.mjs`, `test/signed-links.test.mjs` | Real identity provider and client NOT RUN; no per-tenant provider billing | not started |
-| One capability registry across interfaces | partial | `api/parity.mjs` `CAPABILITIES` | tests | `test/parity.test.mjs` | Gaps recorded in the registry itself | not started |
+| One capability registry across interfaces | complete | `api/parity.mjs` `CAPABILITIES` | tests | `test/parity.test.mjs` | Remaining omissions are deliberate and each has its reason in the registry (person-only acts, local files) | not started |
 | Skill names every operation | complete | `skills/drishyaforge/SKILL.md`, `skills/drishyaforge/references/data-contract.md` | skill | `test/integration.test.mjs` | **Test fails at this commit**: newer operations such as `setCast` are missing from the skill | None in the mock check |
 
 ## §10 Cloud acceptance
@@ -133,4 +133,15 @@ IDs (not individually mappable): SEC-06, SEC-07, SEC-10–SEC-12.
 | Audio, rights, offline planner, routing, provider consent | `test/audio-ducking.test.mjs`, `test/assets.test.mjs`, `test/brain.test.mjs`, `test/router-money.test.mjs`, `test/render-consent.test.mjs` | real audio and providers |
 | MCP, REST, CLI parity | `test/mcp.test.mjs`, `test/surfaces.test.mjs`, `test/parity.test.mjs` | real clients |
 
-Checked after the independent review: the 63 test files that import code changed since 512075b (321 pass, 0 fail, 0 skipped), typecheck, plugin package validation. Nothing rendered; FFmpeg mixing is checked by its arguments only.
+Checked after the third round: every test file that imports anything changed since `9a58c25` (84 files, 368 pass, 0 fail, 0 skipped), typecheck and plugin package validation, on macOS only. Nothing rendered; no FFmpeg, speech, model or provider run. CI has not run on any commit after `9a58c25`.
+
+## Unresolved external dependencies
+
+| Dependency | Needed for |
+| --- | --- |
+| A full `ffmpeg`/`ffprobe` | LUTs, motion analysis, mix and stream checks at run time |
+| Piper models, or an enabled expressive voice module or service | Narration beyond the bundled voice; Hindi and Gujarati |
+| whisper.cpp, Montreal Forced Aligner | Transcription and aligned lip-sync |
+| A paid or local model provider | Planner and frame review |
+| ClamAV (optional), an identity provider | Upload scanning; remote MCP sign-in |
+| Network installs | VA-001 remediation; package, container, Colab, Kaggle and Codespaces runs |
