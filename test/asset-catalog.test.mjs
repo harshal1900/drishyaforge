@@ -46,3 +46,14 @@ test('media add fills the catalogue, and an expired licence is neither found nor
   assert.deepEqual(await engine.purgeCatalog(), {removed: 1});
   assert.deepEqual(kept(catalogDir), []);
 });
+
+test('a later import that declares a personal voice carries the need for consent into reuse', async (t) => {
+  const {engine, put, id} = setup(t);
+  const file = put('me.wav', 'my voice');
+  await engine.importAsset(id, file, {rights: {status: 'owned'}});
+  const second = engine.createProject({name: 'q'}).id;
+  await engine.importAsset(second, file, {rights: {status: 'owned', voiceType: 'user'}});
+  const third = engine.createProject({name: 'r'}).id;
+  const {asset} = await engine.addFromCatalog(third, engine.getProject(id).doc.assets[0].sha256);
+  assert.equal(asset.rights.voiceType, 'user');
+});

@@ -7,6 +7,7 @@ import path from 'node:path';
 import {EngineError} from '../schema.mjs';
 import {writeJson} from '../store.mjs';
 import {checkRights} from './rights.mjs';
+import {needsConsent} from './voice.mjs';
 
 const tagList = (tags) => [...new Set((tags ?? []).map((t) => String(t).trim().toLowerCase().slice(0, 60)).filter(Boolean))].slice(0, 50);
 
@@ -46,7 +47,13 @@ export const openCatalog = (dir, {tenant, now = () => Date.now()} = {}) => {
         // A later copy may add what the first lacked: tags, the content hash once it was downloaded, a file, or rights
         // where none were recorded.
         const better = known.rights?.status === 'unverified' && item.rights.status !== 'unverified';
-        const merged = {...known, ...(better ? {rights: item.rights, ...(item.expiresAt ? {expiresAt: item.expiresAt} : {})} : {}), ...(known.file || !item.file ? {} : {file: item.file}), ...(tags.length ? {tags} : {}), ...(known.sha256 || !item.sha256 ? {} : {sha256: item.sha256})};
+        let rights = better ? item.rights : known.rights;
+        // A later copy that says this is a person's or cloned voice is never dropped: it brings the need for consent.
+        if (needsConsent(item.rights) && !needsConsent(rights)) {
+          const {voiceType, provider, voice} = item.rights;
+          rights = {...rights, voiceType, ...(provider && voice ? {provider, voice} : {})};
+        }
+        const merged = {...known, rights, ...(better && item.expiresAt ? {expiresAt: item.expiresAt} : {}), ...(known.file || !item.file ? {} : {file: item.file}), ...(tags.length ? {tags} : {}), ...(known.sha256 || !item.sha256 ? {} : {sha256: item.sha256})};
         if (JSON.stringify(merged) !== JSON.stringify(known)) save(items.map((x) => (x === known ? merged : x)));
         return {item: merged, reused: true};
       }
