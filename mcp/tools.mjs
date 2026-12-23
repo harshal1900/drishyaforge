@@ -122,8 +122,8 @@ export const TOOLS = [
 
   tool('provider_status', 'Which outside voice, music, stock, picture and video services the person configured, their limits and what has been spent. No keys are shown.', {},
     async (_, context) => (await service(context)).status(), read),
-  tool('media_search', 'Search a stock service (openverse needs no key). Nothing is downloaded; show the results and their licences to the person.',
-    {provider: z.enum(['openverse', 'pexels', 'pixabay']).default('openverse'), kind: z.enum(['image', 'video', 'audio']).default('image'), query: z.string().min(1).max(200), limit: z.int().min(1).max(20).default(10), consent},
+  tool('media_search', 'Search a stock service (openverse and wikimedia need no key). Nothing is downloaded; show the results and their licences to the person.',
+    {provider: z.enum(['openverse', 'wikimedia', 'freesound', 'pexels', 'pixabay']).default('openverse'), kind: z.enum(['image', 'video', 'audio']).default('image'), query: z.string().min(1).max(200), limit: z.int().min(1).max(20).default(10), consent},
     async ({query, ...options}, context) => (await service(context)).search(query, {...options, signal: context.signal}), {...read, openWorldHint: true}),
   tool('media_add', 'Download one search result and import it into a project with its licence record. Creates a new revision.',
     {projectId: id, ref: z.string().max(300), consent},

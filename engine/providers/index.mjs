@@ -20,7 +20,7 @@ import {VOICE_IDS, voiceFromEnv} from './voice.mjs';
 
 export {setBillingHook} from './budget.mjs';
 
-export const STOCK_IDS = ['openverse', 'pexels', 'pixabay'];
+export const STOCK_IDS = ['openverse', 'wikimedia', 'freesound', 'pexels', 'pixabay'];
 export const KINDS = ['voice', ...GENERATOR_KINDS];
 const ASPECTS = ['landscape', 'portrait', 'vertical', 'square'];
 const CACHE_MS = 24 * 3600 * 1000; // Pixabay asks for this; it suits the others too
