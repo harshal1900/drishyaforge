@@ -1,4 +1,5 @@
 // Where things go in each shape. No React or Remotion here, so it can be tested directly.
+import {textWidth} from './direction.ts';
 import type {Box, Cue, Format, Layer, Size} from './types.ts';
 
 export const WHOLE: Box = {x: 0, y: 0, w: 1, h: 1};
@@ -108,15 +109,16 @@ const CHAR = 0.56; // average glyph width of the bundled sans faces, in em
 const lineCount = (text: string, perLine: number) => text.split('\n').reduce((lines, paragraph) => {
   let n = 1, used = 0;
   for (const word of paragraph.split(/\s+/)) {
-    const next = used ? used + 1 + word.length : word.length;
-    if (next > perLine && used) { n++; used = word.length; } else used = next;
+    const width = textWidth(word);
+    const next = used ? used + 1 + width : width;
+    if (next > perLine && used) { n++; used = width; } else used = next;
   }
   return lines + n;
 }, 0);
 
 /** The largest size up to `max` at which the text fits the rectangle. An estimate, checked again by eye at review. */
 export const fitText = (text: string, rect: {w: number; h: number}, max: number, min = 20, lineHeight = 1.18) => {
-  const longest = Math.max(1, ...text.split(/\s+/).map((w) => w.length));
+  const longest = Math.max(1, ...text.split(/\s+/).map(textWidth));
   for (let size = max; size > min; size -= 2) {
     const perLine = Math.floor(rect.w / (size * CHAR));
     if (longest <= perLine && lineCount(text, perLine) * size * lineHeight <= rect.h) return size;

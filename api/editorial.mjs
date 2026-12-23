@@ -9,6 +9,8 @@ import {fail, readJsonBody, uploadName} from './http.mjs';
 const LIMIT = 20000;
 const text = (value, name, max = LIMIT) => { if (value !== undefined && value.length > max) fail('BAD_REQUEST', `"${name}" is limited to ${max} characters`); };
 
+const OUTSIDE = {'analyse?': 'boolean', 'consent?': 'boolean', 'maxUsd?': 'number'};
+
 export const editorialRoutes = ({route, body, P, shape, proposal}) => {
   /** A planner's answer with what its operations would change, in the form every other proposal takes. */
   const shown = (ctx, id, result) => (result.ops?.length ? {...result, ...proposal(ctx, id, result.ops), baseRevision: result.baseRevision} : result);
@@ -81,8 +83,9 @@ export const editorialRoutes = ({route, body, P, shape, proposal}) => {
     }),
     route('GET', `projects/${P}/continuity`, (ctx, id) => ctx.engine.continuityCheck(id)),
     route('POST', `projects/${P}/research`, async (ctx, id) => {
-      const input = await body(ctx, {'sources?': 'array', 'claims?': 'array', 'script?': 'string'});
+      const input = await body(ctx, {'sources?': 'array', 'claims?': 'array', 'script?': 'string', 'fetch?': 'boolean', 'consent?': 'boolean'});
       text(input.script, 'script');
+      if (input.fetch && ctx.hosted) fail('NOT_ENTITLED', 'fetching sources is not offered on this service');
       return shown(ctx, id, await ctx.engine.checkResearch(id, input));
     }),
     route('POST', `projects/${P}/broll`, async (ctx, id) => shown(ctx, id, await ctx.engine.planBroll(id, await body(ctx, {'intent?': 'object', 'perMoment?': 'integer'})))),
@@ -99,8 +102,18 @@ export const editorialRoutes = ({route, body, P, shape, proposal}) => {
       text(input.script, 'script');
       return shown(ctx, id, await ctx.engine.planVariant(id, input));
     }),
-    route('POST', `projects/${P}/review`, async (ctx, id) => ctx.engine.reviewRender(id, await body(ctx, {'jobId?': 'string', 'sceneIds?': 'array', 'round?': 'integer'}))),
+    route('POST', `projects/${P}/review`, async (ctx, id) => {
+      const input = await body(ctx, {'jobId?': 'string', 'sceneIds?': 'array', 'round?': 'integer', ...OUTSIDE, 'audio?': 'boolean'});
+      if (input.analyse && ctx.hosted) fail('NOT_ENTITLED', 'looking at samples with a model is not offered on this service');
+      return ctx.engine.reviewRender(id, input);
+    }),
     route('GET', `projects/${P}/assets/${P}/footage`, (ctx, id, assetId) => ctx.engine.analyseFootage(id, assetId)),
+    // A POST because it can spend money and send samples.
+    route('POST', `projects/${P}/assets/${P}/footage`, async (ctx, id, assetId) => {
+      const input = await body(ctx, OUTSIDE);
+      if (input.analyse && ctx.hosted) fail('NOT_ENTITLED', 'looking at samples with a model is not offered on this service');
+      return ctx.engine.analyseFootage(id, assetId, input);
+    }),
     route('POST', `projects/${P}/slides`, async (ctx, id) => {
       // A presentation arrives as bytes in the body (base64), never as a path on this server.
       const {outline, slides, file, images} = await body(ctx, {'outline?': 'string', 'slides?': 'array', 'file?': 'object', 'images?': 'array'});

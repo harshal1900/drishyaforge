@@ -13,6 +13,7 @@ import {narrationTimes} from './audio';
 import {BRAND_FONT, family, fontFamily, palette, pick} from './brand';
 import {blendMode} from './effects';
 import {LayerView} from './Layers';
+import {textDirection} from './direction';
 import {captionBand, captionChars, captionScale, captionSize, toPixels, wrapCues} from './layout';
 import {transitionStyle} from './motion';
 import {crossfadeInto, cuesFor, sceneFrames, totalFrames} from './plan';
@@ -156,7 +157,7 @@ const Captions = ({cues, format, fps, settings = {}, colors}: {cues: Cue[]; form
   return (
     <div style={{position: 'absolute', left: band.x, top: band.y, width: band.w, height: band.h, display: 'flex', alignItems: settings.position === 'top' ? 'flex-start' : settings.position === 'middle' ? 'center' : 'flex-end', justifyContent: align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : 'center'}}>
       <div style={{
-        textAlign: align, fontFamily: family(settings.family), fontSize: captionSize(format, scale), fontWeight: settings.weight ?? 700, lineHeight: 1.3,
+        direction: textDirection(cue.text), textAlign: align, fontFamily: family(settings.family), fontSize: captionSize(format, scale), fontWeight: settings.weight ?? 700, lineHeight: 1.3,
         padding: '12px 28px', borderRadius: 18, background: plain ? 'transparent' : pick(settings.background, colors, 'rgba(2,4,10,0.82)'),
         color: pick(settings.color, colors, '#fff'), textShadow: plain ? '0 2px 10px rgba(0,0,0,0.9)' : undefined, textTransform: settings.uppercase ? 'uppercase' : undefined,
       }}>{cue.text}</div>

@@ -94,7 +94,7 @@ export const providerFromEnv = (env = process.env, {fetchImpl} = {}) => {
   const model = env.DRISHYAFORGE_BRAIN_MODEL;
   if (!model || !['openrouter', 'direct', 'local'].includes(kind)) return null;
   const consent = env.DRISHYAFORGE_BRAIN_CONSENT === CONSENT;
-  const models = {storyboard: env.DRISHYAFORGE_BRAIN_MODEL_STORYBOARD, edit: env.DRISHYAFORGE_BRAIN_MODEL_EDIT};
+  const models = {storyboard: env.DRISHYAFORGE_BRAIN_MODEL_STORYBOARD, edit: env.DRISHYAFORGE_BRAIN_MODEL_EDIT, review: env.DRISHYAFORGE_BRAIN_MODEL_REVIEW};
   // The price per million tokens. OpenRouter enforces it; for a direct API it is what the estimate uses.
   const prompt = positive(env.DRISHYAFORGE_BRAIN_MAX_PRICE_PROMPT), completion = positive(env.DRISHYAFORGE_BRAIN_MAX_PRICE_COMPLETION);
   const price = prompt && completion ? {prompt, completion} : undefined;

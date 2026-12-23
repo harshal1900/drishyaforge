@@ -29,6 +29,7 @@ export const OPERATIONS = {
   waveform: ['GET', 'projects/:id/assets/:assetId/waveform'],
   timeMap: ['GET', 'projects/:id/assets/:assetId/timemap'],
   footage: ['GET', 'projects/:id/assets/:assetId/footage'],
+  analyseFootage: ['POST', 'projects/:id/assets/:assetId/footage'],
   confirmAssetRights: ['POST', 'projects/:id/assets/:assetId/confirmations'],
   layout: ['GET', 'projects/:id/layout'],
   listJobs: ['GET', 'projects/:id/jobs'],

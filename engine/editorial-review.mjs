@@ -33,9 +33,15 @@ export const localFindings = (doc) => sceneTimes(doc).flatMap(({scene}) => {
   return found;
 });
 
+/** Scene times in the document, or as a render laid them out (`timings` from its manifest: narration can lengthen a scene). */
+const scenesAt = (doc, timings) => sceneTimes(doc).map(({scene, start}) => {
+  const laid = timings?.find((t) => t.sceneId === scene.id);
+  return laid ? {scene: {...scene, duration: laid.duration}, start: laid.start} : {scene, start};
+});
+
 /** Sample moments: the middle of each chosen scene, then its quarters while room remains. */
-export const sampleTimes = (doc, sceneIds, max = REVIEW_LIMITS.frames) => {
-  const chosen = sceneTimes(doc).filter((t) => sceneIds.includes(t.scene.id)).slice(0, max);
+export const sampleTimes = (doc, sceneIds, max = REVIEW_LIMITS.frames, timings) => {
+  const chosen = scenesAt(doc, timings).filter((t) => sceneIds.includes(t.scene.id)).slice(0, max);
   const out = [];
   for (const share of [0.5, 0.15, 0.85]) for (const {scene, start} of chosen) {
     if (out.length < max) out.push({sceneId: scene.id, time: round(start + scene.duration * share)});
@@ -82,14 +88,19 @@ export const modelAnalyser = (provider, {maxOutputTokens = 2000} = {}) => ({
   },
 });
 
+/** The worst-case price of one analysis. Refused when the model has no known price. */
+export const reviewCost = (analyser, {frames = [], audio = [], context}) => {
+  if (!analyser.price) throw new EngineError('BRAIN_BUDGET', 'the price of this model is unknown, so it is not called');
+  const input = Buffer.byteLength(JSON.stringify(context)) / 3 + frames.length * IMAGE_TOKENS + audio.reduce((n, a) => n + a.seconds * 100, 0);
+  return (input * analyser.price.prompt + analyser.maxOutputTokens * analyser.price.completion) / 1e6 + frames.length * (analyser.price.image ?? 0) + (analyser.price.request ?? 0);
+};
+
 const permit = (analyser, {frames, audio, context}, consent) => {
   if (!analyser.remote) return 0;
   if (frames.length && consent?.frames !== true) throw new EngineError('CONSENT_REQUIRED', 'consent to send picture samples outside this computer');
   if (audio.length && consent?.audio !== true) throw new EngineError('CONSENT_REQUIRED', 'consent to send sound samples outside this computer');
   if (consent?.text !== true && consent?.frames !== true && consent?.audio !== true) throw new EngineError('CONSENT_REQUIRED', 'consent to send scene text outside this computer');
-  if (!analyser.price) throw new EngineError('BRAIN_BUDGET', 'the price of this model is unknown, so it is not called');
-  const input = Buffer.byteLength(JSON.stringify(context)) / 3 + frames.length * IMAGE_TOKENS + audio.reduce((n, a) => n + a.seconds * 100, 0);
-  const usd = (input * analyser.price.prompt + analyser.maxOutputTokens * analyser.price.completion) / 1e6 + frames.length * (analyser.price.image ?? 0) + (analyser.price.request ?? 0);
+  const usd = reviewCost(analyser, {frames, audio, context});
   if (!(usd <= consent.maxUsd)) throw new EngineError('BRAIN_BUDGET', `this review could cost ${usd.toFixed(4)} USD, more than accepted`);
   return usd;
 };
@@ -109,7 +120,7 @@ const narrow = (doc, finding) => {
  * `analyser` from modelAnalyser or the application's own. Without both, only local checks run.
  * Returns {status: 'needs-human-acceptance', baseRevision, findings, proposals, reuse, samples, costUsd, round}.
  */
-export const reviewRender = async ({project, job, sample, analyser, consent, sceneIds, audio = false, round: roundNumber = 1, signal}) => {
+export const reviewRender = async ({project, job, sample, analyser, consent, sceneIds, audio = false, round: roundNumber = 1, timings, signal}) => {
   const doc = project?.doc;
   if (!doc?.timeline?.scenes?.length) throw new EngineError('BAD_REQUEST', 'give a project with scenes');
   if (job && job.revision !== project.revision) throw new EngineError('REVISION_CONFLICT', 'that render is of an older revision; render again before reviewing');
@@ -121,9 +132,9 @@ export const reviewRender = async ({project, job, sample, analyser, consent, sce
   const proposals = [], refused = [];
   let samples = {frames: 0, audio: 0}, costUsd = 0, reviewer = 'local checks';
   if (sample && analyser) {
-    const times = sampleTimes(doc, chosen);
-    const clips = audio ? sceneTimes(doc).filter((t) => chosen.includes(t.scene.id)).slice(0, REVIEW_LIMITS.audioClips)
-      .map(({scene, start}) => ({sceneId: scene.id, time: start, seconds: round(Math.min(scene.duration, REVIEW_LIMITS.audioSeconds, totalSeconds(doc) - start))})) : [];
+    const times = sampleTimes(doc, chosen, REVIEW_LIMITS.frames, timings);
+    const clips = audio ? scenesAt(doc, timings).filter((t) => chosen.includes(t.scene.id)).slice(0, REVIEW_LIMITS.audioClips)
+      .map(({scene, start}) => ({sceneId: scene.id, time: start, seconds: round(Math.min(scene.duration, REVIEW_LIMITS.audioSeconds, (timings ? Infinity : totalSeconds(doc)) - start))})) : [];
     const context = scrub({language: doc.brief.language, scenes: doc.timeline.scenes.filter((s) => chosen.includes(s.id)).map((s) => ({
       id: s.id, duration: s.duration,
       layers: (s.layers ?? []).map((l) => ({id: l.id, type: l.type, ...(l.text ? {text: l.text} : {}), ...(l.box ? {box: l.box} : {})})),

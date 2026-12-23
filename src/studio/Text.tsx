@@ -1,4 +1,5 @@
 import type {CSSProperties, ReactNode} from 'react';
+import {textDirection} from '../timeline/direction';
 import {rise, useEnter} from './motion';
 import {color, colors, type} from './theme';
 
@@ -11,11 +12,16 @@ export const Rich = ({text, accent = 'cyan'}: {text: string; accent?: string}) =
   </>
 );
 
-export const Title = ({text, at = 0, size = type.title, accent, align = 'left'}: {text: string; at?: number; size?: number; accent?: string; align?: 'left' | 'center'}) => (
-  <div style={{...rise(useEnter(at)), fontFamily: type.heading, fontWeight: 700, fontSize: size, lineHeight: 1.08, letterSpacing: -size * 0.02, textAlign: align, whiteSpace: 'pre-line'}}>
-    <Rich text={text} accent={accent} />
-  </div>
-);
+export const Title = ({text, at = 0, size = type.title, accent, align = 'left'}: {text: string; at?: number; size?: number; accent?: string; align?: 'left' | 'center'}) => {
+  const direction = textDirection(text);
+  const rtl = direction === 'rtl';
+  // Letter spacing would pull joined letters apart, and "left" means the start of the line.
+  return (
+    <div style={{...rise(useEnter(at)), direction, fontFamily: type.heading, fontWeight: 700, fontSize: size, lineHeight: 1.08, letterSpacing: rtl ? 0 : -size * 0.02, textAlign: rtl && align === 'left' ? 'right' : align, whiteSpace: 'pre-line'}}>
+      <Rich text={text} accent={accent} />
+    </div>
+  );
+};
 
 export const Pill = ({children, accent = 'blue', style}: {children: ReactNode; accent?: string; style?: CSSProperties}) => (
   <div style={{display: 'inline-flex', alignItems: 'center', gap: 12, padding: '8px 22px', borderRadius: 99, border: `2px solid ${color(accent)}66`, background: `${color(accent)}1f`, fontSize: type.minSize, fontWeight: 600, whiteSpace: 'nowrap', ...style}}>

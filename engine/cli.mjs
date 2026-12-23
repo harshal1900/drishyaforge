@@ -4,6 +4,15 @@ import {readFileSync} from 'node:fs';
 import {createEngine} from './index.mjs';
 import {PROVIDER_HELP, providerCommands} from './providers/cli.mjs';
 
+/** `[jobId] [--analyse --consent --max-usd <amount> --audio]` of a command that may look at samples. */
+const outsideFlags = (args) => {
+  const words = args.filter(Boolean);
+  const at = words.indexOf('--max-usd');
+  const maxUsd = at < 0 ? undefined : Number(words.splice(at, 2)[1]);
+  const jobId = words.find((w) => !w.startsWith('--'));
+  return {jobId, maxUsd, analyse: words.includes('--analyse'), consent: words.includes('--consent'), audio: words.includes('--audio')};
+};
+
 const HELP = `df capabilities
 df list | get <project> [revision] | revisions <project>
 df create "<name>" [brief.json]
@@ -27,11 +36,13 @@ df storyboardApprove <project> <hash> <your name>   (a person runs this)
 df episode <episode folder> [name]       new project from a legacy episode; the episode is only read
 df continuity <project>                  continuity bible and character consistency problems
 df research <project> [input.json]       check claims against supplied sources
+     --fetch reads the sources that give a url and no text (needs DRISHYAFORGE_MEDIA_CONSENT)
 df broll <project>                       where held material fits, and what is missing
 df revise <project> "<request>"          a follow-up as a proposal
 df variant <project> <input.json>        {"variant": "music-led|voice-led|caption-led", ...}
 df review <project> [jobId]              local checks of the current revision
-df footage <project> <assetId>
+df footage <project> <assetId>           what is recorded about a picture or clip
+     review and footage take --analyse --consent --max-usd <amount> [--audio] to have the configured model look
 df slides <project> <file.pptx|pdf|txt|md> [assetId...]
 df capture <input.json>                  plan a tutorial capture; nothing is run
 df captureScenes <project> <input.json>  {"manifest": ..., "assets": ...}
@@ -156,12 +167,17 @@ export const run = async (argv, engine = createEngine()) => {
     },
     continuity: () => engine.continuityCheck(a),
     episode: () => engine.importEpisode(a, {name: b}),
-    research: () => engine.checkResearch(a, json(b)),
+    research: () => {
+      const fetch = [b, ...rest].includes('--fetch');
+      const file = [b, ...rest].find((w) => w && w !== '--fetch');
+      // Typing --fetch is the person's consent for the addresses in their own file.
+      return engine.checkResearch(a, {...(file ? json(file) : {}), ...(fetch ? {fetch, consent: true} : {})});
+    },
     broll: () => engine.planBroll(a),
     revise: () => engine.proposeRevision(a, {request: [b, ...rest].join(' ')}),
     variant: () => engine.planVariant(a, json(b)),
-    review: () => engine.reviewRender(a, {jobId: b}),
-    footage: () => engine.analyseFootage(a, b),
+    review: () => engine.reviewRender(a, outsideFlags([b, ...rest])),
+    footage: () => engine.analyseFootage(a, b, outsideFlags(rest)),
     slides: () => engine.planSlides(a, {file: b, images: rest.length ? rest : undefined}),
     capture: () => engine.planCapture(json(a)),
     captureScenes: () => engine.planFromCapture(a, json(b)),

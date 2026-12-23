@@ -1,6 +1,7 @@
 // Drawn layers: type, cards, diagrams, particles and characters. Each fills the rectangle it is given.
 import {AbsoluteFill, Img} from 'remotion';
 import {pick, type Palette} from './brand';
+import {cutWord, flexSide, textDirection} from './direction';
 import {fitText} from './layout';
 import {ease, particles, wordProgress, words} from './motion';
 import {fileSrc} from './source';
@@ -31,10 +32,11 @@ const Marked = ({layer, colors, reveal}: {layer: Layer; colors: Palette; reveal:
     <>
       {list.map(({word, highlighted}, i) => {
         const chars = byWord ? (reveal * list.length > i ? word.length : 0) : Math.max(0, Math.min(word.length, Math.round(reveal * total) - used));
+        const [shown, rest] = cutWord(word, chars);
         used += word.length + 1;
         return (
           <span key={i} style={{color: highlighted ? colors.secondary : undefined}}>
-            {word.slice(0, chars)}<span style={{visibility: 'hidden'}}>{word.slice(chars)}</span>{' '}
+            {shown}<span style={{visibility: 'hidden'}}>{rest}</span>{' '}
           </span>
         );
       })}
@@ -47,7 +49,7 @@ const Words = ({layer, rect, colors, reveal, max, weight = 700}: DrawnProps & {m
   const s = styled(layer, colors, fitText(layer.text ?? '', rect, max), weight, pick(layer.color, colors, colors.text));
   return (
     <div style={{...centre, width: '100%', height: '100%', ...aligned(layer)}}>
-      <div style={{fontSize: s.size, fontWeight: s.weight, lineHeight: 1.18, color: s.color, textShadow: shadow, whiteSpace: 'pre-wrap'}}>
+      <div style={{direction: textDirection(layer.text), fontSize: s.size, fontWeight: s.weight, lineHeight: 1.18, color: s.color, textShadow: shadow, whiteSpace: 'pre-wrap'}}>
         <Marked layer={layer} colors={colors} reveal={typed(layer) ? reveal : 1} />
       </div>
     </div>
@@ -58,9 +60,10 @@ const Kinetic = ({layer, rect, colors, t, length, creator}: DrawnProps) => {
   const list = words(layer.text ?? '', layer.highlight);
   const s = styled(layer, colors, fitText(layer.text ?? '', rect, creator ? 150 : 100), 800, colors.text);
   const size = s.size;
+  const direction = textDirection(layer.text);
   return (
     <div style={{...centre, width: '100%', height: '100%', ...aligned(layer)}}>
-      <div style={{display: 'flex', flexWrap: 'wrap', justifyContent: SIDE[layer.style?.align ?? 'center'], columnGap: size * 0.28, fontSize: size, fontWeight: s.weight, lineHeight: 1.14, textShadow: shadow, textTransform: creator ? 'uppercase' : undefined}}>
+      <div style={{display: 'flex', direction, flexWrap: 'wrap', justifyContent: flexSide(layer.style?.align ?? 'center', direction), columnGap: size * 0.28, fontSize: size, fontWeight: s.weight, lineHeight: 1.14, textShadow: shadow, textTransform: creator ? 'uppercase' : undefined}}>
         {list.map(({word, highlighted}, i) => {
           const p = wordProgress(i, list.length, t, length);
           return (
@@ -82,10 +85,12 @@ const LowerThird = ({layer, rect, colors}: DrawnProps) => {
   const [name, ...rest] = (layer.text ?? '').split('\n');
   const s = styled(layer, colors, fitText(name, {w: rect.w - 40, h: rect.h * 0.55}, 56), 800, colors.text);
   const size = s.size;
+  // In a right-to-left language the accent bar and the default alignment move to the right.
+  const direction = textDirection(layer.text);
   return (
-    <div style={{width: '100%', height: '100%', display: 'flex', alignItems: 'stretch', textAlign: layer.style?.align ?? 'left'}}>
+    <div style={{width: '100%', height: '100%', display: 'flex', direction, alignItems: 'stretch', textAlign: layer.style?.align ?? (direction === 'rtl' ? 'right' : 'left')}}>
       <div style={{width: 10, background: colors.primary}} />
-      <div style={{flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '0 22px', background: 'linear-gradient(90deg, rgba(3,6,14,0.9), rgba(3,6,14,0.55))'}}>
+      <div style={{flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '0 22px', background: `linear-gradient(${direction === 'rtl' ? 270 : 90}deg, rgba(3,6,14,0.9), rgba(3,6,14,0.55))`}}>
         <div style={{fontSize: size, fontWeight: s.weight, color: s.color}}>{name}</div>
         {rest.length > 0 && <div style={{fontSize: size * 0.6, color: colors.secondary}}>{rest.join(' ')}</div>}
       </div>
@@ -94,7 +99,7 @@ const LowerThird = ({layer, rect, colors}: DrawnProps) => {
 };
 
 const Pill = ({text, colors, size, weight = 800, color = '#fff'}: {text: string; colors: Palette; size: number; weight?: number; color?: string}) => (
-  <div style={{display: 'inline-block', padding: `${size * 0.45}px ${size * 1.1}px`, borderRadius: size * 2, background: colors.primary, color, fontSize: size, fontWeight: weight, boxShadow: '0 10px 30px rgba(0,0,0,0.4)'}}>{text}</div>
+  <div style={{display: 'inline-block', direction: textDirection(text), padding: `${size * 0.45}px ${size * 1.1}px`, borderRadius: size * 2, background: colors.primary, color, fontSize: size, fontWeight: weight, boxShadow: '0 10px 30px rgba(0,0,0,0.4)'}}>{text}</div>
 );
 const Cta = ({layer, rect, colors}: DrawnProps) => (
   <div style={{...centre, width: '100%', height: '100%', ...aligned(layer)}}><Pill text={layer.text ?? ''} colors={colors} {...styled(layer, colors, fitText(layer.text ?? '', {w: rect.w * 0.75, h: rect.h * 0.55}, 56), 800, '#fff')} /></div>
@@ -110,8 +115,8 @@ const EndCard = ({layer, rect, colors, t, brand, logo}: DrawnProps) => {
   return (
     <div style={{...centre, width: '100%', height: '100%', gap: rect.h * 0.04, ...aligned(layer)}}>
       {logo && <Img src={fileSrc(logo)} style={{maxWidth: '50%', maxHeight: '30%', objectFit: 'contain', ...step(0)}} />}
-      {headline && <div style={{...css(styled(layer, colors, fitText(headline, {w: rect.w * 0.9, h: rect.h * 0.25}, 96), 800, colors.text)), ...step(1)}}>{headline}</div>}
-      {brand.tagline && <div style={{fontSize: fitText(brand.tagline, {w: rect.w * 0.85, h: rect.h * 0.16}, 48), color: colors.secondary, ...step(2)}}>{brand.tagline}</div>}
+      {headline && <div style={{direction: textDirection(headline), ...css(styled(layer, colors, fitText(headline, {w: rect.w * 0.9, h: rect.h * 0.25}, 96), 800, colors.text)), ...step(1)}}>{headline}</div>}
+      {brand.tagline && <div style={{direction: textDirection(brand.tagline), fontSize: fitText(brand.tagline, {w: rect.w * 0.85, h: rect.h * 0.16}, 48), color: colors.secondary, ...step(2)}}>{brand.tagline}</div>}
       {brand.cta && <div style={step(3)}><Pill text={brand.cta} colors={colors} size={fitText(brand.cta, {w: rect.w * 0.6, h: rect.h * 0.08}, 44)} /></div>}
     </div>
   );
@@ -122,12 +127,13 @@ const Diagram = ({layer, rect, colors, t, length, tall}: DrawnProps) => {
   const count = Math.max(1, items.length);
   const node = tall ? {w: rect.w * 0.8, h: (rect.h / count) * 0.66} : {w: (rect.w / count) * 0.76, h: rect.h * 0.5};
   const s = styled(layer, colors, Math.min(...items.map((item) => fitText(item, {w: node.w - 24, h: node.h - 16}, 44)), 44), 700, colors.text);
+  const direction = textDirection(items.join(' '));
   return (
-    <div style={{...centre, width: '100%', height: '100%', flexDirection: tall ? 'column' : 'row', justifyContent: 'space-between'}}>
+    <div style={{...centre, width: '100%', height: '100%', direction, flexDirection: tall ? 'column' : 'row', justifyContent: 'space-between'}}>
       {items.map((item, i) => {
         const p = ease('easeOut', (t - i * Math.min(0.8, (length * 0.6) / count)) / 0.45);
         return [
-          i > 0 && <div key={`a${i}`} style={{fontSize: 40, color: colors.secondary, opacity: p}}>{tall ? '↓' : '→'}</div>,
+          i > 0 && <div key={`a${i}`} style={{fontSize: 40, color: colors.secondary, opacity: p}}>{tall ? '↓' : direction === 'rtl' ? '←' : '→'}</div>,
           <div key={i} style={{...centre, width: node.w, height: node.h, borderRadius: 18, border: `3px solid ${colors.primary}`, background: 'rgba(3,6,14,0.82)', fontSize: s.size, fontWeight: s.weight, color: s.color, opacity: p, transform: `scale(${0.85 + 0.15 * p})`}}>{item}</div>,
         ];
       })}
