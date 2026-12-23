@@ -23,7 +23,7 @@ export const setProblems = (set, path = 'set') => {
   for (const group of GROUPS) {
     for (const [i, item] of c.list(set?.[group] ?? [], `${path}.${group}`, 100).entries()) {
       const at = `${path}.${group}.${i}`;
-      if (!c.object(item, at, ['id', 'depth', 'color', 'assetId', 'at', 'size', 'view', 'shapes'])) continue;
+      if (!c.object(item, at, ['id', 'depth', 'color', 'assetId', 'at', 'size', 'view', 'shapes', 'anchors'])) continue;
       if (item.id !== undefined) need(ID.test(item.id), `${at}.id`, 'needs a plain identifier');
       if (item.assetId !== undefined) need(ID.test(item.assetId), `${at}.assetId`, 'needs an imported image asset id');
       if (item.color !== undefined) need(typeof item.color === 'string' && HEX.test(item.color), `${at}.color`, 'must be a hex colour');
@@ -31,6 +31,10 @@ export const setProblems = (set, path = 'set') => {
       pair(item.at, `${at}.at`, ['x', 'y'], -2, 3);
       pair(item.size, `${at}.size`, ['w', 'h'], 0, 3);
       pair(item.view, `${at}.view`, ['width', 'height'], 1, 10000);
+      // Named places on an item, as fractions of its own box: where a hand touches it or someone sits.
+      if (item.anchors !== undefined && need(isObject(item.anchors) && Object.keys(item.anchors).length <= 16, `${at}.anchors`, 'must be an object of at most 16 anchors')) {
+        for (const [name, a] of Object.entries(item.anchors)) pair(a, `${at}.anchors.${name}`, ['x', 'y'], -1, 2);
+      }
       if (item.shapes !== undefined) checkShapes(c, item.shapes, `${at}.shapes`, {});
     }
   }
@@ -44,10 +48,15 @@ export const setProblems = (set, path = 'set') => {
   return problems;
 };
 
-/** Every set problem in a document, including a scene naming a set that is not there. */
+/** Every set problem in a document, including a scene naming a set or prop that is not there. */
 export const sceneryProblems = (doc) => [
   ...(doc.sets ?? []).flatMap((set, i) => setProblems(set, `sets.${i}`)),
-  ...(doc.timeline?.scenes ?? []).flatMap((scene, i) => (!scene.setId || (doc.sets ?? []).some((s) => s.id === scene.setId) ? [] : [{path: `timeline.scenes.${i}.setId`, message: `unknown set "${scene.setId}"`}])),
+  ...(doc.timeline?.scenes ?? []).flatMap((scene, i) => {
+    const set = (doc.sets ?? []).find((s) => s.id === scene.setId);
+    if (scene.setId && !set) return [{path: `timeline.scenes.${i}.setId`, message: `unknown set "${scene.setId}"`}];
+    return (scene.actions ?? []).flatMap((a, j) => (!a?.propId || (set?.props ?? []).some((p) => p.id === a.propId) ? [] :
+      [{path: `timeline.scenes.${i}.actions.${j}.propId`, message: set ? `set "${set.id}" has no prop "${a.propId}"` : `prop "${a.propId}" needs the scene to have a set`}]));
+  }),
 ];
 
 /** The set a scene plays in. A named set that is missing or unsafe stops the render: there is no stand-in picture. */
@@ -80,4 +89,19 @@ export const placement = (rect, size) => {
 export const toRigSpace = (point, rect, size) => {
   const p = placement(rect, size);
   return {x: (point.x - p.x) / p.scale, y: (point.y - p.y) / p.scale};
+};
+
+/** A named place on a prop as a fraction of the frame; its middle when it has no anchor of that name. */
+export const contactPoint = (prop, moved, name = 'contact') => {
+  const at = moved ?? prop.at ?? {x: 0.5, y: 0.5};
+  const a = prop.anchors?.[name] ?? {x: 0.5, y: 0.5};
+  return {x: at.x + (a.x - 0.5) * (prop.size?.w ?? 1), y: at.y + (a.y - 0.5) * (prop.size?.h ?? 1)};
+};
+
+/** Pixels to move a character so that their rig anchor meets `point` (pixels), blended by `weight`. */
+export const anchorShift = ({rig, anchors, rect, name, point, weight = 1}) => {
+  const anchor = anchors[name];
+  if (!anchor) throw new Error(`Rig "${rig.id}" has no anchor "${name}"`);
+  const p = placement(rect, rig.size);
+  return {x: (point.x - p.x - anchor.x * p.scale) * weight, y: (point.y - p.y - anchor.y * p.scale) * weight};
 };

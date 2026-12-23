@@ -3,7 +3,7 @@
 import {Fragment, useEffect, useState} from 'react';
 import {AbsoluteFill, continueRender, delayRender, cancelRender, Freeze, Sequence, useCurrentFrame, useVideoConfig, type CalculateMetadataFunction} from 'remotion';
 // @ts-ignore plain JavaScript module shared with Node
-import {cameraAt, persistentState} from '../../engine/rig-pose.mjs';
+import {cameraAt, persistentState, propState, sceneActions} from '../../engine/rig-pose.mjs';
 // @ts-ignore plain JavaScript module shared with Node
 import {setFor} from '../../engine/rig-stage.mjs';
 import {actorBox, carryOf} from '../characters/Actor';
@@ -92,16 +92,19 @@ const SceneView = ({scene, frames, doc, files, format}: {scene: Scene; frames: n
   const captions = doc.brief.captions?.enabled !== false && captionScale(doc.brief.captions?.size);
   const set: SetData | undefined = setFor(doc, scene);
   const carry = carryOf(doc, scene);
+  const actions = sceneActions(scene);
+  const stateOf = (id: string) => persistentState(actions, id, frame / fps, carry.actors?.[id]);
+  const placed = propState(scene, frame / fps, carry.props);
   const {width, height} = useVideoConfig();
   const where = (id: string) => {
     const layer = (scene.layers ?? []).find((l) => l.type === 'character' && (l.actorId ?? l.character) === id);
     if (!layer) return undefined;
-    const offset = persistentState(scene.actions, id, frame / fps, carry.actors?.[id]).offset;
+    const offset = stateOf(id).offset;
     const r = actorBox(layer, offset, format, {width, height}, captions, doc);
     return {x: (r.x + r.w / 2) / width, y: (r.y + r.h * 0.3) / height};
   };
   const view: View = cameraAt(scene.camera, frame / fps, where);
-  const held = (scene.layers ?? []).flatMap((l) => Object.values(persistentState(scene.actions, l.actorId ?? l.character ?? '', frame / fps, carry.actors?.[l.actorId ?? l.character ?? '']).holding)) as string[];
+  const held = (scene.layers ?? []).flatMap((l) => Object.values(stateOf(l.actorId ?? l.character ?? '').holding)) as string[];
   const index = (test: (type: string) => boolean) => { const i = (scene.layers ?? []).findIndex((l) => test(l.type)); return i < 0 ? (scene.layers ?? []).length : i; };
   const firstPicture = index((type) => type !== 'color');
   // Foreground and light sit over the actors but under titles and other screen graphics.
@@ -111,7 +114,7 @@ const SceneView = ({scene, frames, doc, files, format}: {scene: Scene; frames: n
     <AbsoluteFill style={{opacity: tr.opacity, transform: `translateX(${tr.x * 100}%) scale(${tr.scale})`, clipPath: tr.clip < 1 ? `inset(0 ${(1 - tr.clip) * 100}% 0 0)` : undefined, background: colors.background, overflow: 'hidden'}}>
       {(scene.layers ?? []).map((layer, i) => {
         // The set goes over any plain backdrop colour and under everything else.
-        const backdrop = i === firstPicture && set && <Scenery set={set} groups={['background', 'props']} view={view} files={files} held={held} moved={carry.props} />;
+        const backdrop = i === firstPicture && set && <Scenery set={set} groups={['background', 'props']} view={view} files={files} held={held} moved={placed} />;
         const world = WORLD.includes(layer.type) && layer.type !== 'color';
         const at = Math.round((layer.at ?? 0) * fps);
         const slot = Math.min(frames - at, layer.duration === undefined ? frames - at : Math.round(layer.duration * fps));
@@ -128,7 +131,7 @@ const SceneView = ({scene, frames, doc, files, format}: {scene: Scene; frames: n
           </Fragment>
         );
       })}
-      {set && firstPicture === (scene.layers ?? []).length && <Scenery set={set} groups={['background', 'props']} view={view} files={files} held={held} moved={carry.props} />}
+      {set && firstPicture === (scene.layers ?? []).length && <Scenery set={set} groups={['background', 'props']} view={view} files={files} held={held} moved={placed} />}
       {firstGraphic === (scene.layers ?? []).length && front}
     </AbsoluteFill>
   );
