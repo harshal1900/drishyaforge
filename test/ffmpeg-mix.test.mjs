@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {BUNDLED_FILTERS, detectFilters, ffmpegMixArgs, mixDocumentArgs, parseFilterList, planMix, planRenderAudio, stemNames, trackGain} from '../engine/audio/index.mjs';
+import {emptyDocument, validateDocument} from '../engine/schema.mjs';
 
 const doc = () => ({
   brief: {narration: {mode: 'tts'}}, transcripts: {},
@@ -48,6 +49,14 @@ test('crop and speed are trimmed from the source', () => {
   d.audio = {music: [], sfx: [], tracks: [{id: 'fast', kind: 'sfx', assetId: 'a', start: 1, duration: 2, in: 0.5, speed: 4}]};
   d.timeline.scenes[0].narration = [];
   assert.match(mixDocumentArgs(d, files, 'out.wav').filter, /atrim=start=0\.5:duration=8,asetpts=PTS-STARTPTS,atempo=2,atempo=2,/);
+});
+
+test('speeds, crops and lengths of sounds are checked before they reach the mixer', () => {
+  for (const [list, bad] of [['music', {speed: 0}], ['sfx', {fadeIn: 'x'}], ['tracks', {speed: -1}], ['tracks', {in: -2}]]) {
+    const d = {...emptyDocument(), assets: [{id: 'a', kind: 'audio', file: 'sources/a.wav'}]};
+    d.audio[list] = [{id: 't', kind: 'sfx', assetId: 'a', ...bad}];
+    assert.ok(validateDocument(d).some((p) => p.path === `audio.${list}.0.${Object.keys(bad)[0]}`), `${list} ${JSON.stringify(bad)}`);
+  }
 });
 
 test('stems keep the ducking, silence is written for none, missing filters are reported', () => {

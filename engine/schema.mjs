@@ -263,12 +263,20 @@ export const validateDocument = (doc) => {
       if (n?.assetId) assetOf(n.assetId, ['audio'], `${p}.assetId`);
     }
   }
+  // Speeds and times reach the mixer as numbers; a speed of 0 would never finish being split into tempo steps.
+  const soundNumbers = (t, p, maxFade) => {
+    optionalNum(t?.in, `${p}.in`, 0, 86400);
+    optionalNum(t?.speed, `${p}.speed`, 0.25, 4);
+    optionalNum(t?.duration, `${p}.duration`, 0, 86400);
+    for (const key of ['fadeIn', 'fadeOut']) optionalNum(t?.[key], `${p}.${key}`, 0, maxFade);
+  };
   for (const kind of ['music', 'sfx']) for (const [i, t] of list(doc.audio[kind], `audio.${kind}`).entries()) {
     const p = `audio.${kind}.${i}`;
     unique(t?.id, `${p}.id`);
     assetOf(t?.assetId, ['audio'], `${p}.assetId`);
     optionalNum(t?.start, `${p}.start`, 0, 86400);
     optionalNum(t?.gainDb, `${p}.gainDb`, -60, 12);
+    soundNumbers(t, p, 3600);
     need(t?.muted === undefined || typeof t.muted === 'boolean', `${p}.muted`, 'must be true or false');
   }
   const trackIds = new Set();
@@ -280,11 +288,9 @@ export const validateDocument = (doc) => {
     oneOf(track.kind, AUDIO_TRACK_KINDS, `${p}.kind`);
     if (track.assetId) assetOf(track.assetId, ['audio'], `${p}.assetId`);
     optionalNum(track.start, `${p}.start`, 0, 86400);
-    optionalNum(track.duration, `${p}.duration`, 0, 86400);
     optionalNum(track.gainDb, `${p}.gainDb`, -60, 12);
     optionalNum(track.duckDb, `${p}.duckDb`, -60, 0);
-    optionalNum(track.fadeIn, `${p}.fadeIn`, 0, 30);
-    optionalNum(track.fadeOut, `${p}.fadeOut`, 0, 30);
+    soundNumbers(track, p, 30);
     flag(track.loop);
     flag(track.muted);
     flag(track.stem);
