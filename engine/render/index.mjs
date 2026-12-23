@@ -3,6 +3,7 @@
 import {existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, statSync, utimesSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {creditsText} from '../assets/rights.mjs';
+import {outputSettings, PREVIEW_SCALE, renderScale} from '../output.mjs';
 import {cuesFor, sceneFrames, sliceScene, totalFrames} from '../../src/timeline/plan.ts';
 import {EngineError} from '../schema.mjs';
 import {contentHash, hashFile} from '../store.mjs';
@@ -14,7 +15,7 @@ import {addNarration} from './narration.mjs';
 import {checkRequest, stageAssets, usedAssets} from './preflight.mjs';
 
 // Preview draws at 0.6 of full size: every shape still has even sides, which H.264 needs.
-export const QUALITY = {preview: {scale: 0.6, crf: 30, audioBitrate: '128k'}, final: {scale: 1, crf: 18, audioBitrate: '320k'}};
+export const QUALITY = {preview: {scale: PREVIEW_SCALE, crf: 30, audioBitrate: '128k'}, final: {scale: 1, crf: 18, audioBitrate: '320k'}};
 const DEFAULT_TIMEOUT_MS = 6 * 3600 * 1000;
 
 const credits = async (doc, creditsFor) => {
@@ -46,7 +47,8 @@ export const render = async (options, deps = {}) => {
   const {projectDir, doc, quality = 'preview', outDir, signal, onProgress = () => {}} = options;
   const d = {createRenderer: heavy.createRenderer, ffmpeg: heavy.ffmpeg, synthesize: heavy.synthesize, engineHash, ...deps};
   const formats = checkRequest({doc, formats: options.formats, quality});
-  const settings = QUALITY[quality];
+  // A final render is drawn at the document's chosen resolution; a preview is always small.
+  const settings = {...QUALITY[quality], scale: renderScale(doc, quality)};
   const concurrency = options.concurrency ?? (Number(process.env.DRISHYAFORGE_CONCURRENCY) || undefined);
   const timeoutMs = options.timeoutMs ?? (Number(process.env.DRISHYAFORGE_RENDER_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS);
 
@@ -170,6 +172,7 @@ export const render = async (options, deps = {}) => {
     await text('credits.txt', 'credits', await step(() => credits(doc, d.creditsFor)));
     await text('manifest.json', 'manifest', JSON.stringify({
       schemaVersion: 1, documentHash: contentHash(doc), engine, quality, formats,
+      output: Object.fromEntries(formats.map((f) => [f, outputSettings(timed, f, quality)])),
       fps: timed.timeline.fps, frames: totalFrames(timed), seconds: totalSeconds(timed), loudness: sound.loudness, scenes: record, warnings,
       assets: usedAssets(doc).map((a) => ({id: a.id, sha256: hashes[a.id], rights: a.rights ?? {status: 'unverified'}})),
       files: artifacts,

@@ -18,9 +18,13 @@ You never write the document. You send operations; all apply or none do.
 | `addAudio` / `updateAudio` / `removeAudio` | `track, item` / `track, id, changes` / `track, id` |
 | `updateMix` | `changes` |
 | `setTranscript` | `assetId, segments[{start,end,text}], source?` |
-| `trimScene` / `duplicateScene` | `sceneId, from?, to?` / `sceneId, newId?, index?` |
-| `duplicateLayer` | `sceneId, layerId, newId?, toSceneId?` |
-| `updateNarration` | `sceneId, lineId, changes` |
-| `updateTranscriptSegment` | `assetId, index, changes` |
+| `trimScene` / `duplicateScene` / `duplicateLayer` | `sceneId, from?, to?` / `sceneId, newId?, index?` / `sceneId, layerId, newId?, toSceneId?` |
+| `updateNarration` / `updateTranscriptSegment` | `sceneId, lineId, changes` / `assetId, index, changes` |
+| `setTransform` | `sceneId, layerId, format?, box?, crop?, focus?, scale?, rotation?, opacity?, fit?` |
+| `setTextStyle` / `setCaptionStyle` | `sceneId, layerId, style` / `changes` |
+| `setAnimation` / `setZoom` / `freezeFrame` | `sceneId, layerId, enter?, exit?` / `sceneId, layerId, keys` / `sceneId, layerId, at` |
+| `setTransition` / `setExport` | `sceneId, type?, seconds?, audio?` / `resolution?, fps?` |
+
+Field rules for these are in `$DRISHYAFORGE_HOME/docs/REST_API.md`.
 
 A patch is shallow: a given key replaces the whole value and `null` removes it. Assets enter only through import. Example operation files: `$DRISHYAFORGE_HOME/integrations/quickstart/ops/`.

@@ -33,7 +33,7 @@ All paths start with `/api/v1`. `:p` is a project id, `:j` a job id.
 | Method and path | Body | Returns |
 | --- | --- | --- |
 | `GET /session` | | session |
-| `GET /capabilities` | | formats, operations, installed features, planner, limits |
+| `GET /capabilities` | | formats, operations, fonts, export presets, installed features, planner, limits (see [Capabilities](#capabilities-for-editors)) |
 | `GET /templates` | | templates |
 | `GET /projects?archived=1` | | list |
 | `POST /projects` | `{name, brief?}` | project |
@@ -50,6 +50,8 @@ All paths start with `/api/v1`. `:p` is a project id, `:j` a job id.
 | `POST /projects/:p/cuts` | `{assetId}` | a proposal |
 | `POST /projects/:p/assets` | file bytes, header `X-DF-Asset`: base64url JSON `{name, rights: {status, license?, source?, author?, consent?}}` | `{asset, reused, project}` |
 | `GET /projects/:p/assets/:assetId/content` | | the file; `Range` supported |
+| `GET /projects/:p/assets/:assetId/waveform?buckets=n` | | sound peaks ([Waveforms](#waveforms)) |
+| `GET /projects/:p/layout?format=f&time=t&revision=n` | | each layer's on-screen box ([Layer boxes](#layer-boxes-for-direct-manipulation)) |
 | `GET /projects/:p/jobs` | | render jobs |
 | `POST /projects/:p/jobs` | `{formats, quality, revision, confirm?}` | job; `final` needs `confirm: true` and an approved preview |
 | `POST /projects/:p/jobs/:j/cancel`, `.../retry` | `{}` | job |
@@ -82,6 +84,7 @@ Every part of `context` is optional. `selection` may hold `sceneId`, `layerId`, 
 | `moveScene` | `sceneId`, `index` | Reorder scenes |
 | `duplicateScene` | `sceneId`, `newId?`, `index?` | Copy, placed after the original unless `index` is given |
 | `updateScene` | `sceneId`, `changes` | `title`, `role`, `duration`, `transitionIn` |
+| `setTransition` | `sceneId`, `type?`, `seconds?`, `audio?` | How this scene arrives; `type: null` or `"cut"` removes it |
 | `splitScene` | `sceneId`, `at`, `newId?` | Cut in two at `at` seconds into the scene |
 | `trimScene` | `sceneId`, `from?`, `to?` | Keep only that part of the scene; clip positions follow |
 | `cutSourceRanges` | `sceneId`, `layerId`, `ranges: [{from, to}]` | Jump cuts, in source seconds |
@@ -90,6 +93,13 @@ Every part of `context` is optional. `selection` may hold `sceneId`, `layerId`, 
 | `removeLayer` | `sceneId`, `layerId` | |
 | `moveLayer` | `sceneId`, `layerId`, `index` | Change stacking order |
 | `duplicateLayer` | `sceneId`, `layerId`, `newId?`, `toSceneId?` | |
+| `setTransform` | `sceneId`, `layerId`, `format?`, `box?`, `crop?`, `focus?`, `scale?`, `rotation?`, `opacity?`, `fit?` | Position, size, angle, cropping |
+| `setTextStyle` | `sceneId`, `layerId`, `style` | Type of one text layer |
+| `setCaptionStyle` | `changes` | Look of all captions |
+| `setAnimation` | `sceneId`, `layerId`, `enter?`, `exit?` | Animation type, length, easing |
+| `setZoom` | `sceneId`, `layerId`, `keys` | Camera move on a picture or clip |
+| `freezeFrame` | `sceneId`, `layerId`, `at` | Hold the picture shown `at` seconds into the scene; `null` plays it |
+| `setExport` | `resolution?`, `fps?` | Output size and frame rate |
 | `setNarration` | `sceneId`, `lines` | Replace a scene's lines |
 | `updateNarration` | `sceneId`, `lineId`, `changes` | Edit one line: `text`, `at`, `delivery`, `voice`, `speed`, `muted`, `volume` |
 | `addAudio` | `track` (`music` or `sfx`), `item` | |
@@ -106,15 +116,89 @@ Assets are added only by upload or import, never by an operation.
 | Task | How |
 | --- | --- |
 | Trim | `trimScene` for a scene; `updateLayer` with `at`, `duration`, `in` for one layer |
-| Position and size | `box: {x, y, w, h}`, or `formats: {vertical: {box}}` for one shape |
-| Scale and rotation | `scale` (0.1 to 4), `rotation` (-360 to 360 degrees), around the centre of the box. A scaled or rotated layer may cross safe edges or captions |
+| Position, size, crop | `setTransform` with `box`, `crop`; add `format` for one shape |
+| Scale and rotation | `setTransform` with `scale` (0.1 to 4), `rotation` (-360 to 360 degrees), around the centre of the box. A scaled or rotated layer may cross safe edges or captions |
 | Volume and mute | Clip layer: `volume` (0 to 2), `muted`. Narration line: the same. Music or effect: `gainDb` (-60 to 12), `muted` |
 | Sound fades | `fadeIn`, `fadeOut` in seconds, on a clip layer (0 to 30) or a music or effect item |
-| Picture animation | `enter`, `exit: {type, seconds, easing}` |
+| Picture animation | `setAnimation` |
 | Caption text | Captions come from narration lines (`updateNarration`) and transcripts (`updateTranscriptSegment`) |
-| Caption size and on/off | `updateBrief` with `captions: {enabled, size}`; `size` 0.5 to 2, one setting for all captions |
+| Caption look and on/off | `setCaptionStyle`; one setting for all captions |
 
-The new scale, rotation, fade, mute and caption-size fields type-check and their calculations are unit tested. **No video has been rendered with them.**
+These fields type-check, the composition compiles and their calculations are unit tested. **No video has been rendered or previewed with them.**
+
+### Operation shapes
+
+Merging operations (`setTextStyle`, `setCaptionStyle`, `setAnimation`, `setTransition`) change only the keys given; a `null` value removes a key. `updateBrief` and `updateLayer` replace whole nested objects instead.
+
+```json
+{"op": "setTextStyle", "sceneId": "s1", "layerId": "t1", "style": {"family": "serif", "weight": 700, "size": 96, "color": "#ffcc00", "align": "left"}}
+{"op": "setTextStyle", "sceneId": "s1", "layerId": "t1", "style": null}
+{"op": "setCaptionStyle", "changes": {"enabled": true, "size": 1.2, "family": "sans", "weight": 800, "color": "text", "align": "center", "position": "bottom", "background": "none", "uppercase": true}}
+{"op": "setTransform", "sceneId": "s1", "layerId": "l1", "box": {"x": 0.1, "y": 0.1, "w": 0.5, "h": 0.3}, "scale": 1.2, "rotation": -5}
+{"op": "setTransform", "sceneId": "s1", "layerId": "l1", "format": "vertical", "box": {"x": 0, "y": 0.4, "w": 1, "h": 0.3}, "crop": null}
+{"op": "setAnimation", "sceneId": "s1", "layerId": "l1", "enter": {"type": "rise", "seconds": 0.8, "easing": "spring"}, "exit": null}
+{"op": "setZoom", "sceneId": "s1", "layerId": "l1", "keys": [{"t": 0, "scale": 1}, {"t": 3, "scale": 1.3, "x": 0.5, "y": 0.4}]}
+{"op": "freezeFrame", "sceneId": "s1", "layerId": "v1", "at": 2.5}
+{"op": "setTransition", "sceneId": "s2", "type": "crossfade", "seconds": 0.5, "audio": true}
+{"op": "setExport", "resolution": "1440p", "fps": 60}
+```
+
+| Value | Rules |
+| --- | --- |
+| `style` | Layer types `text`, `title`, `kinetic`, `callout`, `lowerThird`, `cta`, `endCard`, `diagram`. No other keys |
+| `family` | A font id from capabilities |
+| `weight` | 300, 400, 500, 600, 700, 800 or 900 |
+| `style.size` | 12 to 300 pixels on the drawing canvas (short side 1080). Unset: fitted to the box. A set size is not fitted and can overflow |
+| `color`, `captions.background` | `primary`, `secondary`, `background`, `text` (brand colours), hex, or `rgb()`/`hsl()`. Background also `none` |
+| `align` | `left`, `center`, `right` |
+| `captions.size` | Multiplier, 0.5 to 2 |
+| `captions.position` | `bottom`, `middle`, `top`. Key graphics keep clear of the strip at top or bottom, not in the middle |
+| `setTransform` | With `format`: `box`, `crop`, `focus`, `scale`, `rotation` only. `focus` is `{x, y}` from 0 to 1 in the source. `fit` is `cover` or `contain` |
+| `setZoom` | Up to 100 keys; `t` seconds from the layer's start, `scale` 0.1 to 8 (drawn as at least 1), `x`, `y` 0 to 1. `[]` or `null` removes |
+| `setAnimation` | `type` from `animations`, `easing` from `easings`, `seconds` 0.05 to 30. A new animation needs `type` |
+| `setTransition` | `type` from `transitions`, `seconds` 0 to 3 (default 0.4), `audio` (crossfade only, default true) |
+| `freezeFrame` | Video layers. `at` must be while the layer is shown; it is stored as `freezeAt` in source seconds. A frozen clip is silent |
+| `setExport` | `resolution`: `720p`, `1080p` (default), `1440p`, `2160p`, stored in `brief.export`. `fps`: 24, 25, 30, 60, stored in `timeline.fps` |
+
+**Crossfade.** No time moves: scene starts, total length, captions, narration and ducking are unchanged. For `seconds` after the cut, the previous scene is held on its last frame under the incoming one. Its clip sound plays on with the source that follows the cut (silence if there is none) while the incoming clip sound rises. On the first scene it behaves as `fade`. Narration, music and effects are not crossfaded; overlap two music items with `fadeOut` and `fadeIn` for that.
+
+## Capabilities for editors
+
+`GET /capabilities` returns, inside `engine`, besides `formats`, `transitions`, `animations`, `operations` and the rest:
+
+```json
+{"easings": ["linear", "easeIn", "easeOut", "easeInOut", "spring"],
+ "fonts": [{"id": "serif", "label": "Georgia", "stack": "Georgia, …, serif", "source": "system"}],
+ "textStyle": {"layerTypes": [], "weights": [], "aligns": [], "size": {"min": 12, "max": 300}, "paletteColours": []},
+ "captionStyle": {"positions": ["bottom", "middle", "top"], "scale": {"min": 0.5, "max": 2}},
+ "export": {"resolutions": [{"id": "720p", "label": "720p", "sizes": {"vertical": {"width": 720, "height": 1280}}}], "frameRates": [24, 25, 30, 60]},
+ "crossfade": {"movesTimeline": false, "maxSeconds": 3}}
+```
+
+No font files are shipped or downloaded. Each font is a stack of system families, so a machine without the first one shows the next.
+
+The resolution applies to `final` renders. A `preview` render is always 0.6 of the 1080p size.
+
+## Waveforms
+
+`GET /projects/:p/assets/:assetId/waveform?buckets=800` returns `{assetId, seconds, buckets, peaks}`. `peaks[i]` (0 to 1) is the loudest sample from `i * seconds / buckets` of the source file, so a trimmed clip shows the slice from its `in` for `duration * speed`. `buckets` is 16 to 4000 (default 800); fewer come back for a very short file. Audio assets and video assets with sound only (400 otherwise). The first request runs FFmpeg and is cached in the project; 429 `BUSY` means two others are running. Tested with a stand-in for FFmpeg; **it has not been run on real media.**
+
+## Layer boxes for direct manipulation
+
+`GET /projects/:p/layout?format=vertical&time=7.5` (seconds on the edited timeline) returns
+
+```json
+{"revision": 4, "format": "vertical", "output": {"width": 1080, "height": 1920, "fps": 30, "resolution": "1080p"},
+ "sceneId": "s2", "sceneTime": 1.5, "canvas": {"width": 1080, "height": 1920},
+ "layers": [{"layerId": "t1", "type": "title", "index": 1,
+   "box": {"x": 0.07, "y": 0.12, "w": 0.8, "h": 0.26}, "rect": {"x": 75.6, "y": 230.4, "w": 864, "h": 499.2},
+   "content": {}, "bounds": {}, "transform": {"centreX": 507.6, "centreY": 480, "width": 864, "height": 499.2, "scale": 1, "rotation": 0},
+   "opacity": 1, "crop": {}, "focus": {}, "keptSafe": true, "moved": false}]}
+```
+
+`box` is in fractions, every other rectangle in canvas pixels. Draw handles from `transform`; `bounds` is its upright outline; `content` is the visible picture inside `rect` before scale and rotation. Layers are in drawing order, last on top. `keptSafe` layers are held inside the safe edges and clear of captions, and `moved` says that happened: the drawn box then differs from the stored one. To move a layer, send `setTransform` with a new `box` (add `format` if only this shape should change). Scene transitions and camera zoom are not included.
+
+A UI that runs the same code can call `layerFrames(doc, {format, time, size})` from `drishyaforge/timeline/boxes.ts` without the request.
 
 ## Embedding the API in another application
 

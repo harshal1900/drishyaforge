@@ -20,20 +20,26 @@ export const safeArea = (format: Format): Box => {
 export const captionScale = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? clamp(value, 0.5, 2) : 1);
 export const captionSize = (format: Format, scale = 1) => Math.round(({landscape: 46, portrait: 46, vertical: 52, square: 42})[format] * scale);
 const CAPTION_LINES = 2;
-/** The strip at the bottom of the safe area that belongs to captions. */
-export const captionBand = (format: Format, size: Size, scale = 1): Box => {
+/** The strip of the safe area that belongs to captions: at the bottom unless the document moves them. */
+export const captionBand = (format: Format, size: Size, scale = 1, position: string = 'bottom'): Box => {
   const safe = safeArea(format);
   const h = (CAPTION_LINES * captionSize(format, scale) * 1.3 + 32) / size.height;
-  return {x: safe.x, y: safe.y + safe.h - h, w: safe.w, h};
+  const y = position === 'top' ? safe.y : position === 'middle' ? safe.y + (safe.h - h) / 2 : safe.y + safe.h - h;
+  return {x: safe.x, y, w: safe.w, h};
 };
 
 /**
  * Where key graphics may be. With captions on, their strip is excluded, so the two do not overlap unless a layer
  * is scaled or rotated by hand. `captions` is false, true, or the caption size scale.
  */
-export const contentArea = (format: Format, size: Size, captions: boolean | number): Box => {
+export const contentArea = (format: Format, size: Size, captions: boolean | number, position: string = 'bottom'): Box => {
   const safe = safeArea(format);
-  return captions ? {...safe, h: captionBand(format, size, captions === true ? 1 : captions).y - 0.012 - safe.y} : safe;
+  // Captions in the middle leave nowhere to keep clear of, so graphics may share that space.
+  if (!captions || position === 'middle') return safe;
+  const band = captionBand(format, size, captions === true ? 1 : captions, position);
+  if (position !== 'top') return {...safe, h: band.y - 0.012 - safe.y};
+  const y = band.y + band.h + 0.012;
+  return {...safe, y, h: safe.y + safe.h - y};
 };
 
 /** Moves a box inside an area, shrinking it only when it is larger than the area. */
@@ -72,13 +78,13 @@ export const reframe = (layer: Layer, format: Format) => {
     const b = layer.box;
     box = isTall(format) && b.w <= 0.6 && b.h >= 0.6 && b.w < 1 ? {x: 0, y: b.x, w: 1, h: b.w} : b;
   }
-  return {box, crop: over?.crop ?? layer.crop ?? WHOLE, focus: over?.focus ?? layer.focus ?? {x: 0.5, y: 0.5}};
+  return {box, crop: over?.crop ?? layer.crop ?? WHOLE, focus: over?.focus ?? layer.focus ?? {x: 0.5, y: 0.5}, scale: over?.scale ?? layer.scale ?? 1, rotation: over?.rotation ?? layer.rotation ?? 0};
 };
 
 /** The final box of a layer: responsive default, then kept inside the safe edges and clear of captions if it matters. */
-export const layerBox = (layer: Layer, format: Format, size: Size, captions: boolean | number): Box => {
+export const layerBox = (layer: Layer, format: Format, size: Size, captions: boolean | number, position?: string): Box => {
   const box = reframe(layer, format).box ?? DEFAULTS[layer.type]?.[isTall(format) ? 'tall' : 'wide'] ?? WHOLE;
-  return isKeyGraphic(layer) ? fitInto(box, contentArea(format, size, captions)) : box;
+  return isKeyGraphic(layer) ? fitInto(box, contentArea(format, size, captions, position)) : box;
 };
 
 export const toPixels = (box: Box, size: Size): Box => ({x: box.x * size.width, y: box.y * size.height, w: box.w * size.width, h: box.h * size.height});

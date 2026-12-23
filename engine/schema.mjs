@@ -2,6 +2,8 @@
 // A document is plain JSON: brief, assets, a scene-based timeline, audio tracks and transcripts.
 // Field reference: docs/ARCHITECTURE.md.
 
+import {CAPTION_POSITIONS, FONT_IDS, FONT_WEIGHTS, FRAME_RATES, isColor, RESOLUTION_IDS, TEXT_ALIGNS, TEXT_SIZE} from './style.mjs';
+
 export const SCHEMA_VERSION = 1;
 
 export const FORMATS = ['landscape', 'portrait', 'vertical', 'square'];
@@ -9,7 +11,7 @@ export const GENRES = ['explainer', 'tutorial', 'product-demo', 'character-story
 export const STYLES = ['creator', 'restrained', 'cinematic', 'warm-commercial'];
 export const LAYER_TYPES = ['video', 'image', 'color', 'text', 'title', 'kinetic', 'callout', 'lowerThird', 'cta', 'endCard', 'diagram', 'particles', 'character', 'logo'];
 export const SHOT_ROLES = ['hook', 'establishing', 'hero', 'detail', 'action', 'lifestyle', 'explain', 'demo', 'payoff', 'reveal', 'cta'];
-export const TRANSITIONS = ['cut', 'fade', 'slide', 'zoom', 'wipe'];
+export const TRANSITIONS = ['cut', 'fade', 'slide', 'zoom', 'wipe', 'crossfade'];
 export const EASINGS = ['linear', 'easeIn', 'easeOut', 'easeInOut', 'spring'];
 export const ANIMATIONS = ['none', 'fade', 'rise', 'slideLeft', 'slideRight', 'pop', 'zoomIn', 'zoomOut', 'typewriter', 'wordByWord', 'mask'];
 export const NARRATION_MODES = ['original', 'recorded', 'tts', 'none'];
@@ -58,13 +60,35 @@ export const validateDocument = (doc) => {
   if (!need(isObject(doc.brief) && isObject(doc.timeline) && isObject(doc.audio), '', 'brief, timeline and audio are required')) return problems;
 
   const {brief} = doc;
+  const flag = (v, path) => need(v === undefined || typeof v === 'boolean', path, 'must be true or false');
+  const colour = (v, path) => need(v === undefined || isColor(v), path, 'must be a palette name, a hex colour or rgb()/hsl()');
+  /** The type settings shared by text layers and captions. */
+  const typeStyle = (v, path, extra = []) => {
+    if (v === undefined || !need(isObject(v), path, 'must be an object')) return;
+    const unknown = Object.keys(v).find((k) => !['family', 'weight', 'size', 'color', 'align', ...extra].includes(k));
+    need(!unknown, `${path}.${unknown}`, 'is not a style setting');
+    optional(v.family, FONT_IDS, `${path}.family`);
+    optional(v.weight, FONT_WEIGHTS, `${path}.weight`);
+    optional(v.align, TEXT_ALIGNS, `${path}.align`);
+    colour(v.color, `${path}.color`);
+  };
+  const point = (v, path) => v === undefined || need(isObject(v) && [v.x, v.y].every((n) => Number.isFinite(n) && n >= 0 && n <= 1), path, 'x and y must be from 0 to 1');
+
   oneOf(brief.genre, GENRES, 'brief.genre');
   oneOf(brief.style, STYLES, 'brief.style');
   for (const [i, f] of list(brief.formats, 'brief.formats').entries()) oneOf(f, FORMATS, `brief.formats.${i}`);
   need(brief.formats?.length, 'brief.formats', 'choose at least one format');
   oneOf(brief.narration?.mode, NARRATION_MODES, 'brief.narration.mode');
   optional(brief.narration?.delivery, DELIVERIES, 'brief.narration.delivery');
+  typeStyle(brief.captions, 'brief.captions', ['enabled', 'position', 'background', 'uppercase']);
   optionalNum(brief.captions?.size, 'brief.captions.size', 0.5, 2);
+  optional(brief.captions?.position, CAPTION_POSITIONS, 'brief.captions.position');
+  if (brief.captions?.background !== 'none') colour(brief.captions?.background, 'brief.captions.background');
+  flag(brief.captions?.uppercase, 'brief.captions.uppercase');
+  if (brief.export !== undefined && need(isObject(brief.export), 'brief.export', 'must be an object')) {
+    need(Object.keys(brief.export).every((k) => k === 'resolution'), 'brief.export', 'holds only resolution; the frame rate is timeline.fps');
+    optional(brief.export.resolution, RESOLUTION_IDS, 'brief.export.resolution');
+  }
 
   const assets = new Map();
   for (const [i, a] of list(doc.assets, 'assets').entries()) {
@@ -76,7 +100,7 @@ export const validateDocument = (doc) => {
   }
   const assetOf = (id, kinds, path) => need(assets.has(id) && kinds.includes(assets.get(id).kind), path, `needs an imported ${kinds.join(' or ')} asset`);
 
-  oneOf(doc.timeline.fps, [24, 25, 30, 60], 'timeline.fps');
+  oneOf(doc.timeline.fps, FRAME_RATES, 'timeline.fps');
   const ids = new Set();
   const unique = (id, path) => { need(ID.test(id ?? '') && !ids.has(id), path, 'needs a unique id'); ids.add(id); };
   for (const [i, s] of list(doc.timeline.scenes, 'timeline.scenes').entries()) {
@@ -85,7 +109,7 @@ export const validateDocument = (doc) => {
     unique(s.id, `${at}.id`);
     num(s.duration, `${at}.duration`, 0.1, 3600);
     optional(s.role, SHOT_ROLES, `${at}.role`);
-    if (s.transitionIn) { oneOf(s.transitionIn.type, TRANSITIONS, `${at}.transitionIn.type`); optionalNum(s.transitionIn.seconds, `${at}.transitionIn.seconds`, 0, 3); }
+    if (s.transitionIn) { oneOf(s.transitionIn.type, TRANSITIONS, `${at}.transitionIn.type`); optionalNum(s.transitionIn.seconds, `${at}.transitionIn.seconds`, 0, 3); flag(s.transitionIn.audio, `${at}.transitionIn.audio`); }
     for (const [j, l] of list(s.layers ?? [], `${at}.layers`).entries()) {
       const p = `${at}.layers.${j}`;
       if (!need(isObject(l), p, 'must be an object')) continue;
@@ -103,12 +127,27 @@ export const validateDocument = (doc) => {
       optionalNum(l.rotation, `${p}.rotation`, -360, 360);
       optionalNum(l.fadeIn, `${p}.fadeIn`, 0, 30);
       optionalNum(l.fadeOut, `${p}.fadeOut`, 0, 30);
+      typeStyle(l.style, `${p}.style`);
+      optionalNum(l.style?.size, `${p}.style.size`, TEXT_SIZE.min, TEXT_SIZE.max);
+      if (l.freezeAt !== undefined) num(l.freezeAt, `${p}.freezeAt`, 0, 86400);
+      point(l.focus, `${p}.focus`);
+      optional(l.fit, ['cover', 'contain'], `${p}.fit`);
+      // Key times may be negative after a split: the move began before this piece.
+      if (l.zoom !== undefined) for (const [k, key] of list(l.zoom, `${p}.zoom`).entries()) {
+        const z = `${p}.zoom.${k}`;
+        if (!need(isObject(key) && k < 100, z, 'at most 100 key objects')) continue;
+        num(key.t, `${z}.t`, -86400, 86400);
+        for (const n of ['scale', 'x', 'y']) optionalNum(key[n], `${z}.${n}`, ...(n === 'scale' ? [0.1, 8] : [0, 1]));
+      }
       for (const key of ['box', 'crop']) if (l[key] !== undefined) need(inUnit(l[key]), `${p}.${key}`, 'x, y, w, h must lie within 0 to 1');
       for (const [f, o] of Object.entries(l.formats ?? {})) {
         oneOf(f, FORMATS, `${p}.formats`);
         for (const key of ['box', 'crop']) if (o?.[key] !== undefined) need(inUnit(o[key]), `${p}.formats.${f}.${key}`, 'x, y, w, h must lie within 0 to 1');
+        point(o?.focus, `${p}.formats.${f}.focus`);
+        optionalNum(o?.scale, `${p}.formats.${f}.scale`, 0.1, 4);
+        optionalNum(o?.rotation, `${p}.formats.${f}.rotation`, -360, 360);
       }
-      for (const key of ['enter', 'exit']) if (l[key]) { oneOf(l[key].type, ANIMATIONS, `${p}.${key}.type`); optional(l[key].easing, EASINGS, `${p}.${key}.easing`); }
+      for (const key of ['enter', 'exit']) if (l[key]) { oneOf(l[key].type, ANIMATIONS, `${p}.${key}.type`); optional(l[key].easing, EASINGS, `${p}.${key}.easing`); optionalNum(l[key].seconds, `${p}.${key}.seconds`, 0.05, 30); }
     }
     for (const [j, n] of list(s.narration ?? [], `${at}.narration`).entries()) {
       const p = `${at}.narration.${j}`;

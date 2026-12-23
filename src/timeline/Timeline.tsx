@@ -1,23 +1,26 @@
 // Draws a project document (engine/schema.mjs). `picture` mode draws one self-contained scene slice or the whole
 // timeline without sound; `audio` mode plays only the sound; `all` does both, for previewing in Remotion Studio.
 import {useEffect, useState} from 'react';
-import {AbsoluteFill, continueRender, delayRender, cancelRender, Sequence, staticFile, useCurrentFrame, useVideoConfig, type CalculateMetadataFunction} from 'remotion';
+import {AbsoluteFill, continueRender, delayRender, cancelRender, Freeze, Sequence, useCurrentFrame, useVideoConfig, type CalculateMetadataFunction} from 'remotion';
 import {Soundtrack} from './Soundtrack';
 import {narrationTimes} from './audio';
-import {BRAND_FONT, fontFamily, palette} from './brand';
+import {BRAND_FONT, family, fontFamily, palette, pick} from './brand';
 import {LayerView} from './Layers';
 import {captionBand, captionChars, captionScale, captionSize, toPixels, wrapCues} from './layout';
 import {transitionStyle} from './motion';
-import {cuesFor, sceneFrames, totalFrames} from './plan';
+import {crossfadeInto, cuesFor, sceneFrames, totalFrames} from './plan';
+import {fileSrc} from './source';
 import type {Cue, Doc, Format, Scene} from './types';
 
 export type TimelineProps = {
   doc: Doc; format: Format;
-  /** Asset id to path inside the public folder. */
+  /** Asset id to path inside the public folder, or, for a player, to a URL. */
   files: Record<string, string>;
   mode?: 'all' | 'picture' | 'audio';
   /** Given with a scene slice: cues relative to the scene, and its exact length in frames. */
   cues?: Cue[]; frames?: number;
+  /** Given with a slice that crossfades in: the scene it fades from and that scene's length. */
+  outgoing?: {scene: Scene; frames: number};
 };
 
 export const emptyTimeline: TimelineProps = {doc: {brief: {}, assets: [], timeline: {fps: 30, scenes: []}, audio: {}}, format: 'landscape', files: {}};
@@ -31,24 +34,36 @@ const useBrandFont = (file: string | undefined) => {
   const [handle] = useState(() => (file ? delayRender('brand font') : null));
   useEffect(() => {
     if (handle === null || !file) return;
-    new FontFace(BRAND_FONT, `url("${staticFile(file)}")`).load()
+    new FontFace(BRAND_FONT, `url("${fileSrc(file)}")`).load()
       .then((face) => { document.fonts.add(face); continueRender(handle); })
       .catch((error) => cancelRender(error));
   }, [file, handle]);
 };
 
-export const Timeline = ({doc, format, files, mode = 'all', cues}: TimelineProps) => {
+export const Timeline = ({doc, format, files, mode = 'all', cues, outgoing}: TimelineProps) => {
   const {fps} = useVideoConfig();
   const colors = palette(doc);
   useBrandFont(doc.brief.brand?.font ? files[doc.brief.brand.font] : undefined);
   return (
     <AbsoluteFill style={{background: colors.background, color: colors.text, fontFamily: fontFamily(doc)}}>
-      {mode !== 'audio' && sceneFrames(doc).map(({scene, from, frames}) => (
-        <Sequence key={scene.id} from={from} durationInFrames={frames}>
-          <SceneView scene={scene} frames={frames} doc={doc} files={files} format={format} />
-        </Sequence>
-      ))}
-      {mode !== 'audio' && doc.brief.captions?.enabled !== false && <Captions cues={cues ?? cuesFor(doc)} format={format} fps={fps} scale={captionScale(doc.brief.captions?.size)} />}
+      {mode !== 'audio' && sceneFrames(doc).map(({scene, from, frames}) => {
+        const under = outgoing ?? crossfadeInto(doc, scene.id);
+        const overlap = Math.min(frames, under?.frames ?? 0, Math.round((scene.transitionIn?.seconds ?? 0.4) * fps));
+        const dissolve = !!under && scene.transitionIn?.type === 'crossfade' && overlap > 0;
+        return (
+          <Sequence key={scene.id} from={from} durationInFrames={frames}>
+            {dissolve && (
+              // The outgoing scene is held on its last frame underneath, so nothing on the timeline has to move.
+              <Sequence durationInFrames={overlap} layout="none">
+                <Freeze frame={under.frames - 1}><SceneView scene={under.scene} frames={under.frames} doc={doc} files={files} format={format} /></Freeze>
+              </Sequence>
+            )}
+            {/* A short neighbour shortens the dissolve, so both sides of it end together. */}
+            <SceneView scene={dissolve ? {...scene, transitionIn: {type: 'crossfade', seconds: overlap / fps}} : scene} frames={frames} doc={doc} files={files} format={format} />
+          </Sequence>
+        );
+      })}
+      {mode !== 'audio' && doc.brief.captions?.enabled !== false && <Captions cues={cues ?? cuesFor(doc)} format={format} fps={fps} settings={doc.brief.captions} colors={colors} />}
       {mode !== 'picture' && <Soundtrack doc={doc} files={files} />}
     </AbsoluteFill>
   );
@@ -78,16 +93,24 @@ const SceneView = ({scene, frames, doc, files, format}: {scene: Scene; frames: n
   );
 };
 
-const Captions = ({cues, format, fps, scale}: {cues: Cue[]; format: Format; fps: number; scale: number}) => {
+const Captions = ({cues, format, fps, settings = {}, colors}: {cues: Cue[]; format: Format; fps: number; settings: Doc['brief']['captions']; colors: ReturnType<typeof palette>}) => {
   const frame = useCurrentFrame();
   const {width, height} = useVideoConfig();
   const t = frame / fps;
-  const cue = wrapCues(cues, captionChars(format, {width, height}, scale)).find((c) => t >= c.start && t < c.end);
+  const scale = captionScale(settings.size);
+  const align = settings.align ?? 'center';
+  const plain = settings.background === 'none';
+  // Capitals are wider, so fewer of them fit a line.
+  const cue = wrapCues(cues, Math.floor(captionChars(format, {width, height}, scale) * (settings.uppercase ? 0.85 : 1))).find((c) => t >= c.start && t < c.end);
   if (!cue) return null;
-  const band = toPixels(captionBand(format, {width, height}, scale), {width, height});
+  const band = toPixels(captionBand(format, {width, height}, scale, settings.position), {width, height});
   return (
-    <div style={{position: 'absolute', left: band.x, top: band.y, width: band.w, height: band.h, display: 'flex', alignItems: 'flex-end', justifyContent: 'center'}}>
-      <div style={{textAlign: 'center', fontSize: captionSize(format, scale), fontWeight: 700, lineHeight: 1.3, padding: '12px 28px', borderRadius: 18, background: 'rgba(2,4,10,0.82)', color: '#fff'}}>{cue.text}</div>
+    <div style={{position: 'absolute', left: band.x, top: band.y, width: band.w, height: band.h, display: 'flex', alignItems: settings.position === 'top' ? 'flex-start' : settings.position === 'middle' ? 'center' : 'flex-end', justifyContent: align === 'left' ? 'flex-start' : align === 'right' ? 'flex-end' : 'center'}}>
+      <div style={{
+        textAlign: align, fontFamily: family(settings.family), fontSize: captionSize(format, scale), fontWeight: settings.weight ?? 700, lineHeight: 1.3,
+        padding: '12px 28px', borderRadius: 18, background: plain ? 'transparent' : pick(settings.background, colors, 'rgba(2,4,10,0.82)'),
+        color: pick(settings.color, colors, '#fff'), textShadow: plain ? '0 2px 10px rgba(0,0,0,0.9)' : undefined, textTransform: settings.uppercase ? 'uppercase' : undefined,
+      }}>{cue.text}</div>
     </div>
   );
 };
