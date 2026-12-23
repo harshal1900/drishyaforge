@@ -1,6 +1,8 @@
 // A rights record says where an item came from and on what terms. It records a claim and its evidence; it
 // does not prove them. Anything unknown or ambiguous is refused rather than guessed. See docs/ASSETS_AND_RIGHTS.md.
 
+import {usedAssetIds} from '../render/preflight.mjs';
+
 const CC = /^CC-(BY|BY-SA|BY-ND|BY-NC|BY-NC-SA|BY-NC-ND)$/;
 const VERSIONS = ['1.0', '2.0', '2.5', '3.0', '4.0'];
 const text = (v) => typeof v === 'string' && v.trim().length > 0;
@@ -91,21 +93,11 @@ export const checkRights = (rights, intent) => {
   return {ok: !problems.length, problems: problems.map((p) => p.message), obligations: problems.length ? [] : obligations};
 };
 
-// Every asset the video actually uses.
-const usedAssets = (doc) => {
-  const ids = new Set([doc.brief?.brand?.logoAssetId, doc.brief?.brand?.font]);
-  for (const scene of doc.timeline.scenes) {
-    for (const layer of scene.layers ?? []) ids.add(layer.assetId);
-    for (const line of scene.narration ?? []) ids.add(line.assetId);
-  }
-  for (const kind of ['music', 'sfx']) for (const item of doc.audio[kind] ?? []) ids.add(item.assetId);
-  return doc.assets.filter((a) => ids.has(a.id));
-};
-
 /** {items, text, unverified, obligations}: credit lines for the export, and used assets whose rights cannot be stated. */
 export const creditsFor = (doc) => {
   const items = [], unverified = [], obligations = [];
-  for (const asset of usedAssets(doc)) {
+  const used = usedAssetIds(doc);
+  for (const asset of doc.assets.filter((a) => used.has(a.id))) {
     const rights = asset.rights;
     const license = rights?.status === 'unverified' ? null : parseLicense(rights);
     if (!license) { unverified.push(asset.id); continue; }

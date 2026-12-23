@@ -41,3 +41,15 @@ test('an incomplete record cannot be confirmed away, and confirmations are not i
 test('credits.txt carries the obligations', () => {
   assert.match(creditsText(creditsFor(doc(asset('s', rights('CC-BY-SA'))))), /Obligations:\n- s: .*share adaptations/);
 });
+
+test('pictures of sets and character atlases, and extra sound tracks, are judged and credited too', () => {
+  const d = doc();
+  d.assets = ['backdrop', 'atlas', 'rain', 'spare'].map((id) => asset(id, rights('CC-BY-NC')));
+  d.sets = [{id: 'room', name: 'Room', background: [{assetId: 'backdrop'}]}, {id: 'unused', name: 'Unused', background: [{assetId: 'spare'}]}];
+  d.characters = [{rigVersion: 1, id: 'kid', size: {width: 10, height: 10}, parts: [{id: 'body'}], atlases: [{id: 'at', assetId: 'atlas', width: 8, height: 8, sprites: {}}]}];
+  d.cast = [{id: 'sam', name: 'Sam', rig: 'kid'}];
+  d.timeline.scenes = [{id: 's', setId: 'room', layers: [{id: 'c', type: 'character', actorId: 'sam'}]}];
+  d.audio.tracks = [{id: 't', kind: 'ambience', assetId: 'rain'}];
+  assert.deepEqual(deliverableReport(d).blocked.map((i) => i.assetId), ['backdrop', 'atlas', 'rain']);
+  assert.deepEqual(creditsFor(d).items.map((i) => i.assetId), ['backdrop', 'atlas', 'rain']);
+});
