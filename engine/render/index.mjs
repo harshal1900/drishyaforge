@@ -16,6 +16,7 @@ import * as heavy from './heavy.mjs';
 import {acquire} from './lock.mjs';
 import {addNarration} from './narration.mjs';
 import {checkRequest, stageAssets, usedAssets} from './preflight.mjs';
+import {defaultConcurrency, stopwatch} from './resources.mjs';
 
 // Preview draws at 0.6 of full size: every shape still has even sides, which H.264 needs.
 export const QUALITY = {preview: {scale: PREVIEW_SCALE, crf: 30, audioBitrate: '128k'}, final: {scale: 1, crf: 18, audioBitrate: '320k'}};
@@ -49,12 +50,13 @@ export const posterFrame = (doc) => {
 export const render = async (options, deps = {}) => {
   const {projectDir, doc, quality = 'preview', outDir, signal} = options;
   let reached = 0;
-  const onProgress = (progress) => { reached = Math.max(reached, progress.fraction); options.onProgress?.({...progress, fraction: reached}); };
+  const onProgress = (progress) => { watch.lap(progress.step); reached = Math.max(reached, progress.fraction); options.onProgress?.({...progress, fraction: reached}); };
   const d = {createRenderer: heavy.createRenderer, ffmpeg: heavy.ffmpeg, synthesize: heavy.synthesize, engineHash, ...deps};
   const formats = checkRequest({doc, formats: options.formats, quality});
   // A final render is drawn at the document's chosen resolution; a preview is always small.
   const settings = {...QUALITY[quality], scale: renderScale(doc, quality)};
-  const concurrency = options.concurrency ?? (Number(process.env.DRISHYAFORGE_CONCURRENCY) || undefined);
+  const concurrency = options.concurrency ?? (Number(process.env.DRISHYAFORGE_CONCURRENCY) || defaultConcurrency());
+  const watch = stopwatch();
   const timeoutMs = options.timeoutMs ?? (Number(process.env.DRISHYAFORGE_RENDER_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS);
 
   const control = new AbortController();
@@ -266,6 +268,7 @@ export const render = async (options, deps = {}) => {
       fps: timed.timeline.fps, frames: totalFrames(timed), seconds: totalSeconds(timed), loudness: sound.loudness, scenes: record, warnings,
       assets: usedAssets(doc).map((a) => ({id: a.id, sha256: hashes[a.id], rights: a.rights ?? {status: 'unverified'}})),
       files: artifacts,
+      metrics: {...watch.read(), concurrency, rendererStarted: !!renderer, segments: record.length, segmentsReused: record.filter((r) => r.reused).length},
     }, null, 2) + '\n');
     onProgress({step: 'done', fraction: 1});
     return artifacts;

@@ -9,6 +9,7 @@ import {canvasSize} from '../engine/output.mjs';
 import {prepareBundle} from '../engine/render/bundle.mjs';
 import {clearWorkDirs, engineHash, ENGINE_SOURCES} from '../engine/render/cache.mjs';
 import {acquire} from '../engine/render/lock.mjs';
+import {defaultConcurrency, stopwatch} from '../engine/render/resources.mjs';
 import {root} from '../scripts/lib/workspace.mjs';
 import {render} from '../engine/render/index.mjs';
 import {sliceScene} from '../src/timeline/plan.ts';
@@ -123,6 +124,9 @@ test('a fully kept render starts no renderer and writes the same files', async (
   const second = await render({...options, outDir: path.join(dir, 'two')}, {...fakes(), createRenderer: async () => assert.fail('started')});
   const files = (list) => list.filter((a) => a.name !== 'manifest.json').map((a) => [a.name, a.sha256]);
   assert.deepEqual(files(second), files(first));
+  const {metrics} = JSON.parse(readFileSync(path.join(dir, 'two/manifest.json'), 'utf8'));
+  assert.deepEqual([metrics.rendererStarted, metrics.segments, metrics.segmentsReused], [false, 2, 2]);
+  assert.ok(metrics.concurrency >= 1 && metrics.stagesMs.sound >= 0);
 });
 
 test('the bundle is built once and each job adds only its own files to its own copy', async (t) => {
@@ -151,4 +155,15 @@ test('the bundle is built once and each job adds only its own files to its own c
   assert.equal(builds, 2);
   await assert.rejects(prepareBundle({cacheRoot, key: 'broken', publicDir: dir, dest: path.join(dir, 'x'), build: async () => { throw new Error('no'); }}), /no/);
   assert.deepEqual(readdirSync(cacheRoot).sort(), ['changed', 'k']);
+});
+
+test('concurrency follows processors and memory, and time is added up by stage', () => {
+  const GB = 2 ** 30;
+  assert.equal(defaultConcurrency({cpus: 10, memory: 32 * GB}), 5);
+  assert.equal(defaultConcurrency({cpus: 10, memory: 8 * GB}), 4);
+  assert.equal(defaultConcurrency({cpus: 2, memory: 2 * GB}), 1);
+  let t = 0;
+  const watch = stopwatch(() => t);
+  t = 5; watch.lap('render'); t = 8; watch.lap('join'); t = 9; watch.lap('render'); t = 12;
+  assert.deepEqual(watch.read(), {totalMs: 12, stagesMs: {preflight: 5, render: 6, join: 1}});
 });
