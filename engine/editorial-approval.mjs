@@ -1,0 +1,36 @@
+// Storyboard approval is a person's act. It lives beside the project, never inside the document, so no operation,
+// planner or agent tool can set it; a surface for people (terminal command or signed-in page) calls
+// approveStoryboard. Any change to the plan leaves the approval behind.
+import {existsSync, readFileSync} from 'node:fs';
+import path from 'node:path';
+import {contentHash, writeJson} from './store.mjs';
+import {EngineError} from './schema.mjs';
+
+const file = (projectDir) => path.join(projectDir, 'storyboard-approvals.json');
+const read = (projectDir) => (existsSync(file(projectDir)) ? JSON.parse(readFileSync(file(projectDir), 'utf8')) : []);
+
+/** What a person looks at when approving: the plan and the words, pictures and timing of each scene. */
+export const storyboardHash = (doc) => contentHash({
+  storyboard: doc.storyboard ?? [],
+  scenes: doc.timeline.scenes.map(({id, duration, layers = [], narration = []}) => ({id, duration, layers, narration})),
+});
+
+/** {state: 'none' | 'draft' | 'approved' | 'stale', hash, approval?} */
+export const storyboardState = (projectDir, doc) => {
+  const hash = storyboardHash(doc);
+  if (!doc.storyboard?.length && !doc.timeline.scenes.length) return {state: 'none', hash};
+  const all = read(projectDir);
+  const approval = all.findLast((a) => a.hash === hash);
+  return approval ? {state: 'approved', hash, approval} : {state: all.length ? 'stale' : 'draft', hash};
+};
+
+/** `hash` is the one the person was shown, so a change made meanwhile is not approved unseen. */
+export const approveStoryboard = (projectDir, doc, {by, hash, confirm} = {}) => {
+  if (confirm !== true || typeof by !== 'string' || !by.trim()) throw new EngineError('BAD_REQUEST', 'a person must say who they are and confirm');
+  const state = storyboardState(projectDir, doc);
+  if (state.state === 'none') throw new EngineError('BAD_REQUEST', 'there is no storyboard to approve');
+  if (hash !== state.hash) throw new EngineError('STALE_APPROVAL', 'the storyboard changed; look at it again before approving');
+  const entry = {kind: 'storyboard', hash, by: by.trim().slice(0, 80), at: new Date().toISOString()};
+  writeJson(file(projectDir), [...read(projectDir), entry]);
+  return entry;
+};
