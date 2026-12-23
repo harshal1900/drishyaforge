@@ -15,11 +15,11 @@ const pick = (source, keys) => Object.fromEntries(keys.filter((k) => source?.[k]
 
 export const buildContext = (doc, {transcripts = false} = {}) => scrub({
   schemaVersion: doc.schemaVersion,
-  brief: pick(doc.brief, ['genre', 'goal', 'audience', 'durationTargetSeconds', 'formats', 'language', 'style', 'captions', 'narration', 'brand']),
+  brief: pick(doc.brief, ['genre', 'goal', 'audience', 'durationTargetSeconds', 'formats', 'language', 'style', 'captions', 'narration', 'brand', 'export']),
   assets: doc.assets.map((a) => pick(a, ['id', 'kind', 'width', 'height', 'duration', 'hasAudio'])),
   scenes: doc.timeline.scenes.map((s) => ({
     ...pick(s, ['id', 'title', 'role', 'duration', 'transitionIn']),
-    layers: (s.layers ?? []).map((l) => pick(l, ['id', 'type', 'assetId', 'text', 'highlight', 'at', 'duration', 'in', 'speed', 'muted', 'volume', 'fit', 'colorGrade', 'opacity', 'box', 'scale', 'rotation', 'fadeIn', 'fadeOut'])),
+    layers: (s.layers ?? []).map((l) => pick(l, ['id', 'type', 'assetId', 'text', 'highlight', 'at', 'duration', 'in', 'speed', 'muted', 'volume', 'fit', 'colorGrade', 'opacity', 'box', 'scale', 'rotation', 'fadeIn', 'fadeOut', 'crop', 'focus', 'style', 'formats', 'enter', 'exit', 'zoom', 'freezeAt'])),
     narration: (s.narration ?? []).map((n) => pick(n, ['id', 'text', 'at', 'seconds', 'delivery', 'speed', 'assetId', 'muted', 'volume'])),
   })),
   audio: Object.fromEntries(['music', 'sfx'].map((k) => [k, doc.audio[k].map((t) => pick(t, ['id', 'assetId', 'start', 'gainDb', 'fadeIn', 'fadeOut', 'loop', 'muted']))])),
