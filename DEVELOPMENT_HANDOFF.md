@@ -72,3 +72,7 @@ No renders, TTS, transcriptions, image/audio generation, model downloads, provid
 Six workers run in the reused worktrees: core/continuity/approvals (`editorial`), editing/lip-sync (`render`), audio (`audio`), assets/rights (`assets`), performance (`characters`), packaging/cloud/docs (`interop`). Lead added `setContinuity` and track operations (`08cd34c`, `98daf71`).
 
 - `b16ed12` audio merged: connected voice registry, transcription/alignment, tracks, beats. 29 targeted tests and tsc pass.
+- `a4aece1` performance merged: resume through every client, limits/quotas, stream check with re-encode fallback, metrics, job QA.
+- `c388449` core merged: continuity bible, storyboard approval required for finals, approvals bound to outputs, legacy adapter. A retry passes every final-render gate. 110 targeted tests and tsc pass.
+- CI on `9a58c25`: Windows and Ubuntu pass every step; macOS got no runner (GitHub capacity) and was re-run.
+- Still running: editing/lip-sync, assets/rights, packaging/cloud/docs. Next: merge them, independent review, push by the owner, CI on three systems.
