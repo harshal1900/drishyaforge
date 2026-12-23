@@ -30,6 +30,8 @@ removeLayer{sceneId,layerId}, moveLayer{sceneId,layerId,index}, setNarration{sce
 removeAudio{track,id}, updateMix{changes}, setTranscript{assetId,segments}, trimScene{sceneId,from,to,allowRemoval?},
 duplicateScene{sceneId,index}, duplicateLayer{sceneId,layerId,toSceneId}, updateNarration{sceneId,lineId,changes},
 updateTranscriptSegment{assetId,index,changes}.
+A scene may hold several shots (camera {shot, track:[{t,shot}]} and layers with at/duration) and several narration lines with
+"at" for dialogue turns.
 Layers take box, scale, rotation, opacity, volume, muted, fadeIn, fadeOut. brief.captions.size scales captions (0.5 to 2).
 "editor", when present, says what the person has selected, where the playhead is and what they asked before.
 Use only asset ids that appear in the project. Never invent facts, prices, claims or testimonials.
