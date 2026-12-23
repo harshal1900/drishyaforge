@@ -1,4 +1,5 @@
 // The typed JSON API. Every route goes through the engine; nothing here keeps its own project state.
+import {existsSync} from 'node:fs';
 import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -264,11 +265,19 @@ export const ROUTES = [
     ctx.engine.setAssetRights(id, assetId, rights, {baseRevision});
     return view(ctx, id);
   }),
+  route('POST', `projects/${P}/assets/${P}/derive`, async (ctx, id, assetId) => {
+    if (!ctx.modules.probe()) fail('UNAVAILABLE', 'media tools are not installed, so files cannot be prepared');
+    const {type, options} = await body(ctx, {type: 'string', 'options?': 'object'});
+    const made = await ctx.engine.deriveAsset(id, assetId, {type, options}, {signal: AbortSignal.timeout(600_000)});
+    return {...made, ...(made.asset ? {asset: publicAsset(made.asset)} : {}), project: await view(ctx, id)};
+  }),
   route('GET', `projects/${P}/assets/${P}/content`, async (ctx, id, assetId) => {
     const asset = ctx.engine.getProject(id).doc.assets.find((a) => a.id === assetId);
     if (!asset) fail('NOT_FOUND', 'no such asset');
     const root = ctx.engine.projectDir(id);
-    await sendFile(ctx.req, ctx.res, confined(root, path.join(root, asset.file)));
+    // `?proxy=1` serves the small editing copy when one has been made, else the original.
+    const small = path.join(root, 'proxies', `${asset.id}.mp4`);
+    await sendFile(ctx.req, ctx.res, confined(root, ctx.url.searchParams.get('proxy') === '1' && existsSync(small) ? small : path.join(root, asset.file)));
   }),
   route('GET', `projects/${P}/assets/${P}/waveform`, async (ctx, id, assetId) => {
     if (!ctx.modules.probe()) fail('UNAVAILABLE', 'media tools are not installed, so sound cannot be read');

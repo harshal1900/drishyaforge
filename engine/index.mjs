@@ -50,6 +50,14 @@ export const createEngine = ({dir = ws('projects'), deps = {}} = {}) => {
     },
     importAsset: (id, file, {rights, origin, maxBytes} = {}) => store.importAsset(id, file, {rights, origin, maxBytes, inspect}),
     setAssetRights: (id, assetId, rights, options) => store.setAssetRights(id, assetId, rights, options),
+    /** New working media from an asset (see media/derive.mjs). Runs FFmpeg, one job at a time. */
+    async deriveAsset(id, assetId, {type, options} = {}, {signal, maxBytes} = {}) {
+      const asset = store.get(id).doc.assets.find((a) => a.id === assetId);
+      if (!asset) throw new EngineError('NOT_FOUND', 'no such asset');
+      const {derive} = await import('./media/derive.mjs');
+      return derive({projectDir: projectDir(id), asset, type, options, signal, maxBytes, run: deps.ffmpeg, filters: deps.filters,
+        importFile: (file, info) => store.importAsset(id, file, {...info, maxBytes, inspect})});
+    },
     approve: (id, input) => store.approve(id, input),
     isApproved: (id, kind, revision) => store.isApproved(id, kind, revision),
     projectDir,

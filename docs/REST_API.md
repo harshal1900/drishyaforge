@@ -52,6 +52,7 @@ All paths start with `/api/v1`. `:p` is a project id, `:j` a job id.
 | `PATCH /projects/:p/assets/:assetId` | `{rights: {status, license?, source?, author?, consent?}, baseRevision}` | project (a new revision). For a person correcting a record; there is no operation or MCP tool for it |
 | `GET /projects/:p/assets/:assetId/content` | | the file; `Range` supported |
 | `GET /projects/:p/assets/:assetId/waveform?buckets=n` | | sound peaks ([Waveforms](#waveforms)) |
+| `POST /projects/:p/assets/:assetId/derive` | `{type, options?}` | `cleanup`, `normalize`, `extract-audio` make a new asset; `proxy` a preview copy, served by `content?proxy=1` |
 | `GET /projects/:p/layout?format=f&time=t&revision=n` | | each layer's on-screen box ([Layer boxes](#layer-boxes-for-direct-manipulation)) |
 | `GET /projects/:p/jobs` | | render jobs |
 | `POST /projects/:p/jobs` | `{formats, quality, revision, confirm?, mediaConsent?, maxMediaUsd?}` | job; `final` needs `confirm: true` and an approved preview. The two media fields matter only where customer credits are required ([providers](PROVIDERS.md)) |
@@ -237,3 +238,5 @@ The engine provides no accounts, storage service or security review of a deploym
 - `webhook(context)` answers `/api/hooks/...` with no sign-in, session or CSRF check. It must verify every request itself and limit the body it reads.
 - `hosted.recordDownload(user, {projectId, jobId, name, bytes, range})` is called before a render file is sent.
 - `RATE_LIMITED` answers 429 and `NOT_ENTITLED` answers 403, including a rate limit raised during sign-in.
+
+Derived media: clean-up needs a filter the bundled FFmpeg lacks except loudness; pass `deps.ffmpeg` and `deps.filters` to `createEngine` to use your own. Tested with a stand-in for FFmpeg only.
