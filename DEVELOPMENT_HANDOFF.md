@@ -9,6 +9,27 @@ Public engine: `https://github.com/harshal1900/drishyaforge`. Primary checkout: 
 - Wave 0 shared contracts (`engine/contracts.mjs` `1.1.0`) and additive schema 1 validation are committed on main; `npm run typecheck` and `npm test` (242 tests, 1 skipped MCP SDK test) pass.
 - `docs/ENGINE_COMPLETION_MATRIX.md` is the authoritative per-ID status table. All runtime media/provider checks remain NOT RUN; acceptance has not started.
 
+## Claude Code session, 2026-12-23 (after 512075b)
+
+Merged on `engine-completion` with targeted mock tests and typecheck; not independently reviewed; nothing rendered or run against a provider.
+
+| Commit | Content |
+| --- | --- |
+| `54dd7fc` | Windows: a workspace on another drive was rejected (main CI failure) |
+| `63e42c4`, `ff1f389` | Cast-aware and custom templates, storyboard, claim checking, B-roll; `setStoryboard`, `setResearch` |
+| `b0e7caf` | Timeline mix planner, voice negotiation, local voice, recognition, alignment, beats |
+| `7cdf7f4`, `ed854c7` | Data-only rigs, pose runtime, rig/set/camera rendering; validation and `setCast`, `setCharacters`, `setSets` |
+| `95254a0` | Rights gate, asset discovery, sound import, data checks |
+| `e31a7d6` | Targeted revision, storyboard approval, presentation intake, capture planning, review adapters, ad variants |
+
+Decisions: a cast member drawn on screen must name a rig (`pip` and `moss` are examples); no drawing is substituted.
+
+Not yet connected: the rights gate and the timeline mix planner in `engine/render/index.mjs`; the new editorial, intake, review, discovery and recognition modules in CLI, API and MCP; storyboard approval must stay person-only.
+
+The original per-ID audit text is not available. The per-ID descriptions in the matrix are unverified; do not treat them as the audit's meaning.
+
+Workers use `~/Documents/drishyaforge-worktrees/{characters,editorial,audio,assets,render,interop}` on `wave1/*`.
+
 ## Shared contract and ownership
 
 - Lead owns `engine/schema.mjs`, `engine/contracts.mjs`, `engine/ops.mjs`, `engine/index.mjs`, `package.json`, `docs/ENGINE_COMPLETION_MATRIX.md` and `DEVELOPMENT_HANDOFF.md`.
