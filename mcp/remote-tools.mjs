@@ -31,7 +31,7 @@ export const LOCAL_ONLY = {
 export const tenantEngines = (tenantsDir, options = {}) => {
   const engines = new Map();
   return (tenant) => {
-    if (!engines.has(tenant)) engines.set(tenant, createEngine({...options, dir: path.join(tenantsDir, tenant, 'projects'), localVoiceOnly: true}));
+    if (!engines.has(tenant)) engines.set(tenant, createEngine({...options, dir: path.join(tenantsDir, tenant, 'projects'), localVoiceOnly: true, remote: true}));
     return engines.get(tenant);
   };
 };

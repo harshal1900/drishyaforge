@@ -121,6 +121,8 @@ export const createApiServer = (config, {engine, modules = defaultModules(), uiD
       }
       // The tenant comes only from the authenticated identity.
       const tenantEngine = hosted ? await hosted.engineFor(user.tenantId) : localEngine;
+      // Hosted uploads come from remote clients, so they are refused unless a scanner clears them.
+      if (hosted) tenantEngine.requireScanning?.();
       if (extension && url.pathname.startsWith('/api/x/')) {
         const result = await extension({req, res, url, user, csrf, canWrite, engine: tenantEngine});
         if (res.headersSent) return undefined;

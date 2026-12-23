@@ -32,11 +32,14 @@ const outlineOf = (slides) => {
  * `localVoiceOnly` marks every render so that no outside voice service reads its narration, for callers who must not
  * spend the operator's money. `catalogDir` is the asset catalogue; only the default single-user engine gets the workspace's, so tenants never share it.
  */
-export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets') : undefined, localVoiceOnly = false, deps = {}} = {}) => {
+export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets') : undefined, localVoiceOnly = false, remote = false, deps = {}} = {}) => {
   dir ??= ws('projects');
   const store = openStore(dir);
   const projectDir = (id) => store.projectDir(id);
   const inspect = deps.inspect ?? (async (file) => (await import('./media/probe.mjs')).probe(file));
+  // One-way: once an engine serves remote clients, every import it makes needs a scanner.
+  let strict = remote;
+  const take = (id, file, options) => store.importAsset(id, file, {...options, inspect, scan: deps.scan, requireScanner: strict});
 
   /** Planners propose against the head; applying uses the `baseRevision` returned here. */
   const onHead = (id, plan) => { const project = store.get(id); return Promise.resolve(plan(project.doc, project)).then((result) => ({baseRevision: project.revision, ...result})); };
@@ -82,7 +85,11 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       // The base goes down to the write, so another process cannot slip a change in between.
       return store.apply(id, clientOps(ops), {author, summary, ...(baseRevision === undefined ? {} : {baseRevision})});
     },
-    importAsset: (id, file, {rights, origin, maxBytes} = {}) => store.importAsset(id, file, {rights, origin, maxBytes, inspect, scan: deps.scan}),
+    importAsset: (id, file, {rights, origin, maxBytes} = {}) => take(id, file, {rights, origin, maxBytes}),
+    requireScanning: () => { strict = true; },
+    listQuarantine: async (id) => (await import('./assets/quarantine.mjs')).listQuarantine(projectDir(id)),
+    /** A person's deletion, like the catalogue's. */
+    purgeQuarantine: async (id) => ({removed: (await import('./assets/quarantine.mjs')).purgeQuarantine(projectDir(id))}),
     setAssetRights: (id, assetId, rights, options) => store.setAssetRights(id, assetId, rights, options),
     /** New working media from an asset (see media/derive.mjs). Runs FFmpeg, one job at a time. */
     async deriveAsset(id, assetId, {type, options} = {}, {signal, maxBytes} = {}) {
@@ -90,7 +97,7 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       if (!asset) throw new EngineError('NOT_FOUND', 'no such asset');
       const {derive} = await import('./media/derive.mjs');
       return derive({projectDir: projectDir(id), asset, type, options, signal, maxBytes, run: deps.ffmpeg, filters: deps.filters,
-        importFile: (file, info) => store.importAsset(id, file, {...info, maxBytes, inspect, scan: deps.scan})});
+        importFile: (file, info) => take(id, file, {...info, maxBytes})});
     },
     approve: (id, input) => store.approve(id, input),
     isApproved: (id, kind, revision) => store.isApproved(id, kind, revision),
@@ -161,7 +168,7 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
     async importCleared(id, file, declaration) {
       const {clearedImport} = await import('./assets/sound.mjs');
       const cleared = clearedImport(file, declaration);
-      return store.importAsset(id, cleared.file, {rights: cleared.rights, inspect, scan: deps.scan});
+      return take(id, cleared.file, {rights: cleared.rights});
     },
     /** What a person accepts about one asset for one use. It is their statement, kept beside the project, not proof. */
     async confirmAssetRights(id, assetId, {use, accepts, by, note, permission, confirm} = {}) {
