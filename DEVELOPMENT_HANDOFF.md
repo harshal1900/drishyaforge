@@ -11,7 +11,7 @@ Public engine: `https://github.com/harshal1900/drishyaforge`. Primary checkout: 
 
 ## Claude Code session, 2026-12-23 (after 512075b)
 
-Merged on `engine-completion` with targeted mock tests and typecheck; not independently reviewed; nothing rendered or run against a provider.
+Merged on `engine-completion` with targeted mock tests and typecheck; nothing rendered or run against a provider.
 
 | Commit | Content |
 | --- | --- |
@@ -22,9 +22,15 @@ Merged on `engine-completion` with targeted mock tests and typecheck; not indepe
 | `95254a0` | Rights gate, asset discovery, sound import, data checks |
 | `e31a7d6` | Targeted revision, storyboard approval, presentation intake, capture planning, review adapters, ad variants |
 
-Decisions: a cast member drawn on screen must name a rig (`pip` and `moss` are examples); no drawing is substituted.
+Since that table: `1f97e15`, `430fbb6` and `3c3c314` connected the rights gate, track mix, final-mode checks, and the editorial, intake, asset, rig and timing tools to CLI, REST and MCP. An independent review (merged in `59e7f6f`) then fixed rights-gate gaps for set pictures and atlases, remote tenants spending the operator's voice budget, stale storyboard approval, a mixer hang at speed 0, over-long clips, cached sound ignoring mix rules, silent track-only videos passing QA, and a PDF reader stall.
 
-Not yet connected: the rights gate and the timeline mix planner in `engine/render/index.mjs`; the new editorial, intake, review, discovery and recognition modules in CLI, API and MCP; storyboard approval must stay person-only.
+Checked: the 63 test files that import changed code (321 pass), typecheck, plugin package validation. Nothing rendered; no FFmpeg, voice or provider run. Windows fixes are unverified until CI runs there.
+
+Decisions: a cast member drawn on screen must name a rig (`pip` and `moss` are examples); no drawing is substituted. Remote tenants use the local voice only.
+
+Owner decisions open: AI voice takes are not covered by the final rights gate or credits.
+
+Remaining, in suggested order: an operation that writes `audio.tracks` (the FFmpeg mix is unreachable for clients without it); enforce storyboard approval at render; connect `resumeJob`; connect transcription, alignment and beat tools; fill the asset catalogue on import; renderer support for grading, blend and vector masks; gate rig licences; bind approvals to formats and quality; remote project and disk quotas; continuity bible. The matrix lists the rest.
 
 The original per-ID audit text is not available. The per-ID descriptions in the matrix are unverified; do not treat them as the audit's meaning.
 
