@@ -4,6 +4,7 @@ import {AbsoluteFill, Freeze, Img, OffthreadVideo, useCurrentFrame, useVideoConf
 import {isRamped, sourceSeconds} from '../../engine/ramp.mjs';
 import {Actor} from '../characters/Actor';
 import {family, type Palette} from './brand';
+import {blendMode, gradingStyle, vectorMask} from './effects';
 import {layerBox, mediaGeometry, reframe, toPixels} from './layout';
 import {GRADES, layerAnim, zoomAt} from './motion';
 import {fileSrc} from './source';
@@ -31,6 +32,14 @@ export const LayerView = ({layer, doc, files, format, colors, slot, captions, sp
   // A circle is a true circle whatever the box shape; `rounded` matches the engine's cards.
   const clip = layer.mask === 'circle' ? 'circle(closest-side)' : layer.mask === 'rounded' ? 'inset(0 round 32px)' : undefined;
   const masking = layer.enter?.type === 'mask' && anim.reveal < 1;
+  const grade = gradingStyle(layer.grading, `temperature-${layer.id}`);
+  const shaped = vectorMask(layer.mask);
+  const content = layer.type === 'character'
+    ? <Actor layer={layer} scene={scene} doc={doc} files={files} format={format} captions={captions} t={sceneFrame / fps} frame={sceneFrame} />
+    : media
+    ? <Media layer={layer} doc={doc} files={files} format={format} rect={rect} t={t} />
+    : <Drawn layer={layer} rect={rect} colors={colors} t={t} length={length} frame={sceneFrame} reveal={anim.reveal} tall={height > width}
+        creator={doc.brief.style === 'creator'} speaking={speaking} brand={brand} logo={brand.logoAssetId ? files[brand.logoAssetId] : undefined} />;
   return (
     <div style={{
       position: 'absolute', left: rect.x, top: rect.y, width: rect.w, height: rect.h,
@@ -38,13 +47,14 @@ export const LayerView = ({layer, doc, files, format, colors, slot, captions, sp
       transform: `translate(${anim.dx * rect.w}px, ${anim.dy * rect.h}px) scale(${anim.scale * view.scale}) rotate(${view.rotation}deg)`,
       fontFamily: family(layer.style?.family),
       clipPath: masking ? `inset(0 ${(1 - anim.reveal) * 100}% 0 0)` : clip,
+      mixBlendMode: blendMode(layer),
     }}>
-      {layer.type === 'character'
-        ? <Actor layer={layer} scene={scene} doc={doc} files={files} format={format} captions={captions} t={sceneFrame / fps} frame={sceneFrame} />
-        : media
-        ? <Media layer={layer} doc={doc} files={files} format={format} rect={rect} t={t} />
-        : <Drawn layer={layer} rect={rect} colors={colors} t={t} length={length} frame={sceneFrame} reveal={anim.reveal} tall={height > width}
-            creator={doc.brief.style === 'creator'} speaking={speaking} brand={brand} logo={brand.logoAssetId ? files[brand.logoAssetId] : undefined} />}
+      {grade.matrix && <svg width="0" height="0" style={{position: 'absolute'}}><filter id={`temperature-${layer.id}`} colorInterpolationFilters="sRGB"><feColorMatrix type="matrix" values={grade.matrix} /></filter></svg>}
+      {/* Img holds the frame back until the mask is decoded. */}
+      {shaped.image && <Img src={shaped.image} style={{display: 'none'}} />}
+      {grade.filter || shaped.clipPath || shaped.image
+        ? <AbsoluteFill style={{filter: grade.filter, clipPath: shaped.clipPath, ...(shaped.image ? {maskImage: `url("${shaped.image}")`, maskSize: '100% 100%', WebkitMaskImage: `url("${shaped.image}")`, WebkitMaskSize: '100% 100%'} : {})}}>{content}</AbsoluteFill>
+        : content}
     </div>
   );
 };

@@ -212,14 +212,21 @@ export const validateDocument = (doc) => {
         optional(l.motion.easing, EASINGS, `${p}.motion.easing`);
       }
       if (l.grading !== undefined && need(isObject(l.grading), `${p}.grading`, 'must be an object')) {
-        for (const key of ['contrast', 'brightness', 'saturation', 'temperature']) optionalNum(l.grading[key], `${p}.grading.${key}`, -2, 2);
+        const known = ['contrast', 'brightness', 'saturation', 'temperature'];
+        for (const key of known) optionalNum(l.grading[key], `${p}.grading.${key}`, -2, 2);
+        need(Object.keys(l.grading).every((key) => known.includes(key)), `${p}.grading`, `holds ${known.join(', ')}; a LUT is applied to the media (asset derive, type lut)`);
       }
-      if (l.blend !== undefined) optional(l.blend.mode, ['normal', 'screen', 'multiply', 'overlay', 'lighten', 'darken'], `${p}.blend.mode`);
+      need(l.lut === undefined, `${p}.lut`, 'a LUT is applied to the media: derive the asset with type lut');
+      if (l.blend !== undefined && need(isObject(l.blend), `${p}.blend`, 'must be {mode}')) optional(l.blend.mode, ['normal', 'screen', 'multiply', 'overlay', 'lighten', 'darken'], `${p}.blend.mode`);
       if (l.mask !== undefined) {
         if (typeof l.mask === 'string') optional(l.mask, ['none', 'circle', 'rounded', 'rect', 'ellipse'], `${p}.mask`);
         else if (need(isObject(l.mask), `${p}.mask`, 'must be a shape name or object')) {
           oneOf(l.mask.type, ['rect', 'ellipse', 'polygon', 'feather'], `${p}.mask.type`);
           optionalNum(l.mask.feather, `${p}.mask.feather`, 0, 1);
+          need(Object.keys(l.mask).every((key) => ['type', 'box', 'crop', 'feather', 'points'].includes(key)), `${p}.mask`, 'holds type, box, feather and points');
+          const corners = l.mask.points;
+          if (l.mask.type === 'polygon') need(Array.isArray(corners) && corners.length >= 3 && corners.length <= 64 && corners.every((c) => [c?.x, c?.y].every((v) => Number.isFinite(v) && v >= 0 && v <= 1)), `${p}.mask.points`, 'a polygon needs 3 to 64 points {x, y} from 0 to 1');
+          else need(corners === undefined, `${p}.mask.points`, 'only a polygon takes points');
           for (const key of ['box', 'crop']) if (l.mask[key] !== undefined) need(inUnit(l.mask[key]), `${p}.mask.${key}`, 'x, y, w, h must lie within 0 to 1');
         }
       }

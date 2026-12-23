@@ -11,6 +11,7 @@ import {cameraStyle, Lighting, Scenery, type SetData, type View} from '../charac
 import {Soundtrack} from './Soundtrack';
 import {narrationTimes} from './audio';
 import {BRAND_FONT, family, fontFamily, palette, pick} from './brand';
+import {blendMode} from './effects';
 import {LayerView} from './Layers';
 import {captionBand, captionChars, captionScale, captionSize, toPixels, wrapCues} from './layout';
 import {transitionStyle} from './motion';
@@ -129,7 +130,7 @@ const SceneView = ({scene, frames, doc, files, format}: {scene: Scene; frames: n
             {i === firstGraphic && front}
             {slot > 0 && (
               <Sequence from={at} durationInFrames={slot} layout="none">
-                {world && view.scale !== 1 ? <AbsoluteFill style={cameraStyle(view, 1)}>{drawn}</AbsoluteFill> : drawn}
+                {world && view.scale !== 1 ? <AbsoluteFill style={{...cameraStyle(view, 1), mixBlendMode: blendMode(layer)}}>{drawn}</AbsoluteFill> : drawn}
               </Sequence>
             )}
           </Fragment>
