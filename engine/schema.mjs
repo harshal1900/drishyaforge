@@ -229,6 +229,16 @@ export const validateDocument = (doc) => {
       optionalNum(l.duration, `${p}.duration`, 0.05, 3600);
       optionalNum(l.in, `${p}.in`, 0, 86400);
       optionalNum(l.speed, `${p}.speed`, 0.25, 4);
+      if (l.ramp !== undefined) {
+        const keys = Array.isArray(l.ramp) ? l.ramp : [];
+        need(l.type === 'video' && keys.length >= 1 && keys.length <= 32, `${p}.ramp`, 'a video layer takes 1 to 32 speed keys');
+        need(l.speed === undefined, `${p}.ramp`, 'give either speed or ramp, not both');
+        for (const [k, key] of keys.entries()) {
+          num(key?.t, `${p}.ramp.${k}.t`, -86400, 86400);
+          num(key?.speed, `${p}.ramp.${k}.speed`, 0.25, 4);
+          need(!k || key?.t > keys[k - 1]?.t, `${p}.ramp.${k}.t`, 'keys need increasing times');
+        }
+      }
       optionalNum(l.volume, `${p}.volume`, 0, 2);
       optionalNum(l.opacity, `${p}.opacity`, 0, 1);
       optionalNum(l.scale, `${p}.scale`, 0.1, 4);

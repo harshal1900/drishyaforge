@@ -1,6 +1,8 @@
 // Every gain in a timeline video, as a function of time on the edited timeline. No React here.
 // @ts-ignore plain JavaScript module shared with Node
-import {sceneTimes, sourceSpans} from '../../engine/timing.mjs';
+import {editedAt, sceneTimes, sourceSpans} from '../../engine/timing.mjs';
+// @ts-ignore plain JavaScript module shared with Node
+import {isRamped, rampPieces} from '../../engine/ramp.mjs';
 import {crossfadeInto, sceneFrames} from './plan.ts';
 import type {AudioItem, Doc, Layer, NarrationLine, Scene} from './types.ts';
 
@@ -53,7 +55,10 @@ export const clipAudio = (doc: Doc) => {
       const gain = (f: number) => level * fadeGain(f / fps, slot / fps, layer.fadeIn, layer.fadeOut)
         * (rise && at === 0 && f < rise ? Math.sin((f / rise) * (Math.PI / 2)) : 1)
         * (tail && f > slot ? Math.cos(Math.min(1, (f - slot) / tail) * (Math.PI / 2)) : 1);
-      return [{layer, from: from + at, frames: slot + tail, gain}];
+      if (!isRamped(layer)) return [{layer, from: from + at, frames: slot + tail, gain}];
+      // A ramped clip sounds as pieces of constant speed, so its pitch is kept; the gain curve runs on across them.
+      return (rampPieces(layer, slot + tail, fps) as {from: number; frames: number; in: number; speed: number}[])
+        .map((p) => ({layer: {...layer, in: p.in, speed: p.speed}, from: from + at + p.from, frames: p.frames, gain: (f: number) => gain(f + p.from)}));
     });
   });
 };
@@ -64,9 +69,9 @@ export const speechIntervals = (doc: Doc): [number, number][] => {
   const layers = new Map(doc.timeline.scenes.flatMap((s) => (s.layers ?? []).map((l) => [l.id, l] as const)));
   for (const asset of doc.assets.filter((a) => a.kind === 'video')) {
     const transcript = doc.transcripts?.[asset.id];
-    for (const span of sourceSpans(doc, asset.id) as {layerId: string; from: number; to: number; start: number; speed: number}[]) {
+    for (const span of sourceSpans(doc, asset.id) as {layerId: string; from: number; to: number}[]) {
       if (!isAudible(doc, layers.get(span.layerId)!)) continue;
-      const at = (t: number) => span.start + (t - span.from) / span.speed;
+      const at = (t: number): number => editedAt(span, t);
       // Without a transcript, original-voice footage is assumed to be speech from end to end.
       if (!transcript) { if (doc.brief.narration?.mode === 'original') found.push([at(span.from), at(span.to)]); continue; }
       for (const s of transcript.segments) {

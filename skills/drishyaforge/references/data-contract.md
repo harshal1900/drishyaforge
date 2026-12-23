@@ -24,11 +24,13 @@ You never write the document. You send operations; all apply or none do.
 | `setTextStyle` / `setCaptionStyle` | `sceneId, layerId, style` / `changes` |
 | `setAnimation` / `setZoom` / `freezeFrame` | `sceneId, layerId, enter?, exit?` / `sceneId, layerId, keys` / `sceneId, layerId, at` |
 | `setTransition` / `setExport` | `sceneId, type?, seconds?, audio?` / `resolution?, fps?, sizes?, stems?` |
-| `speedRamp` | `sceneId, from?, to, steps?` |
+| `speedRamp` | `sceneId, from?, to, steps?`; continuous unless `steps` is given |
 | `setCast` / `setCharacters` / `setSets` | `cast` / `characters` (rigs) / `sets`; each replaces the whole list |
 | `setStoryboard` / `setResearch` | `storyboard` / `research{sources,claims}`; each replaces the whole value |
 | `setContinuity` | `continuity{cast,wardrobe,sets,terms,chapters}`; replaces the whole value |
 | `addTrack` / `updateTrack` / `removeTrack` | `track{id,kind,assetId,...}` / `trackId, changes` / `trackId`; kinds `voice`, `music`, `ambience`, `sfx` |
+
+A video layer's `ramp` (`[{t,speed}]`, set with `updateLayer`, without `speed`) changes speed smoothly; sound keeps its pitch.
 
 Field rules for these are in `$DRISHYAFORGE_HOME/docs/REST_API.md`.
 

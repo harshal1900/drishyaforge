@@ -25,7 +25,7 @@ export const Soundtrack = ({doc, files, stem}: {doc: Doc; files: Record<string, 
         // An inserted clip's own sound gives way to narration; footage that is the speech does not.
         const ducks = !doc.transcripts?.[l.assetId!] && doc.brief.narration?.mode !== 'original';
         return (
-          <Sequence key={l.id} from={from} durationInFrames={length}>
+          <Sequence key={`${l.id}-${from}`} from={from} durationInFrames={length}>
             <Audio src={src(l.assetId!)} trimBefore={frames(l.in ?? 0)} playbackRate={l.speed ?? 1} volume={ducks ? (f) => gain(f) * duckGain((from + f) / fps, narrated, duckDb) : gain} />
           </Sequence>
         );

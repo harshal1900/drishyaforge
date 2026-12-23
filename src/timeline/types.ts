@@ -8,7 +8,7 @@ export type ZoomKey = {t: number; scale?: number; x?: number; y?: number};
 
 export type Layer = {
   id: string; type: string; assetId?: string; text?: string; highlight?: string[]; at?: number; duration?: number;
-  in?: number; speed?: number; freezeAt?: number; volume?: number; muted?: boolean; box?: Box; crop?: Box; fit?: 'cover' | 'contain';
+  in?: number; speed?: number; ramp?: {t: number; speed: number}[]; freezeAt?: number; volume?: number; muted?: boolean; box?: Box; crop?: Box; fit?: 'cover' | 'contain';
   focus?: {x: number; y: number}; zoom?: ZoomKey[]; opacity?: number; mask?: 'none' | 'circle' | 'rounded'; enter?: Anim; exit?: Anim;
   colorGrade?: string; scale?: number; rotation?: number; fadeIn?: number; fadeOut?: number; formats?: Partial<Record<Format, {box?: Box; crop?: Box; focus?: {x: number; y: number}; scale?: number; rotation?: number}>>;
   style?: TypeStyle;

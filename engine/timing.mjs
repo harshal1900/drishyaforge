@@ -1,4 +1,5 @@
 // Timeline arithmetic shared by the renderer, caption export and clients. Times are in seconds.
+import {isRamped, sourceSeconds, timeAtSource} from './ramp.mjs';
 
 const round = (t) => Math.round(t * 1000) / 1000;
 
@@ -14,11 +15,11 @@ export const sceneTimes = (doc) => {
 
 export const totalSeconds = (doc) => sceneTimes(doc).at(-1)?.end ?? 0;
 
-/** Seconds of source a video layer plays: its slot length times its speed, starting at `in`. */
+/** Seconds of source a video layer plays: its slot length at its speed or along its ramp, starting at `in`. */
 export const sourceRange = (scene, layer) => {
   const from = layer.in ?? 0;
   const slot = layer.duration ?? scene.duration - (layer.at ?? 0);
-  return {from, to: round(from + slot * (layer.speed ?? 1))};
+  return {from, to: round(from + sourceSeconds(layer, slot))};
 };
 
 /** Where each audible or visible stretch of one source asset lands on the edited timeline. */
@@ -26,17 +27,22 @@ export const sourceSpans = (doc, assetId) =>
   sceneTimes(doc).flatMap(({scene, start}) =>
     (scene.layers ?? []).filter((l) => l.type === 'video' && l.assetId === assetId && l.freezeAt === undefined).map((l) => {
       const {from, to} = sourceRange(scene, l);
-      return {sceneId: scene.id, layerId: l.id, from, to, start: round(start + (l.at ?? 0)), speed: l.speed ?? 1, muted: !!l.muted || l.volume === 0};
+      // For a ramped clip `speed` is the average; editedAt() follows the curve itself.
+      const slot = l.duration ?? scene.duration - (l.at ?? 0);
+      return {sceneId: scene.id, layerId: l.id, from, to, start: round(start + (l.at ?? 0)), speed: isRamped(l) ? (to - from) / slot : l.speed ?? 1, ...(isRamped(l) ? {ramp: l.ramp} : {}), muted: !!l.muted || l.volume === 0};
     }));
+
+/** The edited time at which a span plays source second `t`. */
+export const editedAt = (span, t) => span.start + (span.ramp ? timeAtSource(span, t - span.from) : (t - span.from) / span.speed);
 
 /** Every playing stretch of a source on the edited timeline, in edited order: the source-to-edited time map. */
 export const sourceTimeMap = (doc, assetId) =>
   sourceSpans(doc, assetId).map((s) => ({sceneId: s.sceneId, layerId: s.layerId, sourceFrom: s.from, sourceTo: s.to,
-    start: s.start, end: round(s.start + (s.to - s.from) / s.speed), speed: s.speed, muted: s.muted}));
+    start: s.start, end: round(editedAt(s, s.to)), speed: s.speed, ...(s.ramp ? {ramp: s.ramp} : {}), muted: s.muted}));
 
 /** Every edited time at which source second `t` plays; empty when the edit removed it. */
 export const toEditedTimes = (doc, assetId, t) =>
-  sourceTimeMap(doc, assetId).filter((s) => t >= s.sourceFrom - 0.001 && t < s.sourceTo).map((s) => round(s.start + Math.max(0, t - s.sourceFrom) / s.speed));
+  sourceTimeMap(doc, assetId).filter((s) => t >= s.sourceFrom - 0.001 && t < s.sourceTo).map((s) => round(editedAt({...s, from: s.sourceFrom}, Math.max(s.sourceFrom, t))));
 
 /**
  * Transcript words the edit does not play in full: `removed` are not heard at all, `clipped` only partly.
@@ -71,7 +77,7 @@ export const captionCues = (doc) => {
         const to = Math.min(span.to, words?.length ? words.at(-1).end : segment.end);
         if (words ? !words.length : to - from <= 0 || (from + to) / 2 !== Math.min(Math.max((from + to) / 2, span.from), span.to)) continue;
         const text = words ? words.map((w) => w.text).join(' ') : segment.text;
-        cues.push({start: round(span.start + (from - span.from) / span.speed), end: round(span.start + (to - span.from) / span.speed), text});
+        cues.push({start: round(editedAt(span, from)), end: round(editedAt(span, to)), text});
       }
     }
   }

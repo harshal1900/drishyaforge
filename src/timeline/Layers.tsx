@@ -1,5 +1,7 @@
 // One layer of a scene: its place in this shape, its animation, and the picture, clip or drawing inside it.
 import {AbsoluteFill, Freeze, Img, OffthreadVideo, useCurrentFrame, useVideoConfig} from 'remotion';
+// @ts-ignore plain JavaScript module shared with Node
+import {isRamped, sourceSeconds} from '../../engine/ramp.mjs';
 import {Actor} from '../characters/Actor';
 import {family, type Palette} from './brand';
 import {layerBox, mediaGeometry, reframe, toPixels} from './layout';
@@ -65,6 +67,8 @@ const Media = ({layer, doc, files, format, rect, t}: {layer: Layer; doc: Doc; fi
         <div style={{position: 'absolute', left: g.shown.x, top: g.shown.y, width: g.shown.w, height: g.shown.h, overflow: 'hidden'}}>
           {layer.type !== 'video' ? <Img src={fileOf(files, asset.id)} style={style} />
             : layer.freezeAt !== undefined ? <Freeze frame={0}>{video(layer.freezeAt, 1)}</Freeze>
+            // A ramped clip shows, at each frame, the source frame its curve has reached.
+            : isRamped(layer) ? <Freeze frame={0}>{video((layer.in ?? 0) + sourceSeconds(layer, t), 1)}</Freeze>
             : video(layer.in ?? 0, layer.speed ?? 1)}
         </div>
       </AbsoluteFill>
