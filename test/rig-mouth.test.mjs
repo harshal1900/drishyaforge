@@ -44,3 +44,12 @@ test('the story spec gets valid cues and is refused a flat backdrop or preview m
   assert.match(cinematicProblems(spec).map((p) => p.message).join(';'), /no background.*previews only/);
   assert.deepEqual(cinematicProblems({...spec, brief: {style: 'creator'}}), []);
 });
+
+test('mouth cues are ordered per speaker, so two people may overlap', async () => {
+  const {validateDocument} = await import('../engine/schema.mjs');
+  const scene = (cues) => ({schemaVersion: 1, brief: {}, assets: [], audio: {music: [], sfx: []}, transcripts: {}, cast: [], timeline: {fps: 30, scenes: [{id: 's1', duration: 4, layers: [], mouthCues: cues}]}});
+  const cue = (actorId, start, end) => ({actorId, start, end, viseme: 'aa'});
+  const overlap = (cues) => validateDocument(scene(cues)).filter((p) => p.path.includes('mouthCues'));
+  assert.deepEqual(overlap([cue('a', 0, 2), cue('b', 1, 3)]), []);
+  assert.equal(overlap([cue('a', 1, 2), cue('a', 0, 1)]).length, 1);
+});

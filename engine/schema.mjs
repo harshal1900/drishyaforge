@@ -178,17 +178,17 @@ export const validateDocument = (doc) => {
       actor(action.actorId, `${ap}.actorId`);
       actor(action.targetId, `${ap}.targetId`);
     }
-    let lastCue = 0;
+    const lastCue = new Map(); // each speaker's cues are ordered; two mouths may move at once
     for (const [k, cue] of list(s.mouthCues ?? [], `${at}.mouthCues`).entries()) {
       const mp = `${at}.mouthCues.${k}`;
       if (!need(isObject(cue), mp, 'must be an object')) continue;
       num(cue.start, `${mp}.start`, 0, 3600);
       num(cue.end, `${mp}.end`, 0, 3600);
-      need(cue.end >= cue.start && cue.start >= lastCue - 0.001, mp, 'mouth cues need ordered start and end times');
+      need(cue.end >= cue.start && cue.start >= (lastCue.get(cue.actorId) ?? 0) - 0.001, mp, 'mouth cues need ordered start and end times');
       oneOf(cue.viseme, VISEME_SYLLABLES, `${mp}.viseme`);
       optionalNum(cue.confidence, `${mp}.confidence`, 0, 1);
       flag(cue.approximate);
-      lastCue = cue.end;
+      lastCue.set(cue.actorId, cue.end);
     }
     if (s.transitionIn) { oneOf(s.transitionIn.type, TRANSITIONS, `${at}.transitionIn.type`); optionalNum(s.transitionIn.seconds, `${at}.transitionIn.seconds`, 0, 3); flag(s.transitionIn.audio, `${at}.transitionIn.audio`); }
     for (const [j, l] of list(s.layers ?? [], `${at}.layers`).entries()) {
