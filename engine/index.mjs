@@ -6,6 +6,7 @@ import {assertStoryboardApproved} from './editorial-approval.mjs';
 import {cancelJob, createJob, listJobs, readJob, resumeJob, startWorker} from './jobs.mjs';
 import {hashFile, openStore, writeJson} from './store.mjs';
 import {sourceTimeMap} from './timing.mjs';
+import {sourcePath} from './render/preflight.mjs';
 import {checkDisk, checkQuota, folderBytes, limitsFromEnv} from './limits.mjs';
 import {CLIENT_OPERATIONS} from './ops.mjs';
 import {ANIMATIONS, DELIVERIES, EngineError, FORMATS, GENRES, LAYER_TYPES, NARRATION_MODES, SCHEMA_VERSION, SHOT_ROLES, STYLES, TRANSITIONS} from './schema.mjs';
@@ -53,6 +54,15 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
   /** Planners propose against the head; applying uses the `baseRevision` returned here. */
   const onHead = (id, plan) => { const project = store.get(id); return Promise.resolve(plan(project.doc, project)).then((result) => ({baseRevision: project.revision, ...result})); };
   const assetOf = (doc, assetId) => doc.assets.find((a) => a.id === assetId) ?? (() => { throw new EngineError('NOT_FOUND', 'no such asset'); })();
+
+  /** An engine that serves remote clients never spends the operator's money or network on their behalf. */
+  const localOnly = (what) => { if (strict || localVoiceOnly) throw new EngineError('NOT_ENTITLED', `${what} is not offered on this service`); };
+
+  const connected = async (id, request) => {
+    localOnly('looking at samples with a model');
+    const {connectReview} = await import('./review-service.mjs');
+    return connectReview({...request, projectDir: projectDir(id), env: deps.env ?? process.env, provider: deps.reviewProvider, run: deps.ffmpeg});
+  };
 
   const clientOps = (ops) => {
     const refused = (Array.isArray(ops) ? ops : []).find((o) => !CLIENT_OPERATIONS.includes(o?.op));
@@ -250,13 +260,36 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
     /** A follow-up such as "shorten the part where I say ...". May use a model the person configured (`options.provider`). */
     proposeRevision: async (id, input = {}) => (await import('./editorial-revision.mjs')).proposeRevision({...input, project: store.get(id)}),
     planVariant: (id, input = {}) => onHead(id, async (doc) => (await import('./editorial-variants.mjs')).planVariant(doc, input)),
-    /** Local checks only, unless the embedding code passes its own `sample` and `analyser` with the person's `consent`. */
-    reviewRender: async (id, {jobId, ...options} = {}) => (await import('./editorial-review.mjs'))
-      .reviewRender({...options, project: store.get(id), job: jobId ? readJob(projectDir(id), jobId) : undefined}),
-    async analyseFootage(id, assetId, options = {}) {
+    /**
+     * Local checks only, unless `analyse` asks a configured model to look (consent, accepted price and budget as for
+     * any paid service; never on an engine that serves remote clients) or the embedding code passes its own
+     * `sample` and `analyser` with the person's `consent`.
+     */
+    reviewRender: async (id, {jobId, analyse, consent, maxUsd, ...options} = {}) => {
+      const {reviewRender} = await import('./editorial-review.mjs');
       const project = store.get(id);
-      assetOf(project.doc, assetId);
-      return (await import('./editorial-review.mjs')).analyseFootage({...options, project, assetId});
+      let job = jobId ? readJob(projectDir(id), jobId) : undefined;
+      if (analyse !== true) return reviewRender({...options, consent, project, job});
+      localOnly('looking at samples with a model');
+      job ??= listJobs(projectDir(id)).find((j) => j.state === 'done' && j.revision === project.revision);
+      if (job && job.revision !== project.revision) throw new EngineError('REVISION_CONFLICT', 'that render is of an older revision; render again before reviewing');
+      const video = job?.state === 'done' && job.artifacts.find((a) => a.kind === 'video');
+      if (!video) throw new EngineError('NOT_READY', 'render this revision first; there is no finished video to look at');
+      const outside = await connected(id, {consent, maxUsd, audio: options.audio});
+      const manifest = path.join(projectDir(id), 'exports', job.id, 'manifest.json');
+      return reviewRender({...options, project, job, consent: outside.consent, analyser: outside.analyser, signal: outside.signal,
+        sample: outside.sampler(path.join(projectDir(id), 'exports', job.id, video.name)),
+        timings: existsSync(manifest) ? JSON.parse(readFileSync(manifest, 'utf8')).sceneTimes : undefined});
+    },
+    async analyseFootage(id, assetId, {analyse, consent, maxUsd, ...options} = {}) {
+      const project = store.get(id);
+      const asset = assetOf(project.doc, assetId);
+      const {analyseFootage} = await import('./editorial-review.mjs');
+      if (analyse !== true) return analyseFootage({...options, consent, project, assetId});
+      if (asset.kind !== 'video' && asset.kind !== 'image') throw new EngineError('BAD_REQUEST', 'only a picture or clip can be looked at');
+      const outside = await connected(id, {consent, maxUsd});
+      return analyseFootage({project, assetId, consent: outside.consent, analyser: outside.analyser, signal: outside.signal,
+        sample: outside.sampler(sourcePath(projectDir(id), asset))});
     },
     /** `file` is read from this computer, so a caller offering it to others must confine it first. */
     planSlides: (id, {file, outline, slides, images} = {}) => onHead(id, async (doc) => {

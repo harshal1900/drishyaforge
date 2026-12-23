@@ -16,10 +16,11 @@ import {cinematicProblems} from '../rig-stage.mjs';
 import {cuesFor, sceneFrames, sliceScene, totalFrames} from '../../src/timeline/plan.ts';
 import {EngineError} from '../schema.mjs';
 import {contentHash, hashFile} from '../store.mjs';
-import {toSrt, toTranscriptText, toVtt, totalSeconds} from '../timing.mjs';
+import {sceneTimes, toSrt, toTranscriptText, toVtt, totalSeconds} from '../timing.mjs';
 import {normalize} from './audio.mjs';
 import {cacheKey, clearWorkDirs, engineHash, pin, pinned, prune, pruneCache, segmentKey} from './cache.mjs';
 import {chapterMarks, ffmetadata} from './chapter-marks.mjs';
+import {usageSummary} from '../usage.mjs';
 import * as heavy from './heavy.mjs';
 import {acquire} from './lock.mjs';
 import {inspectRender} from './qa.mjs';
@@ -354,9 +355,12 @@ export const render = async (options, deps = {}) => {
       await text('obligations.txt', 'credits', obligationsText(rights));
       await text('rights-report.json', 'credits', JSON.stringify(rights, null, 2) + '\n');
     }
+    const providerUsage = usageSummary(projectDir);
     const manifest = {
       schemaVersion: 1, documentHash: contentHash(doc), engine, quality, formats,
       output: Object.fromEntries(formats.map((f) => [f, outputSettings(timed, f, quality)])), encoding: settings,
+      sceneTimes: sceneTimes(timed).map(({scene, start}) => ({sceneId: scene.id, start, duration: scene.duration})),
+      ...(providerUsage ? {providerUsage} : {}),
       fps: timed.timeline.fps, frames: totalFrames(timed), seconds: totalSeconds(timed), loudness: sound.loudness, chapterMarks: marks.length, scenes: record, joins, warnings,
       assets: usedAssets(doc).map((a) => ({id: a.id, sha256: hashes[a.id], rights: a.rights ?? {status: 'unverified'}})),
       ...(voices.length ? {voices: voices.map(({lineId, provider, model, voice}) => ({lineId, provider, model, voice, aiGenerated: true}))} : {}),

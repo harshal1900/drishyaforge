@@ -52,7 +52,7 @@ export const CAPABILITIES = [
   row('revision.propose', {cli: ['revise'], rest: ['POST projects/:id/revise'], mcp: ['revision_propose']}),
   row('variant.plan', {cli: ['variant'], rest: ['POST projects/:id/variants'], mcp: ['variant_propose']}),
   row('footage.review', {cli: ['review'], rest: ['POST projects/:id/review'], mcp: ['footage_review']}),
-  row('footage.analyse', {cli: ['footage'], rest: ['GET projects/:id/assets/:id/footage'], mcp: ['footage_analyse']}),
+  row('footage.analyse', {cli: ['footage'], rest: ['GET projects/:id/assets/:id/footage', 'POST projects/:id/assets/:id/footage'], mcp: ['footage_analyse']}),
   row('intake.slides', {cli: ['slides'], rest: ['POST projects/:id/slides'], mcp: ['slides_read', 'slides_propose']}),
   row('intake.capture-plan', {cli: ['capture'], rest: ['POST capture'], mcp: ['capture_plan']}),
   row('intake.capture-scenes', {cli: ['captureScenes'], rest: ['POST projects/:id/capture'], mcp: ['capture_propose']}),

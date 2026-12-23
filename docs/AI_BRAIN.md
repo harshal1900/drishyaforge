@@ -129,3 +129,5 @@ Model output is untrusted. It must be JSON with at most 200 operations from the 
 
 ### Limits
 One overall timeout (60 s), input and output token caps, the budgets above, and cancellation. If no model can be used, you get the offline proposal and the reason. Logs hold provider, model, attempt, token counts and error codes only.
+
+The post-render review (`df review --analyse`) uses the same settings; `DRISHYAFORGE_BRAIN_MODEL_REVIEW` names a model that reads pictures and sound. Because samples leave the machine it also needs `DRISHYAFORGE_MEDIA_CONSENT`, consent and `maxUsd` on the request, and it is held against the media budget.

@@ -10,6 +10,7 @@ import {narrationEstimate} from '../render/narration.mjs';
 import {sourcePath} from '../render/preflight.mjs';
 import {EngineError} from '../schema.mjs';
 import {writeJson} from '../store.mjs';
+import {recordUsage} from '../usage.mjs';
 import {close, hold, limitsFromEnv, MEDIA_CONSENT, openLedger, requireConsent, spend} from './budget.mjs';
 import {save} from './files.mjs';
 import {GENERATOR_KINDS, generatorFromEnv} from './generators.mjs';
@@ -150,7 +151,7 @@ export const createMediaService = ({env = process.env, dir = ws('providers'), bi
       allowed(consent, 'the recording', adapter.remote);
       accept({kind: 'transcription', provider: adapter.id, usd}, maxUsd);
       const made = await spend(account(), {provider: adapter.id, kind: 'transcription', usd}, () => adapter.transcribe({data: readFileSync(file), extension, language, signal}));
-      return {provider: adapter.id, segments: made.segments, ...(made.costUsd >= 0 ? {costUsd: made.costUsd} : {})};
+      return {provider: adapter.id, model: adapter.model, ...(Number.isFinite(usd) ? {estimatedUsd: usd} : {}), segments: made.segments, ...(made.costUsd >= 0 ? {costUsd: made.costUsd} : {})};
     },
 
     estimate(request) {
@@ -214,12 +215,12 @@ export const createMediaService = ({env = process.env, dir = ws('providers'), bi
         const {take, warnings, error} = await speaker.speak(plan.line);
         if (!take) throw error ?? new EngineError('PROVIDER_FAILED', warnings.at(-1)?.message ?? 'no voice service could read this');
         const copy = save(staging, readFileSync(take.file), {prefix: 'ai-voice', extension: '.wav'});
-        return {state: 'done', ...copy, kind: 'voice', rights: take.rights, origin: 'ai-generated', aiGenerated: true, seconds: take.seconds, warnings};
+        return {state: 'done', ...copy, provider: plan.provider, model: plan.model, estimatedUsd: take.reused ? 0 : plan.usd, kind: 'voice', rights: take.rights, origin: 'ai-generated', aiGenerated: true, seconds: take.seconds, warnings};
       }
       const {adapter, params, usd} = plan;
       if (!adapter.async) {
         const made = await spend(account(), {provider: adapter.id, kind: plan.kind, usd}, () => adapter.run(params, signal));
-        return result(made.data, made.extension, plan.kind, rightsFor(adapter, params.prompt), made.costUsd);
+        return {...result(made.data, made.extension, plan.kind, rightsFor(adapter, params.prompt), made.costUsd), provider: adapter.id, model: adapter.model, estimatedUsd: usd};
       }
       const held = await hold(account(), {provider: adapter.id, kind: plan.kind, usd});
       let remoteId;
@@ -230,7 +231,7 @@ export const createMediaService = ({env = process.env, dir = ws('providers'), bi
       const job = {id: randomBytes(8).toString('hex'), remoteId, held, kind: plan.kind, provider: adapter.id, state: 'pending', polls: 0,
         createdAt: now(), estimatedUsd: usd, ...(projectId ? {projectId} : {}), rights: rightsFor(adapter, params.prompt)};
       saveJob(job);
-      return {state: 'pending', jobId: job.id, estimatedUsd: usd};
+      return {state: 'pending', jobId: job.id, provider: adapter.id, model: adapter.model, estimatedUsd: usd};
     },
 
     /**
@@ -283,6 +284,8 @@ export const importResult = async (engine, projectId, made) => {
 /** The service's actions on one project: what comes back is imported as an asset with its provenance. */
 export const projectMedia = (service, engine, projectId) => {
   engine.getProject(projectId);
+  // The project's own count of outside calls, shown in its render manifests.
+  const count = (call) => { if (engine.projectDir) recordUsage(engine.projectDir(projectId), call); };
   const spoken = (assetId) => {
     const asset = engine.getProject(projectId).doc.assets.find((a) => a.id === assetId);
     if (!asset) throw new EngineError('NOT_FOUND', 'no such asset');
@@ -299,6 +302,7 @@ export const projectMedia = (service, engine, projectId) => {
     async transcribe(assetId, options = {}) {
       const asset = spoken(assetId);
       const made = await service.transcribe(sourcePath(engine.projectDir(projectId), asset), {...options, seconds: asset.duration});
+      count({kind: 'transcription', ...made});
       const {revision} = engine.applyEdit(projectId, [{op: 'setTranscript', assetId, segments: made.segments, source: `service:${made.provider}`}], {author: 'speech recognition', summary: 'Added a transcript'});
       return {...made, revision};
     },
@@ -310,9 +314,10 @@ export const projectMedia = (service, engine, projectId) => {
     },
     async generate(request, options = {}) {
       const made = await service.generate(request, {...options, projectId});
+      count({...made, kind: request.kind});
       return made.state === 'done' ? imported(made) : made;
     },
     job: (jobId, options = {}) => service.jobStatus(jobId, {...options, projectId,
-      deliver: async (made) => { const {asset, revision} = await importResult(engine, projectId, made); return {assetId: asset.id, revision, costUsd: made.costUsd}; }}),
+      deliver: async (made) => { count({jobId, kind: made.kind, costUsd: made.costUsd}); const {asset, revision} = await importResult(engine, projectId, made); return {assetId: asset.id, revision, costUsd: made.costUsd}; }}),
   };
 };
