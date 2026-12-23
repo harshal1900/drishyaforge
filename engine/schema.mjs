@@ -146,6 +146,12 @@ export const validateDocument = (doc) => {
     for (const key of ['sources', 'claims']) for (const [i, item] of list(doc.research[key] ?? [], `research.${key}`).entries()) need(isObject(item), `research.${key}.${i}`, 'must be an object');
   }
 
+  // The authored continuity bible: what must stay the same, by name. Cross-references are checked by engine/continuity.mjs.
+  if (doc.continuity !== undefined && need(isObject(doc.continuity), 'continuity', 'must be an object')) {
+    for (const key of ['cast', 'wardrobe', 'sets', 'terms', 'chapters']) {
+      for (const [i, item] of list(doc.continuity[key] ?? [], `continuity.${key}`).entries()) need(isObject(item), `continuity.${key}.${i}`, 'must be an object');
+    }
+  }
   optional(doc.brief.intendedUse, ['noncommercial', 'commercial'], 'brief.intendedUse');
   oneOf(doc.timeline.fps, FRAME_RATES, 'timeline.fps');
   const ids = new Set();

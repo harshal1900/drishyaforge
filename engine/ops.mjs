@@ -178,6 +178,12 @@ const cutRanges = (doc, {sceneId, layerId, ranges}) => {
   doc.timeline.scenes.splice(index, 1, ...scenes);
 };
 
+const trackAt = (doc, id) => {
+  const tracks = doc.audio.tracks ?? [], index = tracks.findIndex((t) => t.id === id);
+  if (index < 0) fail(`no track "${id}"`);
+  return {index, track: tracks[index]};
+};
+
 export const OPERATIONS = {
   speedRamp,
   updateBrief: (doc, {changes}) => patch(doc.brief, changes),
@@ -186,6 +192,13 @@ export const OPERATIONS = {
   setSets: (doc, {sets}) => { doc.sets = structuredClone(sets); },
   setStoryboard: (doc, {storyboard}) => { doc.storyboard = structuredClone(storyboard); },
   setResearch: (doc, {research}) => { doc.research = structuredClone(research); },
+  setContinuity: (doc, {continuity}) => { doc.continuity = structuredClone(continuity); },
+  addTrack: (doc, {track}) => { (doc.audio.tracks ??= []).push(structuredClone(track)); },
+  updateTrack: (doc, {trackId, changes}) => {
+    if (changes?.id !== undefined) fail('a track keeps its id');
+    patch(trackAt(doc, trackId).track, changes);
+  },
+  removeTrack: (doc, {trackId}) => { doc.audio.tracks.splice(trackAt(doc, trackId).index, 1); },
   addScene: (doc, {scene, index}) => insert(doc.timeline.scenes, {layers: [], narration: [], ...structuredClone(scene)}, index),
   removeScene: (doc, {sceneId}) => doc.timeline.scenes.splice(sceneAt(doc, sceneId).index, 1),
   moveScene: (doc, {sceneId, index}) => {
