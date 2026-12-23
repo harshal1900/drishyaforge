@@ -203,9 +203,10 @@ export const ROUTES = [
     const project = ctx.engine.getProject(id);
     let plan;
     try {
-      // A hosted service plans through its tenant wrapper, which meters and caps model use.
+      // A hosted service plans through its tenant wrapper, which meters and caps model use. Without one, only the
+      // offline planner runs there, so no customer request can spend the operator's money unmetered.
       plan = ctx.plan ? await ctx.plan(id, request.trim(), {consent: consent === true, context: editor})
-        : await (await ctx.modules.brain()).planRequest({project, request: request.trim(), context: editor});
+        : await (await ctx.modules.brain()).planRequest({project, request: request.trim(), context: editor, ...(ctx.hosted ? {provider: 'offline'} : {})});
     } catch (error) {
       if (error instanceof EngineError) throw error;
       console.error(`planner failed: ${error.message}`);
