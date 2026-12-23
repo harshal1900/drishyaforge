@@ -1,6 +1,6 @@
 // The review connected to the surfaces, with a fake model and a fake FFmpeg: no media, no network beyond loopback.
 import assert from 'node:assert/strict';
-import {mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -12,6 +12,7 @@ import {updateJob} from '../engine/jobs.mjs';
 import {openLedger} from '../engine/providers/budget.mjs';
 import {projectMedia} from '../engine/providers/index.mjs';
 import {usageSummary} from '../engine/usage.mjs';
+import {remoteTools, scopeFor} from '../mcp/remote-tools.mjs';
 
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
 
@@ -107,4 +108,16 @@ test('generation and transcription are counted for the render manifest', async (
   await media.generate({kind: 'video', prompt: 'p'});
   await media.job('j1');
   assert.deepEqual(usageSummary(project).byKind.video, {calls: 1, providers: {maker: 1}, estimatedUsd: 0.5, reportedUsd: 0.4, unreported: 0});
+});
+
+test('a tool that can spend or send is not announced as read-only, though a remote caller still reads with it', () => {
+  const names = ['research_check', 'footage_review', 'footage_analyse'];
+  // Read as text: the definitions need zod, which this test does without.
+  const source = readFileSync(new URL('../mcp/tools.mjs', import.meta.url), 'utf8');
+  for (const name of names) {
+    const definition = source.slice(source.indexOf(`tool('${name}'`)).split(/\r?\n  tool\(/)[0];
+    assert.match(definition, /\{openWorldHint: true\}\),/, name);
+  }
+  const shared = names.map((name) => ({name, annotations: {readOnlyHint: false, openWorldHint: true}}));
+  assert.deepEqual(remoteTools(shared).map((t) => [scopeFor(t), t.annotations.openWorldHint]), names.map(() => ['df:read', false]));
 });

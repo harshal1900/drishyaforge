@@ -59,9 +59,13 @@ export const cleaner = (roots) => {
 const activeJobs = (engine) => engine.listProjects({includeArchived: true}).flatMap((p) => engine.listJobs(p.id))
   .filter((j) => !['done', 'failed', 'cancelled'].includes(j.state) && !j.stale);
 
+/** Locally these can send something out or spend, so they are not read-only there; a remote engine refuses all of that. */
+const READ_ONLY_REMOTELY = ['research_check', 'footage_review', 'footage_analyse'];
+
 /** The remote form of the shared definitions. */
 export const remoteTools = (tools, {maxActiveJobs = 2, extra = []} = {}) => [
   ...tools.filter((t) => REMOTE_TOOLS.includes(t.name)).map((tool) => {
+    if (READ_ONLY_REMOTELY.includes(tool.name)) return {...tool, annotations: {...tool.annotations, readOnlyHint: true, openWorldHint: false}};
     if (tool.name === 'capabilities') {
       return {...tool, run: async (args, context) => {
         const {importRoots, ...rest} = await tool.run(args, context);

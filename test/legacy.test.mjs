@@ -1,6 +1,6 @@
 // A legacy episode folder becomes an engine project through operations. Text files only; nothing is made.
 import assert from 'node:assert/strict';
-import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, symlinkSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
@@ -140,4 +140,16 @@ test('each story view becomes layers, and what it cannot show is named', async (
   // Nothing was generated yet, so no track is made, and that is said.
   assert.deepEqual(doc.audio.tracks, []);
   assert.ok(made.unmapped.some((m) => /node scripts\/sound\.mjs/.test(m)));
+});
+
+test('a linked folder inside an episode cannot bring in a file from outside it', async (t) => {
+  const {engine, folder} = rendered(t, {scenes: [{id: 'a', template: 'closing', say: ['Bye.'], props: {headline: 'Bye', picture: 'assets/out/private.png'}}]});
+  mkdirSync(path.join(folder, '..', 'elsewhere'));
+  writeFileSync(path.join(folder, '..', 'elsewhere', 'private.png'), 'private');
+  mkdirSync(path.join(folder, 'assets'));
+  // A junction needs no special right on Windows; elsewhere the type is ignored.
+  symlinkSync(path.resolve(folder, '..', 'elsewhere'), path.join(folder, 'assets', 'out'), 'junction');
+  const made = await engine.importEpisode(folder);
+  assert.deepEqual(engine.getProject(made.projectId).doc.assets, []);
+  assert.ok(made.unmapped.some((m) => /private\.png" was not found/.test(m)));
 });
