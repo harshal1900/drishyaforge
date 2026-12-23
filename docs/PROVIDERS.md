@@ -21,11 +21,14 @@ Keys come from the environment only. They are never written to a project, the re
 | --- | --- |
 | Speech, OpenAI-compatible (also local servers) | `DRISHYAFORGE_SPEECH_MODEL`, `_VOICE`; `_BASE_URL` (default OpenAI), `_API_KEY` (`OPENAI_API_KEY` is used for api.openai.com only), `_VOICES` (`am_puck=alloy,af_heart=coral`), `_INSTRUCTIONS=yes` if the model accepts `instructions`, `_USD_PER_1K_CHARS`, `_TERMS` |
 | Speech, ElevenLabs | `ELEVENLABS_API_KEY`, `DRISHYAFORGE_ELEVENLABS_MODEL`, `_VOICE_ID`; `_VOICES`, `_USD_PER_1K_CHARS`, `_TERMS` |
+| Speech recognition, OpenAI-compatible (also local servers) | `DRISHYAFORGE_TRANSCRIBE_MODEL`; `_BASE_URL` (default OpenAI), `_API_KEY` (`OPENAI_API_KEY` is used for api.openai.com only), `_USD_PER_MINUTE` |
 | Narration order | `DRISHYAFORGE_VOICE_PROVIDERS=elevenlabs,openai-speech`. The built-in local voice is always last. |
 | Music and sound effects (ElevenLabs) | `ELEVENLABS_API_KEY`; `DRISHYAFORGE_ELEVENLABS_MUSIC_USD_PER_MINUTE`, `_SFX_USD_PER_REQUEST`, `_MUSIC_MODEL`, `_TERMS` |
 | Stock | Openverse needs no key; `PEXELS_API_KEY`; `PIXABAY_API_KEY` |
 | Pictures | `DRISHYAFORGE_IMAGE_BASE_URL` (`https://openrouter.ai/api/v1`, `https://api.openai.com/v1` or a compatible server), `_MODEL`; `_API_KEY` (or `OPENROUTER_API_KEY` / `OPENAI_API_KEY` for their own hosts), `_USD_PER_IMAGE`, `_TERMS` |
 | Video (OpenRouter) | `OPENROUTER_API_KEY`, `DRISHYAFORGE_VIDEO_MODEL`, `_USD_PER_SECOND`; `_BASE_URL`, `_API_KEY`, `_TERMS` |
+
+Speech recognition (`POST …/transcribe/estimate`, `/transcribe`, `df transcribe`) needs a model that answers `verbose_json` with word times. On 2026-12-23 OpenAI's reference gave that only for `whisper-1`, listed as shutting down on 2027-02-26; a local server with the same API avoids both the date and the charge. Files over 25 MB (our limit) are refused. The transcript is saved as a revision.
 
 No model is chosen for you. Check that yours is still offered: on 2026-12-23 OpenAI's reference listed `tts-1`, `tts-1-hd` and `gpt-4o-mini-tts` as shutting down on 2027-01-06.
 

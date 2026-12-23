@@ -1,11 +1,12 @@
 // The one service the REST API, MCP server and command line use for outside media. It enforces, in this order:
 // consent, an estimate the caller has accepted, the local limits, the billing hook, then the request.
 import {createHash, randomBytes} from 'node:crypto';
-import {existsSync, readFileSync, rmSync} from 'node:fs';
+import {existsSync, readFileSync, rmSync, statSync} from 'node:fs';
 import path from 'node:path';
 import {ws} from '../../scripts/lib/workspace.mjs';
 import {safeFetch} from '../assets/net.mjs';
 import {narrationEstimate} from '../render/narration.mjs';
+import {sourcePath} from '../render/preflight.mjs';
 import {EngineError} from '../schema.mjs';
 import {writeJson} from '../store.mjs';
 import {close, hold, limitsFromEnv, MEDIA_CONSENT, openLedger, requireConsent, spend} from './budget.mjs';
@@ -13,6 +14,7 @@ import {save} from './files.mjs';
 import {GENERATOR_KINDS, generatorFromEnv} from './generators.mjs';
 import {generatedRights, termsFrom} from './rights.mjs';
 import {createSpeaker} from './speak.mjs';
+import {AUDIO_TYPES, MAX_UPLOAD, transcriberFromEnv, unavailable} from './transcribe.mjs';
 import {stockFromEnv} from './stock.mjs';
 import {VOICE_IDS, voiceFromEnv} from './voice.mjs';
 
@@ -126,6 +128,27 @@ export const createMediaService = ({env = process.env, dir = ws('providers'), bi
           return {kind, configured: !!a, ...(a ? {id: a.id, model: a.model, remote: a.remote, async: !!a.async, priced: price(a, {seconds: a.seconds?.default}) !== null} : {})};
         }),
       };
+    },
+
+    /** What recognising `seconds` of sound would cost. Nothing is sent. */
+    transcriptionEstimate(seconds) {
+      const adapter = transcriberFromEnv(env, deps);
+      if (!adapter) throw unavailable();
+      const usd = adapter.cost(seconds);
+      return {kind: 'transcription', provider: adapter.id, model: adapter.model, estimatedUsd: Number.isFinite(usd) ? usd : null, chargeable: usd !== 0, basis: 'the price configured on this installation'};
+    },
+
+    async transcribe(file, {seconds, language, consent, maxUsd, signal} = {}) {
+      const adapter = transcriberFromEnv(env, deps);
+      if (!adapter) throw unavailable();
+      if (language !== undefined && !/^[a-z]{2,3}$/.test(language)) throw bad('language must be an ISO 639 code such as "en"');
+      const extension = path.extname(file).toLowerCase();
+      if (!Object.hasOwn(AUDIO_TYPES, extension) || statSync(file).size > MAX_UPLOAD) throw new EngineError('UNSUPPORTED', 'the service takes common audio files up to 25 MB; extract or shorten the sound first');
+      const usd = adapter.cost(seconds);
+      allowed(consent, 'the recording', adapter.remote);
+      accept({kind: 'transcription', provider: adapter.id, usd}, maxUsd);
+      const made = await spend(account(), {provider: adapter.id, kind: 'transcription', usd}, () => adapter.transcribe({data: readFileSync(file), extension, language, signal}));
+      return {provider: adapter.id, segments: made.segments, ...(made.costUsd >= 0 ? {costUsd: made.costUsd} : {})};
     },
 
     estimate(request) {
@@ -247,11 +270,25 @@ export const importResult = async (engine, projectId, made) => {
 /** The service's actions on one project: what comes back is imported as an asset with its provenance. */
 export const projectMedia = (service, engine, projectId) => {
   engine.getProject(projectId);
+  const spoken = (assetId) => {
+    const asset = engine.getProject(projectId).doc.assets.find((a) => a.id === assetId);
+    if (!asset) throw new EngineError('NOT_FOUND', 'no such asset');
+    if (!['audio', 'video'].includes(asset.kind) || asset.hasAudio === false) throw bad(`asset "${assetId}" has no sound`);
+    return asset;
+  };
   const imported = async (made) => {
     const {file, ...about} = made;
     return {...about, ...(await importResult(engine, projectId, made))};
   };
   return {
+    transcriptionEstimate: (assetId) => service.transcriptionEstimate(spoken(assetId).duration),
+    /** The transcript is saved as an ordinary edit, so it is kept once it has been paid for. */
+    async transcribe(assetId, options = {}) {
+      const asset = spoken(assetId);
+      const made = await service.transcribe(sourcePath(engine.projectDir(projectId), asset), {...options, seconds: asset.duration});
+      const {revision} = engine.applyEdit(projectId, [{op: 'setTranscript', assetId, segments: made.segments, source: `service:${made.provider}`}], {author: 'speech recognition', summary: 'Added a transcript'});
+      return {...made, revision};
+    },
     async add(ref, options) { return imported(await service.fetchStock(ref, options)); },
     /** Narration is estimated from the project's own lines; everything else from the request. */
     async estimate(request) {

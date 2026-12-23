@@ -38,6 +38,11 @@ export const providerRoutes = ({route, body, P, create = createMediaService}) =>
       const {consent, maxUsd, ...request} = await body(ctx, {...GENERATE, 'consent?': 'boolean', 'maxUsd?': 'number'});
       return on(ctx, id).generate(request, {consent, maxUsd});
     }),
+    route('POST', `projects/${P}/transcribe/estimate`, async (ctx, id) => on(ctx, id).transcriptionEstimate((await body(ctx, {assetId: 'string'})).assetId)),
+    route('POST', `projects/${P}/transcribe`, async (ctx, id) => {
+      const {assetId, ...options} = await body(ctx, {assetId: 'string', 'language?': 'string', 'consent?': 'boolean', 'maxUsd?': 'number'});
+      return on(ctx, id).transcribe(assetId, options);
+    }),
     // A POST because a finished job is imported into the project.
     route('POST', `projects/${P}/generate/jobs/${P}`, async (ctx, id, jobId) => {
       const {consent} = await body(ctx, {'consent?': 'boolean'});

@@ -47,7 +47,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  * Returns {data, type, status, headers}. `accept` lists content types; an entry ending in "/" matches a family.
  * A POST is repeated only when the service says it did not process it, so a paid request is never doubled.
  */
-export const request = async (url, {method = 'GET', headers = {}, json, accept = ['application/json'], maxBytes = 2 * 1024 ** 2,
+export const request = async (url, {method = 'GET', headers = {}, json, body, accept = ['application/json'], maxBytes = 2 * 1024 ** 2,
   timeoutMs = 120_000, retries = 2, signal, fetch = globalThis.fetch, sleep = wait} = {}) => {
   const {host} = new URL(url);
   const read = method === 'GET';
@@ -59,7 +59,7 @@ export const request = async (url, {method = 'GET', headers = {}, json, accept =
       const response = await fetch(url, {
         method, redirect: 'error', signal: signal ? AbortSignal.any([signal, limit]) : limit,
         headers: {'user-agent': 'DrishyaForge', ...(json ? {'content-type': 'application/json'} : {}), ...headers},
-        ...(json ? {body: JSON.stringify(json)} : {}),
+        ...(json ? {body: JSON.stringify(json)} : body ? {body} : {}),
       });
       if (response.ok) {
         const type = String(response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
