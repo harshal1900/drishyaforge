@@ -56,6 +56,26 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
   const confirmationsOf = (id) => (existsSync(confirmationsFile(id)) ? JSON.parse(readFileSync(confirmationsFile(id), 'utf8')) : []);
   /** Word times per line: a list of {text, start, end}, or the text of an SRT, VTT or JSON timing file. */
   const wordsOf = async (value) => (await import('./audio/word-timings.mjs')).parseTimings(typeof value === 'string' ? value : JSON.stringify(value));
+  /** An aligner's {words, phones} keeps its phone times; anything else is read as word times. */
+  const timingOf = async (value) => {
+    if (!value || Array.isArray(value) || typeof value !== 'object' || value.phones === undefined) return wordsOf(value);
+    const ordered = (p, i, all) => typeof p?.text === 'string' && Number.isFinite(p.start) && Number.isFinite(p.end) && p.end >= p.start && p.start >= (all[i - 1]?.start ?? 0);
+    if (!Array.isArray(value.phones) || !value.phones.every(ordered)) throw new EngineError('BAD_REQUEST', 'phones need ordered text, start and end');
+    return {phones: value.phones, words: value.words === undefined ? [] : await wordsOf(value.words)};
+  };
+  /** Aligns each recorded on-screen line that has no supplied timing, with the person's own local aligner. */
+  const alignRecordings = async (id, doc, supplied) => {
+    if (localVoiceOnly) throw new EngineError('NOT_AVAILABLE', 'local alignment is not offered to remote callers; supply the timings');
+    const aligner = deps.aligner ?? (await import('./audio/recognisers.mjs')).localSpeechFromEnv().aligner;
+    if (!aligner?.available()) throw new EngineError('UNSUPPORTED', 'no forced aligner is configured (DRISHYAFORGE_MFA_BIN and DRISHYAFORGE_MFA_MODELS); supply the timings');
+    const {sourcePath} = await import('./render/preflight.mjs');
+    const made = {};
+    for (const scene of doc.timeline.scenes) for (const line of scene.narration ?? []) {
+      if (Object.hasOwn(supplied, line.id) || !line.assetId || !(line.speakerId ?? scene.speakerId)) continue;
+      made[line.id] = await aligner.align(sourcePath(projectDir(id), assetOf(doc, line.assetId)), line.text, {language: line.language ?? doc.brief.language ?? 'en', seconds: line.seconds});
+    }
+    return made;
+  };
 
   return {
     capabilities: () => ({
@@ -184,14 +204,19 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       const {rig, characters} = (await import('./rig-import.mjs')).importRig(doc, content, {replace});
       return {rig, ops: [{op: 'setCharacters', characters}]};
     }),
-    /** Approximate mouth shapes guessed from spelling and word times; not lip-sync. `timings` maps line ids to words. */
-    proposeMouthCues: (id, timings) => onHead(id, async (doc) => {
-      if (!timings || typeof timings !== 'object' || Array.isArray(timings)) throw new EngineError('BAD_REQUEST', 'give the word times of each line, by line id');
-      const words = Object.fromEntries(await Promise.all(Object.entries(timings).map(async ([line, value]) => [line, await wordsOf(value)])));
-      const scenes = (await import('./rig-mouth.mjs')).projectMouthCues(doc, words);
+    /**
+     * Mouth cues per line. `timings` maps line ids to word times, or to an aligner's {words, phones}; with `align`, recorded
+     * lines without one are aligned locally. Phone-timed cues follow the sounds; the rest are guesses and marked approximate.
+     */
+    proposeMouthCues: (id, timings, {align} = {}) => onHead(id, async (doc) => {
+      if (!align && (!timings || typeof timings !== 'object' || Array.isArray(timings))) throw new EngineError('BAD_REQUEST', 'give the word times of each line, by line id');
+      const supplied = Object.fromEntries(await Promise.all(Object.entries(timings ?? {}).map(async ([line, value]) => [line, await timingOf(value)])));
+      const known = align ? {...await alignRecordings(id, doc, supplied), ...supplied} : supplied;
+      const scenes = (await import('./rig-mouth.mjs')).projectMouthCues(doc, known);
       return {
         ops: scenes.filter((s) => s.cues.length).map((s) => ({op: 'updateScene', sceneId: s.sceneId, changes: {mouthCues: s.cues}})),
-        missing: scenes.flatMap((s) => s.missing), warnings: scenes.flatMap((s) => s.warnings),
+        missing: scenes.flatMap((s) => s.missing), phoneTimed: scenes.flatMap((s) => s.phoneTimed), approximate: scenes.flatMap((s) => s.approximate),
+        warnings: scenes.flatMap((s) => s.warnings),
       };
     }),
     /** A narration line's own words, timed from `timings`. */

@@ -7,7 +7,7 @@ export {previewLine, previewPlan} from './preview.mjs';
 export {alignWords, mouthCues, parseTimings} from './word-timings.mjs';
 export {detectFilters, ffmpegMixArgs, gainExpression, mixDocumentArgs, parseFilterList, stemNames} from './ffmpeg-mix.mjs';
 export {detectBeats} from './beats.mjs';
-export {localSpeechFromEnv, mfaAligner, parseMfa, parseWhisperCpp, whisperCpp} from './recognisers.mjs';
+export {localSpeechFromEnv, mfaAligner, parseMfa, parseMfaPhones, parseWhisperCpp, whisperCpp} from './recognisers.mjs';
 export {MIX_VERSION, mixKey, planRenderAudio} from './render-plan.mjs';
 export {builtInReads, lineLanguage, spokenText, voiceLanguages} from './language.mjs';
 export {cueMusic, proposeBeatEdits, timelineBeats} from './beat-edit.mjs';

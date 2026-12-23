@@ -58,6 +58,11 @@ export const parseMfa = (data) => (data?.tiers?.words?.entries ?? [])
   .filter((e) => e[2] && !/^<.*>$/.test(e[2]))
   .map(([start, end, text]) => ({text: String(text), start: round(start), end: round(end), confidence: null}));
 
+/** The phone tier, which gives mouth shapes their timing. */
+export const parseMfaPhones = (data) => (data?.tiers?.phones?.entries ?? [])
+  .filter((e) => e[2] && Number.isFinite(e[0]) && e[1] >= e[0])
+  .map(([start, end, text]) => ({text: String(text), start: round(start), end: round(end)}));
+
 /** `models` is {"hi": {"dictionary": "...", "acoustic": "..."}}. MFA gives no scores, so confidence stays null. */
 export const mfaAligner = ({bin, models = {}, run = runTool}) => ({
   id: 'mfa', local: true,
@@ -72,9 +77,10 @@ export const mfaAligner = ({bin, models = {}, run = runTool}) => ({
       const words = path.join(dir, 'line.txt'), out = path.join(dir, 'line.json');
       writeFileSync(words, text);
       await run(bin, ['align_one', path.resolve(file), words, model.dictionary, model.acoustic, out, '--output_format', 'json'], {signal});
-      const timings = parseMfa(readJson(out));
+      const made = readJson(out);
+      const timings = parseMfa(made), phones = parseMfaPhones(made);
       if (!timings.length) throw new EngineError('TOOL_FAILED', 'nothing could be aligned');
-      return {...alignWords(text, timings, {seconds}), aligner: 'mfa'};
+      return {...alignWords(text, timings, {seconds}), ...(phones.length ? {phones} : {}), aligner: 'mfa'};
     });
   },
 });

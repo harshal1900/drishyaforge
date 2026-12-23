@@ -1,30 +1,58 @@
-// Scene mouth cues from the word timings of each speaker's lines. The shapes are guessed from spelling, so every cue
-// is marked approximate: this is not phoneme lip-sync. Nothing here listens to audio.
+// Scene mouth cues from the timings of each speaker's lines. Where an aligner supplied phone timings the shapes follow
+// the sounds; with word timings only they are guessed from spelling and marked approximate. Nothing here listens to audio.
 import {narrationTimes} from '../src/timeline/audio.ts';
 import {mouthCues} from './audio/word-timings.mjs';
 
 const VISEMES = {closed: 'mm', round: 'oh', wide: 'ee', open: 'aa', teeth: 'ff'};
 const round = (t) => Math.round(t * 1000) / 1000;
 
+// ARPABET (stress digits removed) and IPA (length, stress and other marks removed).
+const PHONES = Object.entries({
+  mm: 'M m', pp: 'P B p b ɓ', ff: 'F V f v ʋ', th: 'TH DH θ ð', ss: 'S Z s z', ch: 'CH JH SH ZH ʃ ʒ tʃ dʒ ʈʃ ɖʒ ɕ ʑ tɕ dʑ',
+  ee: 'IY EY i e ɪj ej', ih: 'IH EH ɪ ɛ ɨ T D N L R K G NG HH Y t d n l r k g ŋ h j ɾ ɹ ɽ ɲ ʈ ɖ ɳ ɭ x ɣ c ɟ ç ɡ ɦ q ʔ',
+  aa: 'AA AE AH AY AW a ɑ ɐ æ ʌ ə ɜ aj aw', oh: 'OW AO OY ER o ɔ ɒ ɚ ɝ ow ɔj', oo: 'UW UH W u ʊ ʉ w y ø œ',
+}).flatMap(([viseme, list]) => list.split(' ').map((phone) => [phone, viseme]));
+const VISEME_OF = new Map(PHONES);
+const SILENCE = new Set(['', 'sil', 'sp', 'spn', '<eps>']);
+
+/** The mouth shape of one phone, or null when it is not one this table knows. */
+export const phoneViseme = (phone) => {
+  const text = String(phone ?? '').trim();
+  if (SILENCE.has(text.toLowerCase())) return 'rest';
+  if (/^[A-Z]{1,2}[0-2]?$/.test(text)) return VISEME_OF.get(text.replace(/[0-2]$/, '')) ?? null;
+  const bare = text.normalize('NFD').replace(/[\p{M}ːˑˈˌʰʱʲʷˠˤʼ]/gu, '');
+  return VISEME_OF.get(bare) ?? (bare.length <= 2 ? VISEME_OF.get(bare[0]) : null) ?? null;
+};
+
+const fromPhones = (phones) => phones.flatMap(({text, start, end}) => {
+  const viseme = phoneViseme(text);
+  // An unknown sound still moves the mouth, and says that its shape is a guess.
+  return viseme === 'rest' ? [] : [{start, end, viseme: viseme ?? 'ih', approximate: viseme === null}];
+});
+const fromWords = (words) => mouthCues(words).cues.flatMap(({shape, start, end}) => (VISEMES[shape] ? [{start, end, viseme: VISEMES[shape], approximate: true}] : []));
+
 /**
- * Cues for one scene. `timings` maps a line id to its words, [{text, start, end}] in seconds from the start of that
- * line's recording. Only a speaker with a character in the scene gets cues, so an off-screen narrator moves no mouth.
- * Returns {cues, missing: [line ids without timings], warnings}. A gap between cues is a mouth at rest.
+ * Cues for one scene. `timings` maps a line id to its words, [{text, start, end}], or to {words, phones} as an
+ * aligner returns them, in seconds from the start of that line's recording. Only a speaker with a character in the scene gets cues, so an off-screen narrator moves no mouth.
+ * Returns {cues, missing: [line ids without timings], phoneTimed: [line ids], approximate: [line ids], warnings}. A gap between cues is a mouth at rest.
  */
 export const sceneMouthCues = (scene, timings = {}) => {
   const onScreen = new Set((scene.layers ?? []).filter((l) => l.type === 'character').map((l) => l.actorId ?? l.character));
   const lines = narrationTimes({assets: [], timeline: {fps: 30, scenes: [scene]}, brief: {}, audio: {}});
-  const found = [], missing = [], warnings = [];
+  const found = [], missing = [], warnings = [], phoneTimed = [], approximate = [];
   for (const {line, start, end} of lines) {
     const speakerId = line.speakerId ?? scene.speakerId;
     if (!speakerId || !onScreen.has(speakerId) || line.muted || line.volume === 0) continue;
-    const words = timings[line.id];
-    if (!words?.length) { missing.push(line.id); continue; }
+    const given = timings[line.id];
+    const phones = Array.isArray(given) ? [] : given?.phones ?? [];
+    const words = Array.isArray(given) ? given : given?.words ?? [];
+    if (!phones.length && !words.length) { missing.push(line.id); continue; }
+    (phones.length ? phoneTimed : approximate).push(line.id);
     // Where the line's length is measured, nothing is shaped past its end.
     const limit = line.seconds === undefined ? scene.duration : Math.min(scene.duration, end);
-    for (const {shape, start: from, end: to} of mouthCues(words).cues) {
-      const cue = {start: round(start + from), end: round(Math.min(limit, start + to)), viseme: VISEMES[shape], speakerId, approximate: true};
-      if (VISEMES[shape] && cue.end > cue.start) found.push(cue);
+    for (const {viseme, start: from, end: to, approximate: guessed} of phones.length ? fromPhones(phones) : fromWords(words)) {
+      const cue = {start: round(start + from), end: round(Math.min(limit, start + to)), viseme, speakerId, approximate: guessed};
+      if (cue.end > cue.start) found.push(cue);
     }
   }
   // A scene holds one cue at a time, so when two people talk at once the one who started keeps the mouth track.
@@ -36,7 +64,7 @@ export const sceneMouthCues = (scene, timings = {}) => {
     if (cue.end > Math.max(cue.start, free)) cues.push({...cue, start: Math.max(cue.start, free)});
   }
   for (const id of cut) warnings.push(`"${id}" speaks over someone else in scene "${scene.id}"; their mouth stays at rest where they overlap`);
-  return {cues, missing, warnings};
+  return {cues, missing, phoneTimed, approximate, warnings};
 };
 
 /** Scenes whose mouth cues can be written from `timings`, each {sceneId, cues, missing, warnings} for updateScene. */

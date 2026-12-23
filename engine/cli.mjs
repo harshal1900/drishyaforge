@@ -38,7 +38,7 @@ df deliverable <project> [noncommercial|commercial]
 df clearedImport <project> <file> <declaration.json>    (a person runs this)
 df confirmRights <project> <assetId> <input.json>       (a person runs this)
 df rig <project> <rig.json> [replace]    propose adding a character rig
-df mouth <project> <timings.json>        {"<lineId>": [{"text","start","end"}]} to mouth cues
+df mouth <project> <timings.json>        {"<lineId>": [{"text","start","end"}]} or {words,phones}, to mouth cues; "align" runs the local aligner
 df align <project> <lineId> <timings.srt|vtt|json>
 df timemap <project> <assetId>           where source times land after the edit
 df plan <project> "<request>" [--context file.json]
@@ -152,7 +152,7 @@ export const run = async (argv, engine = createEngine()) => {
       return engine.confirmAssetRights(a, b, {...json(rest[0]), confirm: true});
     },
     rig: () => engine.importRig(a, readFileSync(b, 'utf8'), {replace: rest[0] === 'replace'}),
-    mouth: () => engine.proposeMouthCues(a, json(b)),
+    mouth: () => engine.proposeMouthCues(a, b === 'align' ? {} : json(b), {align: b === 'align' || rest[0] === 'align'}),
     align: () => engine.alignLine(a, b, readFileSync(rest[0], 'utf8')),
     timemap: () => engine.getSourceTimeMap(a, b),
     plan: async () => (await import('./brain/index.mjs')).planRequest({project: engine.getProject(a), ...asked([b, ...rest])}),
