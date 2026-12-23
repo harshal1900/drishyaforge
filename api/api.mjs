@@ -263,7 +263,7 @@ export const ROUTES = [
   }),
   route('PATCH', `projects/${P}/assets/${P}`, async (ctx, id, assetId) => {
     const {rights, baseRevision} = await body(ctx, {rights: 'object', baseRevision: 'integer'});
-    shape(rights, {status: 'string', 'license?': 'string', 'source?': 'string', 'author?': 'string', 'consent?': 'boolean'});
+    shape(rights, {status: 'string', 'license?': 'string', 'source?': 'string', 'author?': 'string', 'consent?': 'boolean', 'expiresAt?': 'string', 'voiceType?': 'string'});
     for (const value of Object.values(rights)) if (typeof value === 'string' && value.length > 500) fail('BAD_REQUEST', 'rights text is too long');
     ctx.engine.setAssetRights(id, assetId, rights, {baseRevision});
     return view(ctx, id);
