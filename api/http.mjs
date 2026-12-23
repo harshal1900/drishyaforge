@@ -59,6 +59,22 @@ export const readJsonBody = async (req, maxBytes = 1024 * 1024) => {
   return value;
 };
 
+/**
+ * Reads and discards what is left of a refused request, so the client can read the answer. Closing a socket that
+ * still has unread bytes sends a reset, which on Windows loses the response (ECONNRESET). Bounded in bytes and time;
+ * resolves false when the client should be cut off instead.
+ */
+export const drain = (req, maxBytes = 8 * 1024 ** 2, ms = 5000) => new Promise((resolve) => {
+  if (req.complete || req.destroyed) return resolve(req.complete);
+  if (Number(req.headers['content-length']) > maxBytes) return resolve(false);
+  let size = 0;
+  const done = (value) => { clearTimeout(timer); req.removeAllListeners('data'); resolve(value); };
+  const timer = setTimeout(done, ms, false);
+  req.on('data', (chunk) => { if ((size += chunk.length) > maxBytes) done(false); });
+  req.once('end', () => done(true)).once('error', () => done(false)).once('aborted', () => done(false));
+  req.resume();
+});
+
 /** Streams an upload to `file`, stopping as soon as it passes the limit. */
 export const streamToFile = async (req, file, maxBytes) => {
   if (Number(req.headers['content-length']) > maxBytes) fail('PAYLOAD_TOO_LARGE', `files are limited to ${maxBytes} bytes`);
