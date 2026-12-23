@@ -1,0 +1,21 @@
+{
+  "providers": {
+    "openrouter": {"kind": "openrouter", "keyEnv": "OPENROUTER_API_KEY"},
+    "vendor": {"kind": "direct", "baseUrl": "https://api.example.invalid/v1", "keyEnv": "EXAMPLE_API_KEY"},
+    "here": {"kind": "local", "baseUrl": "http://127.0.0.1:11434/v1"}
+  },
+  "primary": "openrouter",
+  "floors": {"simple": 1, "standard": 2, "complex": 4},
+  "objective": "balanced",
+  "budget": {"perRequestUsd": 0.05, "perDayUsd": 1, "perProjectDayUsd": 0.25},
+  "cache": true,
+  "models": [
+    {"name": "small", "provider": "openrouter", "model": "example/small-model", "quality": 2, "latency": "fast",
+     "contextTokens": 32000, "price": {"prompt": 1, "completion": 2}, "capabilities": ["json"],
+     "modalities": {"input": ["text"], "output": ["text"]}},
+    {"name": "large", "provider": "vendor", "model": "example-large-model", "quality": 4,
+     "contextTokens": 128000, "price": {"prompt": 5, "completion": 15}, "capabilities": ["json"],
+     "modalities": {"input": ["text", "image"], "output": ["text"]}},
+    {"name": "on-this-machine", "provider": "here", "model": "example-local-model", "quality": 1, "capabilities": ["json"]}
+  ]
+}

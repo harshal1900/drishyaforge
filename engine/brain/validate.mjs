@@ -46,7 +46,7 @@ export const checkOps = (doc, ops, {transcripts = false} = {}) => {
   return ops;
 };
 
-/** Parses a model reply into {ops, questions, explanation}. */
+/** Parses a model reply into {ops, questions, explanation, confidence?}. */
 export const parseReply = (doc, reply, options) => {
   if (typeof reply !== 'string' || reply.length > MAX_OUTPUT_CHARS) reject('the reply is missing or too long');
   let value;
@@ -56,5 +56,6 @@ export const parseReply = (doc, reply, options) => {
   const explanation = typeof value.explanation === 'string' ? value.explanation.slice(0, 2000) : '';
   const ops = checkOps(doc, value.ops ?? [], options);
   if (!ops.length && !questions.length && !explanation) reject('the reply holds no operations, question or explanation');
-  return {ops, questions, explanation};
+  const confidence = typeof value.confidence === 'number' && value.confidence >= 0 && value.confidence <= 1 ? value.confidence : undefined;
+  return {ops, questions, explanation, ...(confidence === undefined ? {} : {confidence})};
 };
