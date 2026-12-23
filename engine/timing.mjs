@@ -29,6 +29,33 @@ export const sourceSpans = (doc, assetId) =>
       return {sceneId: scene.id, layerId: l.id, from, to, start: round(start + (l.at ?? 0)), speed: l.speed ?? 1, muted: !!l.muted || l.volume === 0};
     }));
 
+/** Every playing stretch of a source on the edited timeline, in edited order: the source-to-edited time map. */
+export const sourceTimeMap = (doc, assetId) =>
+  sourceSpans(doc, assetId).map((s) => ({sceneId: s.sceneId, layerId: s.layerId, sourceFrom: s.from, sourceTo: s.to,
+    start: s.start, end: round(s.start + (s.to - s.from) / s.speed), speed: s.speed, muted: s.muted}));
+
+/** Every edited time at which source second `t` plays; empty when the edit removed it. */
+export const toEditedTimes = (doc, assetId, t) =>
+  sourceTimeMap(doc, assetId).filter((s) => t >= s.sourceFrom - 0.001 && t < s.sourceTo).map((s) => round(s.start + Math.max(0, t - s.sourceFrom) / s.speed));
+
+/**
+ * Transcript words the edit does not play in full: `removed` are not heard at all, `clipped` only partly.
+ * Stretches that continue each other in the source (a plain split) count as one.
+ */
+export const unheardWords = (doc, assetId) => {
+  const heard = [];
+  for (const s of sourceTimeMap(doc, assetId).filter((x) => !x.muted).sort((a, b) => a.sourceFrom - b.sourceFrom)) {
+    const last = heard.at(-1);
+    if (last && s.sourceFrom <= last[1] + 0.002) last[1] = Math.max(last[1], s.sourceTo); else heard.push([s.sourceFrom, s.sourceTo]);
+  }
+  const removed = [], clipped = [];
+  for (const word of (doc.transcripts?.[assetId]?.segments ?? []).flatMap((s) => (s.words?.length ? s.words : [s]))) {
+    if (heard.some(([a, b]) => word.start >= a - 0.002 && word.end <= b + 0.002)) continue;
+    (heard.some(([a, b]) => word.start < b - 0.002 && word.end > a + 0.002) ? clipped : removed).push({text: word.text, start: word.start, end: word.end});
+  }
+  return {removed, clipped};
+};
+
 /**
  * Caption cues for the edited video: transcript segments of audible source clips, mapped from source time
  * to edited time, plus narration lines. A segment cut in half keeps only the words that are still heard.
