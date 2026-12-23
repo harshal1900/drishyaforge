@@ -107,7 +107,8 @@ export const createMediaService = ({env = process.env, dir = ws('providers'), bi
   const publicJob = ({remoteId, held, ...job}) => job;
 
   return {
-    speaker: () => createSpeaker({env, billing, fetch, sleep, cacheDir: path.join(dir, 'voice'), ledgerDir: dir, now}),
+    // For estimates of a render's narration: a render has its own cache, so takes made here do not lower its price.
+    speaker: () => createSpeaker({env, billing, fetch, sleep, ledgerDir: dir, now}),
 
     status() {
       const price = (adapter, params) => { const usd = adapter.cost(params); return Number.isFinite(usd) ? usd : null; };
