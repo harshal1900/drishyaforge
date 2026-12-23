@@ -140,6 +140,10 @@ export const validateDocument = (doc) => {
     optional(shot?.genre, GENRES, `${at}.genre`);
   }
 
+  if (doc.research !== undefined && need(isObject(doc.research), 'research', 'must be an object')) {
+    for (const key of ['sources', 'claims']) for (const [i, item] of list(doc.research[key] ?? [], `research.${key}`).entries()) need(isObject(item), `research.${key}.${i}`, 'must be an object');
+  }
+
   oneOf(doc.timeline.fps, FRAME_RATES, 'timeline.fps');
   const ids = new Set();
   const unique = (id, path) => { need(ID.test(id ?? '') && !ids.has(id), path, 'needs a unique id'); ids.add(id); };
