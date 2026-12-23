@@ -3,7 +3,9 @@
 import {randomBytes} from 'node:crypto';
 import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, statSync, utimesSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
+import {assertDeliverable, obligationsText} from '../assets/gate.mjs';
 import {creditsText} from '../assets/rights.mjs';
+import {planRenderAudio} from '../audio/render-plan.mjs';
 import {chapterManifest} from '../chapters.mjs';
 import {layoutNarration} from '../narration-layout.mjs';
 import {canvasSize, outputSettings, PREVIEW_SCALE, renderScale} from '../output.mjs';
@@ -87,6 +89,8 @@ export const render = async (options, deps = {}) => {
     workDir = mkdtempSync(path.join(cacheDir, `render-${process.pid}-`));
     const stageDir = path.join(workDir, 'public');
     onProgress({step: 'preflight', fraction: 0});
+    // A final export is refused while any used asset is not cleared for the intended use. Previews are free.
+    const rights = quality === 'final' ? assertDeliverable(doc, {use: doc.brief.intendedUse ?? 'commercial'}) : undefined;
     const {files, hashes} = await step(() => stageAssets(projectDir, usedAssets(doc), stageDir));
 
     let timed = doc, warnings = [];
@@ -145,10 +149,22 @@ export const render = async (options, deps = {}) => {
       return found;
     };
     const audioKey = (stem) => cacheKey({doc: timed, files, staged, stem, engine});
+    // Extra audio tracks are only heard through the FFmpeg mix; without them the composition makes the sound.
+    const tracked = !!timed.audio.tracks?.length;
+    const planned = tracked ? planRenderAudio(timed, {
+      files: Object.fromEntries(Object.entries(files).map(([id, file]) => [id, path.join(stageDir, file)])),
+      hashes: staged, outputDir: workDir, filters: deps.filters,
+    }) : undefined;
+    if (planned) warnings = [...warnings, ...planned.warnings.map((w) => (typeof w === 'string' ? {code: 'AUDIO_MIX', message: w} : w))];
     const [soundFile, soundInfo] = await kept(soundDir, audioKey(), ['wav', 'json'], async () => {
-      const mixed = path.join(workDir, 'sound.wav');
-      const drawing = await draw();
-      await step(() => drawing.audio({props: full, output: mixed}));
+      let mixed = path.join(workDir, 'sound.wav');
+      if (planned) {
+        await step(() => d.ffmpeg(planned.mix.args, {signal: control.signal}));
+        mixed = planned.mix.output;
+      } else {
+        const drawing = await draw();
+        await step(() => drawing.audio({props: full, output: mixed}));
+      }
       const {file, loudness} = await step(() => normalize(mixed, timed.audio.mix, d.ffmpeg, control.signal));
       const info = path.join(workDir, 'sound.json');
       writeFileSync(info, JSON.stringify({loudness}));
@@ -164,7 +180,13 @@ export const render = async (options, deps = {}) => {
         narration: timed.timeline.scenes.some((s) => s.narration?.some((n) => n.assetId)),
         music: !!timed.audio.music.length, sfx: !!timed.audio.sfx.length,
       };
-      for (const [stem, has] of Object.entries(present)) {
+      for (const made of planned?.stems ?? []) {
+        const name = `stem-${made.name}.wav`;
+        await step(() => d.ffmpeg(made.args, {signal: control.signal}));
+        copyFileSync(made.output, path.join(outDir, name));
+        await add(name, 'stem');
+      }
+      for (const [stem, has] of planned ? [] : Object.entries(present)) {
         if (!has) continue;
         const name = `stem-${stem}.wav`;
         const [file] = await kept(soundDir, audioKey(stem), ['wav'], async () => {
@@ -198,7 +220,7 @@ export const render = async (options, deps = {}) => {
         // Another shape's size is not this segment's business, so changing it keeps these segments.
         const sizes = slice.doc.brief.export?.sizes;
         if (sizes) slice.doc.brief.export = {sizes: sizes[format] ? {[format]: sizes[format]} : {}};
-        const props = {...slice, format, files: staged, mode: 'picture'};
+        const props = {...slice, format, files: staged, mode: 'picture', ...(quality === 'final' ? {final: true} : {})};
         const canvas = {...canvasSize(format, timed), fps: timed.timeline.fps};
         const key = segmentKey({props, canvas, scale: settings.scale, crf: settings.crf, engine});
         const file = path.join(segmentDir, `${key}.mp4`);
@@ -287,6 +309,7 @@ export const render = async (options, deps = {}) => {
     }
     await text('chapters.json', 'chapters', JSON.stringify(chapterManifest(timed), null, 2) + '\n');
     await text('credits.txt', 'credits', await step(() => credits(doc, d.creditsFor)));
+    if (rights) await text('obligations.txt', 'credits', obligationsText(rights));
     const manifest = {
       schemaVersion: 1, documentHash: contentHash(doc), engine, quality, formats,
       output: Object.fromEntries(formats.map((f) => [f, outputSettings(timed, f, quality)])),

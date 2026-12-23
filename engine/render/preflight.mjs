@@ -18,6 +18,7 @@ export const usedAssets = (doc) => {
   const ids = new Set([
     ...doc.timeline.scenes.flatMap((s) => [...(s.layers ?? []).map((l) => l.assetId), ...(s.narration ?? []).map((n) => n.assetId)]),
     ...doc.audio.music.map((m) => m.assetId), ...doc.audio.sfx.map((m) => m.assetId),
+    ...(doc.audio.tracks ?? []).map((t) => t.assetId),
     logoAssetId, font,
   ]);
   if (logoAssetId && !doc.assets.some((a) => a.id === logoAssetId && a.kind === 'image')) throw new EngineError('VALIDATION_FAILED', 'brand.logoAssetId needs an imported image');
