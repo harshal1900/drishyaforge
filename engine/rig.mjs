@@ -185,7 +185,8 @@ export const castProblems = (doc) => {
     }
   }
   const check = (ref, path) => { try { resolveActor(doc, ref); } catch (error) { problems.push({path, message: error.message}); } };
-  for (const [i, member] of (doc.cast ?? []).entries()) check(member?.id, `cast.${i}`);
+  // A voice-only member, such as a narrator, needs no rig until a character layer draws them.
+  for (const [i, member] of (doc.cast ?? []).entries()) if (member?.rig !== undefined) check(member.id, `cast.${i}`);
   for (const [i, scene] of (doc.timeline?.scenes ?? []).entries()) {
     for (const [j, layer] of (scene?.layers ?? []).entries()) {
       if (layer?.type === 'character') check(layer.actorId ?? layer.character, `timeline.scenes.${i}.layers.${j}`);
