@@ -5,6 +5,7 @@ import {existsSync, readFileSync, rmSync, statSync} from 'node:fs';
 import path from 'node:path';
 import {ws} from '../../scripts/lib/workspace.mjs';
 import {safeFetch} from '../assets/net.mjs';
+import {screeningFromEnv} from '../assets/screen.mjs';
 import {narrationEstimate} from '../render/narration.mjs';
 import {sourcePath} from '../render/preflight.mjs';
 import {EngineError} from '../schema.mjs';
@@ -117,6 +118,7 @@ export const createMediaService = ({env = process.env, dir = ws('providers'), bi
       return {
         consent: env.DRISHYAFORGE_MEDIA_CONSENT === MEDIA_CONSENT,
         limits: {maxRequestUsd: limits.maxRequestUsd, budgetUsd: limits.budgetUsd, period: limits.period}, spentUsd: openLedger(dir, {now}).spent(limits.period),
+        screening: screeningFromEnv(env).report,
         stock: STOCK_IDS.map((id) => { const found = stockFromEnv(id, env, {}); return {id, configured: !!found, kinds: found?.kinds ?? [], paid: false}; }),
         voice: [...VOICE_IDS.map((id) => {
           const p = voiceFromEnv(id, env, {});

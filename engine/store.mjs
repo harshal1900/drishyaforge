@@ -3,6 +3,7 @@
 import {createHash, randomBytes} from 'node:crypto';
 import {chmodSync, constants, copyFileSync, createReadStream, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
+import {screeningFromEnv} from './assets/screen.mjs';
 import {sanitizeSvg, SVG_LIMITS} from './assets/svg.mjs';
 import {assertValid, emptyDocument, EngineError, ID, SCHEMA_VERSION} from './schema.mjs';
 import {applyOps, diffDocuments} from './ops.mjs';
@@ -32,7 +33,7 @@ const slug = (name) => String(name).toLowerCase().replace(/[^a-z0-9]+/g, '-').re
 const revisionFile = (n) => `${String(n).padStart(6, '0')}.json`;
 
 /**
- * The installation's own malware or moderation check, when it has one. None ships. It answers {allowed, reason?};
+ * The installation's own malware or moderation check, or the ClamAV one in assets/screen.mjs when switched on. It answers {allowed, reason?};
  * anything but a clear yes, including a failure of the checker, refuses the file.
  */
 const screen = async (scan, file, about) => {
@@ -199,7 +200,9 @@ export const openStore = (dir) => {
       let facts;
       try {
         facts = await inspect(target);
-        if (scan) await screen(scan, target, {projectId: id, name: path.basename(source), kind: facts.kind, origin});
+        // A caller's own check replaces the configured one.
+        const check = scan ?? screeningFromEnv().scan;
+        if (check) await screen(check, target, {projectId: id, name: path.basename(source), kind: facts.kind, origin});
       } catch (error) {
         rmSync(target, {force: true});
         throw error;

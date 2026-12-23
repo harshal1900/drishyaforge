@@ -42,7 +42,9 @@ Not used: scraping streaming pages, or anything behind sign-in. A SoundCloud or 
 
 ## Upload checks
 
-An upload must have an accepted extension, a declared content type that is absent, generic or matching, and bytes whose signature fits the extension. An installation can add its own malware or moderation check as `createEngine({deps: {scan}})`; `scan(file, {projectId, name, kind, origin})` answers `{allowed, reason?}`, and anything but a clear yes refuses the file. **No scanner ships, so nothing is scanned until you connect one.**
+An upload must have an accepted extension, a declared content type that is absent, generic or matching, and bytes whose signature fits the extension. An installation can add its own malware or moderation check as `createEngine({deps: {scan}})`; `scan(file, {projectId, name, kind, origin})` answers `{allowed, reason?}`, and anything but a clear yes refuses the file. **No scanner ships, and by default nothing is scanned.**
+
+`DRISHYAFORGE_SCAN=clamav` checks imports with a `clamscan` you already have (on `PATH`, or `DRISHYAFORGE_CLAMSCAN`); without one they are not scanned. `strict` refuses every import that `clamscan` has not reported clean, including when it is absent or fails, and files over 2 GB. The provider status reports which of these is in force. A `deps.scan` of your own replaces it. Nothing is installed or updated, and this has not been run against a real ClamAV.
 
 ## SVG
 
