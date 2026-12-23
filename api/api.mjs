@@ -80,18 +80,18 @@ const cleanBrief = (brief) => {
 
 const activeJobs = (engine) => engine.listProjects({includeArchived: true}).flatMap((p) => engine.listJobs(p.id)).filter(ACTIVE);
 
-const startRender = async (ctx, id, {formats, quality, revision}) => {
+const startRender = async (ctx, id, {formats, quality, revision, media}) => {
   if (!ctx.modules.renderer()) fail('UNAVAILABLE', 'the renderer is not installed in this build');
   const unique = [...new Set(formats)];
   // Asking twice for the same render returns the running job instead of starting another.
-  const same = ctx.engine.listJobs(id).find((j) => ACTIVE(j) && j.revision === revision && j.quality === quality && [...j.formats].sort().join() === [...unique].sort().join());
+  const same = ctx.engine.listJobs(id).find((j) => ACTIVE(j) && j.revision === revision && j.quality === quality && !!j.media === !!media && [...j.formats].sort().join() === [...unique].sort().join());
   if (same) return publicJob(same);
   if (activeJobs(ctx.engine).length >= ctx.limits.maxActiveJobs) fail('BUSY', 'wait for a running render to finish, or cancel it');
   if (ctx.entitlements?.check) {
     const verdict = await ctx.entitlements.check(ctx.user, 'render', {projectId: id, formats: unique, quality, revision});
     if (verdict?.allowed !== true) fail('QUOTA_EXCEEDED', verdict?.reason ?? 'your plan does not allow this render');
   }
-  return publicJob(ctx.engine.requestRender(id, {formats: unique, quality, revision, start: ctx.startWorkers}));
+  return publicJob(ctx.engine.requestRender(id, {formats: unique, quality, revision, media, start: ctx.startWorkers}));
 };
 
 const assetInfo = (req) => {
@@ -282,12 +282,12 @@ export const ROUTES = [
   }),
   route('GET', `projects/${P}/jobs`, (ctx, id) => ctx.engine.listJobs(id).map(publicJob)),
   route('POST', `projects/${P}/jobs`, async (ctx, id) => {
-    const {formats, quality, revision, confirm} = await body(ctx, {formats: 'array', quality: 'string', revision: 'integer', 'confirm?': 'boolean'});
+    const {formats, quality, revision, confirm, mediaConsent, maxMediaUsd} = await body(ctx, {formats: 'array', quality: 'string', revision: 'integer', 'confirm?': 'boolean', 'mediaConsent?': 'boolean', 'maxMediaUsd?': 'number'});
     if (!formats.length || !formats.every((f) => FORMATS.includes(f))) fail('BAD_REQUEST', `choose formats from: ${FORMATS.join(', ')}`);
     if (!['preview', 'final'].includes(quality)) fail('BAD_REQUEST', 'quality must be preview or final');
     if (quality === 'final' && confirm !== true) fail('BAD_REQUEST', 'confirm the final render');
     checkBase(ctx, id, revision);
-    return startRender(ctx, id, {formats, quality, revision});
+    return startRender(ctx, id, {formats, quality, revision, media: mediaConsent === true ? {consent: true, maxUsd: maxMediaUsd ?? 0} : undefined});
   }),
   route('POST', `projects/${P}/jobs/${P}/cancel`, async (ctx, id, jobId) => {
     await body(ctx, {});

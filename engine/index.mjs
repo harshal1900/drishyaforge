@@ -13,6 +13,9 @@ export {EngineError} from './schema.mjs';
  * `dir` holds the projects (default <workspace>/projects). A hosted service passes one folder per tenant,
  * so an id from a request can never reach another tenant's data. `deps` replaces heavy parts in tests.
  */
+/** A person's consent to outside voice services for one render, with the most they accepted to pay. */
+const consented = (media) => (media?.consent === true && media.maxUsd >= 0 && Number.isFinite(media.maxUsd) ? {consent: true, maxUsd: media.maxUsd} : undefined);
+
 export const createEngine = ({dir = ws('projects'), deps = {}} = {}) => {
   const store = openStore(dir);
   const projectDir = (id) => store.projectDir(id);
@@ -54,14 +57,14 @@ export const createEngine = ({dir = ws('projects'), deps = {}} = {}) => {
      * Queues a render of chosen formats only. A final render needs a person's approval of this exact revision's preview.
      * `start: false` leaves the job queued for a separate worker.
      */
-    requestRender(id, {formats, quality = 'preview', revision, start = true} = {}) {
+    requestRender(id, {formats, quality = 'preview', revision, start = true, media} = {}) {
       const project = store.get(id, revision);
       if (!['preview', 'final'].includes(quality)) throw new EngineError('BAD_REQUEST', 'quality must be preview or final');
       const chosen = formats ?? (project.doc.brief.formats.length === 1 ? project.doc.brief.formats : null);
       if (!chosen?.length || !chosen.every((f) => FORMATS.includes(f))) throw new EngineError('BAD_REQUEST', `choose formats from: ${FORMATS.join(', ')}`);
       if (!project.doc.timeline.scenes.length) throw new EngineError('NOTHING_TO_RENDER', 'the timeline has no scenes');
       if (quality === 'final' && !store.isApproved(id, 'preview', project.revision)) throw new EngineError('APPROVAL_REQUIRED', 'a person must approve the preview of this revision first');
-      const jobId = createJob(projectDir(id), {projectId: id, revision: project.revision, hash: project.hash, formats: [...new Set(chosen)], quality});
+      const jobId = createJob(projectDir(id), {projectId: id, revision: project.revision, hash: project.hash, formats: [...new Set(chosen)], quality, media: consented(media)});
       if (start) (deps.startWorker ?? startWorker)(projectDir(id), jobId);
       return readJob(projectDir(id), jobId);
     },

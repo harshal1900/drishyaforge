@@ -5,7 +5,20 @@ import {pathToFileURL} from 'node:url';
 import {readJob, updateJob} from './jobs.mjs';
 import {redact} from '../scripts/lib/jobs.mjs';
 
-export const runJob = async (projectDir, id, {render} = {}) => {
+/**
+ * Where customer credits are required (a hosted service), outside voice services read a render's narration only
+ * if the person accepted at least its estimated price when asking for the render. The local voice reads otherwise.
+ */
+const outsideVoicesRefused = async (job, doc, env) => {
+  if (env.DRISHYAFORGE_BILLING_REQUIRED !== 'yes' || doc.brief?.narration?.mode !== 'tts') return false;
+  if (job.media?.consent !== true) return true;
+  const {narrationEstimate} = await import('./render/narration.mjs');
+  const {createSpeaker} = await import('./providers/speak.mjs');
+  const {estimatedUsd} = narrationEstimate(doc, {speaker: createSpeaker({env})});
+  return estimatedUsd === null || !(job.media.maxUsd >= estimatedUsd);
+};
+
+export const runJob = async (projectDir, id, {render, env = process.env} = {}) => {
   const job = readJob(projectDir, id);
   if (job.state !== 'queued') return job;
   const controller = new AbortController();
@@ -14,7 +27,9 @@ export const runJob = async (projectDir, id, {render} = {}) => {
     const record = JSON.parse(readFileSync(path.join(projectDir, 'revisions', `${String(job.revision).padStart(6, '0')}.json`), 'utf8'));
     updateJob(projectDir, id, {state: 'running', startedAt: new Date().toISOString(), pid: process.pid});
     render ??= (await import('./render/index.mjs')).render;
+    const localVoiceOnly = await outsideVoicesRefused(job, record.doc, env);
     const artifacts = await render({
+      ...(localVoiceOnly ? {localVoiceOnly} : {}),
       projectDir, doc: record.doc, formats: job.formats, quality: job.quality, outDir: path.join(projectDir, 'exports', id),
       signal: controller.signal, onProgress: (progress) => updateJob(projectDir, id, {progress}),
     });

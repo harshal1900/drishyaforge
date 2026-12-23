@@ -67,12 +67,14 @@ export const ttsRequest = (doc, {skip = new Set(), substitute = false} = {}) => 
   };
 };
 
-export const addNarration = async ({doc, workDir, stageDir, files, synthesize, signal, speaker}) => {
+export const addNarration = async ({doc, workDir, stageDir, files, synthesize, signal, speaker, localOnly = false, env = process.env}) => {
   const lines = spokenLines(doc);
   if (!lines.length) return {doc, warnings: []};
-  speaker ??= createSpeaker({cacheDir: path.join(workDir, 'remote'), signal});
+  // `localOnly`: nothing may leave this machine or be charged, whatever services are configured.
+  const refused = localOnly && (speaker ?? createSpeaker({env})).providers.some((p) => p.remote);
+  speaker = localOnly ? {providers: []} : speaker ?? createSpeaker({env, cacheDir: path.join(workDir, 'remote'), signal});
   const copy = structuredClone(doc);
-  const warnings = [];
+  const warnings = refused ? [{code: 'VOICE_FALLBACK', message: 'outside voice services were not used: their price was not accepted for this render'}] : [];
   mkdirSync(path.join(stageDir, 'tts'), {recursive: true});
   let count = 0;
   const attach = (sceneId, lineId, source, name, seconds, rights) => {
@@ -98,7 +100,7 @@ export const addNarration = async ({doc, workDir, stageDir, files, synthesize, s
     if (done.size) warnings.push({code: 'AI_VOICE', message: `narration was synthesised by ${[...services].join(', ')} (an AI-generated voice; label it where required)`});
   }
 
-  const request = ttsRequest(doc, {skip: done, substitute: speaker.providers.length > 0});
+  const request = ttsRequest(doc, {skip: done, substitute: localOnly || speaker.providers.length > 0});
   if (request.queue.length) {
     const {dir, narration} = await synthesize({spec: request.spec, project: request.project, workDir, signal});
     warnings.push(...request.warnings);

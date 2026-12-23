@@ -39,9 +39,9 @@ export const updateJob = (projectDir, id, changes) => {
   return next;
 };
 
-export const createJob = (projectDir, {projectId, revision, hash, formats, quality = 'preview'}) => {
+export const createJob = (projectDir, {projectId, revision, hash, formats, quality = 'preview', media}) => {
   const id = `job-${Date.now().toString(36)}-${randomBytes(3).toString('hex')}`;
-  writeJson(jobFile(projectDir, id), {id, projectId, revision, hash, formats, quality, state: 'queued', progress: {}, artifacts: [], problems: [], pid: null, createdAt: new Date().toISOString()});
+  writeJson(jobFile(projectDir, id), {id, projectId, revision, hash, formats, quality, state: 'queued', progress: {}, artifacts: [], problems: [], pid: null, createdAt: new Date().toISOString(), ...(media ? {media} : {})});
   return id;
 };
 

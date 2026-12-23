@@ -79,7 +79,7 @@ export const render = async (options, deps = {}) => {
     let timed = doc, warnings = [];
     if (doc.brief.narration?.mode === 'tts') {
       onProgress({step: 'narration', fraction: 0.02});
-      ({doc: timed, warnings} = await step(() => addNarration({doc, workDir: path.join(cacheDir, 'tts'), stageDir, files, synthesize: d.synthesize, signal: control.signal})));
+      ({doc: timed, warnings} = await step(() => addNarration({doc, workDir: path.join(cacheDir, 'tts'), stageDir, files, synthesize: d.synthesize, signal: control.signal, localOnly: options.localVoiceOnly})));
       for (const scene of timed.timeline.scenes) {
         let next = 0;
         for (const line of scene.narration ?? []) next = (line.at ?? next) + (line.seconds ?? 0);
