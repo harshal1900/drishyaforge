@@ -16,6 +16,7 @@ import {cacheKey, clearWorkDirs, engineHash, pin, pinned, prune, pruneCache, seg
 import {chapterMarks, ffmetadata} from './chapter-marks.mjs';
 import * as heavy from './heavy.mjs';
 import {acquire} from './lock.mjs';
+import {inspectRender} from './qa.mjs';
 import {addNarration} from './narration.mjs';
 import {checkRequest, stageAssets, usedAssets} from './preflight.mjs';
 import {defaultConcurrency, stopwatch} from './resources.mjs';
@@ -53,7 +54,9 @@ export const render = async (options, deps = {}) => {
   const {projectDir, doc, quality = 'preview', outDir, signal} = options;
   let reached = 0;
   const onProgress = (progress) => { watch.lap(progress.step); reached = Math.max(reached, progress.fraction); options.onProgress?.({...progress, fraction: reached}); };
-  const d = {createRenderer: heavy.createRenderer, ffmpeg: heavy.ffmpeg, synthesize: heavy.synthesize, engineHash, ...deps};
+  const d = {createRenderer: heavy.createRenderer, ffmpeg: heavy.ffmpeg, synthesize: heavy.synthesize, engineHash,
+    // A replaced FFmpeg makes no real media, so the real probe is not pointed at it.
+    ffprobe: deps.ffmpeg ? undefined : heavy.ffprobe, ...deps};
   const formats = checkRequest({doc, formats: options.formats, quality});
   // A final render is drawn at the document's chosen resolution; a preview is always small.
   const settings = {...QUALITY[quality], scale: renderScale(doc, quality)};
@@ -284,14 +287,18 @@ export const render = async (options, deps = {}) => {
     }
     await text('chapters.json', 'chapters', JSON.stringify(chapterManifest(timed), null, 2) + '\n');
     await text('credits.txt', 'credits', await step(() => credits(doc, d.creditsFor)));
-    await text('manifest.json', 'manifest', JSON.stringify({
+    const manifest = {
       schemaVersion: 1, documentHash: contentHash(doc), engine, quality, formats,
       output: Object.fromEntries(formats.map((f) => [f, outputSettings(timed, f, quality)])),
       fps: timed.timeline.fps, frames: totalFrames(timed), seconds: totalSeconds(timed), loudness: sound.loudness, chapterMarks: marks.length, scenes: record, warnings,
       assets: usedAssets(doc).map((a) => ({id: a.id, sha256: hashes[a.id], rights: a.rights ?? {status: 'unverified'}})),
       files: artifacts,
       metrics: {...watch.read(), concurrency, rendererStarted: !!renderer, segments: record.length, segmentsReused: record.filter((r) => r.reused).length},
-    }, null, 2) + '\n');
+    };
+    await text('manifest.json', 'manifest', JSON.stringify(manifest, null, 2) + '\n');
+    onProgress({step: 'qa', fraction: 0.97});
+    const report = await step(() => inspectRender({outDir, doc: timed, manifest, artifacts, revision: options.revision, probe: d.ffprobe, ffmpeg: d.ffprobe ? d.ffmpeg : undefined, signal: control.signal}));
+    await text('qa.json', 'qa', JSON.stringify(report, null, 2) + '\n');
     pruneCache(cacheDir, {maxBytes: options.cacheMaxBytes ?? (Number(process.env.DRISHYAFORGE_CACHE_MAX_BYTES) || undefined)});
     onProgress({step: 'done', fraction: 1});
     return artifacts;

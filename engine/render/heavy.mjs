@@ -33,10 +33,14 @@ const run = (args, {signal, env, code = 'FFMPEG_FAILED'} = {}) => new Promise((r
   });
 });
 
-export const ffmpeg = (args, options) => {
+const tool = (name, args, options) => {
   const cli = path.join(path.dirname(createRequire(import.meta.url).resolve('@remotion/cli/package.json')), 'remotion-cli.js');
-  return run([cli, 'ffmpeg', ...args], options);
+  return run([cli, name, ...args], options);
 };
+export const ffmpeg = (args, options) => tool('ffmpeg', args, options);
+/** What a media file holds, as ffprobe's JSON. */
+export const ffprobe = async (file, options) => JSON.parse((await tool('ffprobe',
+  ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', '-show_chapters', '-count_packets', file], options)).stdout);
 
 /** One browser for a whole job, serving a copy of the kept bundle with this job's files. */
 export const createRenderer = async ({publicDir, bundleDir, signal, concurrency, timeoutInMilliseconds}) => {
