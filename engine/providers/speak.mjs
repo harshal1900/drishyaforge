@@ -21,12 +21,17 @@ export const createSpeaker = ({env = process.env, cacheDir, ledgerDir, chain, bi
   const keyOf = (provider, {text, voice, delivery, speed, language = 'en'}) => createHash('sha256').update(JSON.stringify([provider.id, provider.origin, provider.model, voice, delivery, speed, text,
     ...(language === 'en' && !provider.version ? [] : [language, provider.version ?? null])])).digest('hex').slice(0, 32);
 
+  // A service that states its languages is never handed a line in another one.
+  const speaks = (p, language = 'en') => !p.languages || p.languages.includes(language.toLowerCase().split(/[-_]/)[0]);
+
   /** What the chain would try first for a line, without sending anything. */
   const plan = ({delivery = 'conversational', speed = 1, voice: name, text, language}) => {
-    const able = providers.filter((p) => p.deliveries.includes(delivery));
-    return [...able, ...providers.filter((p) => !able.includes(p))].filter((p) => !dead.has(p.id)).map((provider) => ({
-      provider, voice: provider.voiceFor(name), text, language,
-      delivery: provider.deliveries.includes(delivery) ? delivery : 'conversational',
+    const spoken = providers.filter((p) => speaks(p, language));
+    const performs = (p) => (p.deliveriesFor?.(language) ?? p.deliveries).includes(delivery);
+    const able = spoken.filter(performs);
+    return [...able, ...spoken.filter((p) => !able.includes(p))].filter((p) => !dead.has(p.id)).map((provider) => ({
+      provider, voice: provider.voiceFor(name, language), text, language,
+      delivery: performs(provider) ? delivery : 'conversational',
       speed: Math.min(provider.speed.max, Math.max(provider.speed.min, speed)),
     }));
   };
@@ -39,10 +44,10 @@ export const createSpeaker = ({env = process.env, cacheDir, ledgerDir, chain, bi
       if (existsSync(file)) return {...saved, file, seconds: readWav(readFileSync(file)).seconds, reused: true};
     }
     if (provider.remote) requireConsent(env, 'the narration text');
-    const {text, voice, delivery, speed} = take;
+    const {text, voice, delivery, speed, language} = take;
     const account = {ledger: openLedger(ledgerDir ?? ledgerDirFromEnv(env)), limits, billing, env};
     const sound = await spend(account, {provider: provider.id, kind: 'voice', usd: provider.cost(text)},
-      () => provider.synthesize({text, voice, delivery, speed, signal}));
+      () => provider.synthesize({text, voice, delivery, speed, language, signal}));
     const {file} = save(cacheDir, sound.data, {prefix: 'ai-voice', extension: '.wav'});
     const terms = TERMS[provider.id];
     const rights = generatedRights({provider: provider.id, model: provider.model, input: text, type: 'audio', terms: termsFrom(env[terms?.env]), termsUrl: terms?.url, now: now()});
@@ -65,6 +70,7 @@ export const createSpeaker = ({env = process.env, cacheDir, ledgerDir, chain, bi
       const {delivery = 'conversational', speed = 1} = line;
       const warnings = [];
       let failure;
+      for (const p of providers) if (!speaks(p, line.language)) warnings.push({code: 'LANGUAGE_UNSUPPORTED', message: `${p.id} does not speak "${line.language ?? 'en'}" and was not used`});
       for (const attempt of plan(line)) {
         const {provider} = attempt;
         if (!attempt.voice) { warnings.push({code: 'VOICE_FALLBACK', message: `${provider.id} has no voice configured for "${line.voice}"`}); continue; }

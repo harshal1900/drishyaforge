@@ -5,8 +5,11 @@
 import {EngineError} from '../schema.mjs';
 import {readWav, wavFromPcm} from './files.mjs';
 import {baseUrl, isLoopback, request} from './http.mjs';
+import {piperSpeech} from './piper.mjs';
 
-export const VOICE_IDS = ['openai-speech', 'elevenlabs'];
+export const VOICE_IDS = ['openai-speech', 'elevenlabs', 'piper'];
+/** "hi,gu" -> ['hi','gu']: the languages the person says their configured model speaks. Unset: not stated. */
+const stated = (value) => (value ? {languages: String(value).toLowerCase().split(',').map((s) => s.trim().split('-')[0]).filter(Boolean)} : {});
 const MAX_AUDIO = 64 * 1024 ** 2;
 const KOKORO_NAME = /^[a-z]{2}_[a-z]{2,20}$/;
 
@@ -79,12 +82,17 @@ export const voiceFromEnv = (id, env = {}, deps = {}) => {
     const key = env.DRISHYAFORGE_SPEECH_API_KEY || (new URL(base).hostname === 'api.openai.com' ? env.OPENAI_API_KEY : undefined);
     const model = env.DRISHYAFORGE_SPEECH_MODEL, voice = env.DRISHYAFORGE_SPEECH_VOICE;
     if (!model || !voice || (!key && !isLoopback(base))) return null;
-    return openaiSpeech({base, key, model, voice, voices: env.DRISHYAFORGE_SPEECH_VOICES, instructions: env.DRISHYAFORGE_SPEECH_INSTRUCTIONS === 'yes', usdPer1kChars: env.DRISHYAFORGE_SPEECH_USD_PER_1K_CHARS, ...deps});
+    return {...openaiSpeech({base, key, model, voice, voices: env.DRISHYAFORGE_SPEECH_VOICES, instructions: env.DRISHYAFORGE_SPEECH_INSTRUCTIONS === 'yes', usdPer1kChars: env.DRISHYAFORGE_SPEECH_USD_PER_1K_CHARS, ...deps}), ...stated(env.DRISHYAFORGE_SPEECH_LANGUAGES)};
   }
   if (id === 'elevenlabs') {
     const {ELEVENLABS_API_KEY: key, DRISHYAFORGE_ELEVENLABS_MODEL: model, DRISHYAFORGE_ELEVENLABS_VOICE_ID: voice} = env;
     if (!key || !model || !voice) return null;
-    return elevenLabsSpeech({key, model, voice, voices: env.DRISHYAFORGE_ELEVENLABS_VOICES, usdPer1kChars: env.DRISHYAFORGE_ELEVENLABS_USD_PER_1K_CHARS, ...deps});
+    return {...elevenLabsSpeech({key, model, voice, voices: env.DRISHYAFORGE_ELEVENLABS_VOICES, usdPer1kChars: env.DRISHYAFORGE_ELEVENLABS_USD_PER_1K_CHARS, ...deps}), ...stated(env.DRISHYAFORGE_ELEVENLABS_LANGUAGES)};
+  }
+  if (id === 'piper') {
+    const {DRISHYAFORGE_PIPER_BIN: bin, DRISHYAFORGE_PIPER_VOICES: voices} = env;
+    if (!bin || !voices) return null;
+    return piperSpeech({bin, voices, run: deps.run, timeoutMs: deps.timeoutMs});
   }
   return null;
 };
@@ -92,6 +100,8 @@ export const voiceFromEnv = (id, env = {}, deps = {}) => {
 export const TERMS = {
   'openai-speech': {env: 'DRISHYAFORGE_SPEECH_TERMS', url: 'https://openai.com/policies/terms-of-use/'},
   elevenlabs: {env: 'DRISHYAFORGE_ELEVENLABS_TERMS', url: 'https://elevenlabs.io/terms-of-use'},
+  // The licence that matters is the voice model's own.
+  piper: {env: 'DRISHYAFORGE_PIPER_TERMS', url: 'https://github.com/OHF-Voice/piper1-gpl'},
 };
 
 /** The person's order of preference, configured ones only. The built-in local voice always comes after these. */
