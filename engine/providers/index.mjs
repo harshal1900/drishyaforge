@@ -177,7 +177,18 @@ export const createMediaService = ({env = process.env, dir = ws('providers'), bi
         cache.items = Object.fromEntries(Object.entries(cache.items).filter(([ref]) => live.has(ref)));
         writeJson(searchFile, cache);
       }
-      return {provider, cached, results: refs.map((ref) => cache.items[ref]).filter(Boolean).map(({downloadUrl, ...item}) => item)};
+      return {provider, cached, results: refs.map((ref) => cache.items[ref]).filter(Boolean).map(({downloadUrl, thumbnailUrl, ...item}) => ({...item, thumbnail: !!thumbnailUrl}))};
+    },
+
+    /** A small picture of a search result, fetched here so a browser never contacts the library itself. */
+    async thumbnail(ref, {signal} = {}) {
+      const item = read(searchFile, {items: {}}).items[ref];
+      if (!item?.thumbnailUrl) throw new EngineError('NOT_FOUND', 'this result has no picture; search again');
+      const source = stock(item.provider);
+      // The person agreed when they searched; the server's own switch still applies.
+      requireConsent(env, 'the picture request');
+      const {data, type} = await safeFetch(item.thumbnailUrl, {allowHosts: source.hosts, types: Object.keys(TYPES.image), maxBytes: 1024 ** 2, fetch: assetFetch, lookup, signal});
+      return {data, type};
     },
 
     /** Downloads one search result. Only what a search returned can be fetched, with the licence recorded then. */

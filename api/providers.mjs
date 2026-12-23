@@ -29,6 +29,12 @@ export const providerRoutes = ({route, body, P, create = createMediaService}) =>
       ctx.engine.getProject(id);
       return service(ctx, id).search(query, options);
     }),
+    route('GET', `projects/${P}/media/thumbnail`, async (ctx, id) => {
+      ctx.engine.getProject(id);
+      const {data, type} = await service(ctx, id).thumbnail(ctx.url.searchParams.get('ref'), {signal: AbortSignal.timeout(20_000)});
+      ctx.res.writeHead(200, {'Content-Type': type, 'Content-Length': data.length, 'Cache-Control': 'private, max-age=3600'});
+      ctx.res.end(data);
+    }),
     route('POST', `projects/${P}/media`, async (ctx, id) => {
       const {ref, consent} = await body(ctx, {ref: 'string', 'consent?': 'boolean'});
       return on(ctx, id).add(ref, {consent});

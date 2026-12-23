@@ -175,7 +175,7 @@ const engineFor = () => createEngine({dir: temp(), deps: {inspect: async (file) 
 const lookup = async () => [{address: '93.184.216.34', family: 4}];
 
 test('stock results keep their licence, are cached, and download only from known public hosts', async () => {
-  const body = {photos: [{id: 7, url: 'https://www.pexels.com/photo/7', photographer: 'Ann', alt: 'a hill', src: {large2x: 'https://images.pexels.com/7.png'}},
+  const body = {photos: [{id: 7, url: 'https://www.pexels.com/photo/7', photographer: 'Ann', alt: 'a hill', src: {large2x: 'https://images.pexels.com/7.png', tiny: 'https://images.pexels.com/7-tiny.png'}},
     {id: 8, url: 'https://www.pexels.com/photo/8', photographer: 'Bo', src: {large2x: 'https://evil.example/8.png'}}]};
   const api = fake(() => reply(body));
   const assets = fake(() => ({status: 200, headers: {get: (n) => ({'content-type': 'image/png'})[n] ?? null}, body: [png]}));
@@ -185,6 +185,9 @@ test('stock results keep their licence, are cached, and download only from known
   const found = await service.search('hill', {provider: 'pexels', consent: true});
   assert.equal(checkRights(found.results[0].rights).ok, true);
   assert.equal(found.results[0].downloadUrl, undefined);
+  assert.deepEqual(found.results.map((r) => [r.thumbnail, r.thumbnailUrl]), [[true, undefined], [false, undefined]]);
+  assert.equal((await service.thumbnail(found.results[0].ref)).type, 'image/png');
+  await assert.rejects(service.thumbnail(found.results[1].ref), code('NOT_FOUND'));
   assert.equal((await service.search('hill', {provider: 'pexels'})).cached, true);
   assert.equal(api.calls.length, 1);
   assert.ok(!readFileSync(path.join(dir, 'search.json'), 'utf8').includes(KEY));

@@ -8,8 +8,8 @@ const https = (v) => (typeof v === 'string' && /^https:\/\/[^\s"<>]+$/.test(v) ?
 /** The largest MP4 not wider than full HD. */
 const bestVideo = (files) => files.filter((f) => https(f.url) && f.width > 0 && f.width <= 1920).sort((a, b) => b.width - a.width)[0];
 
-const item = ({provider, kind, id, title, url, page, creator, license, licenseUrl, limitations, width, height, duration, now}) => (url && page && id ? {
-  provider, kind, ref: `${provider}:${kind}:${id}`, title: title || `${license} ${kind} ${id}`, downloadUrl: url,
+const item = ({provider, kind, id, title, url, thumbnailUrl, page, creator, license, licenseUrl, limitations, width, height, duration, now}) => (url && page && id ? {
+  provider, kind, ref: `${provider}:${kind}:${id}`, title: title || `${license} ${kind} ${id}`, downloadUrl: url, ...(https(thumbnailUrl) ? {thumbnailUrl} : {}),
   rights: {
     status: 'licensed', license: 'CUSTOM', terms: {commercial: true, modify: true, redistribute: true, attributionRequired: false},
     type: kind, provider, itemId: `${kind}-${id}`, title, creator, sourcePage: page,
@@ -33,10 +33,10 @@ export const pexels = ({key, fetch, sleep, timeoutMs, now = () => new Date().toI
     if (kind === 'video') {
       return (body.videos ?? []).map((v) => {
         const file = bestVideo((v.video_files ?? []).filter((f) => f.file_type === 'video/mp4').map((f) => ({url: f.link, width: f.width, height: f.height})));
-        return item({...shared, kind, id: v.id, url: file?.url, width: file?.width, height: file?.height, duration: v.duration, page: https(v.url), creator: plain(v.user?.name), title: ''});
+        return item({...shared, kind, id: v.id, thumbnailUrl: v.image, url: file?.url, width: file?.width, height: file?.height, duration: v.duration, page: https(v.url), creator: plain(v.user?.name), title: ''});
       }).filter(Boolean);
     }
-    return (body.photos ?? []).map((p) => item({...shared, kind, id: p.id, url: https(p.src?.large2x ?? p.src?.original), page: https(p.url), creator: plain(p.photographer), title: plain(p.alt)})).filter(Boolean);
+    return (body.photos ?? []).map((p) => item({...shared, kind, id: p.id, thumbnailUrl: p.src?.tiny, url: https(p.src?.large2x ?? p.src?.original), page: https(p.url), creator: plain(p.photographer), title: plain(p.alt)})).filter(Boolean);
   },
 });
 
@@ -53,7 +53,7 @@ export const pixabay = ({key, fetch, sleep, timeoutMs, now = () => new Date().to
     const shared = {provider: 'pixabay', license: 'Pixabay Content License', licenseUrl: 'https://pixabay.com/service/license-summary/', limitations: PIXABAY_LIMITS, now: now()};
     return (body.hits ?? []).map((h) => {
       const file = kind === 'video' ? bestVideo(Object.values(h.videos ?? {})) : {url: https(h.largeImageURL)};
-      return item({...shared, kind, id: h.id, url: file?.url, width: file?.width, height: file?.height, duration: kind === 'video' ? h.duration : undefined, page: https(h.pageURL), creator: plain(h.user), title: plain(h.tags)});
+      return item({...shared, kind, id: h.id, thumbnailUrl: kind === 'video' ? h.videos?.tiny?.thumbnail : h.previewURL, url: file?.url, width: file?.width, height: file?.height, duration: kind === 'video' ? h.duration : undefined, page: https(h.pageURL), creator: plain(h.user), title: plain(h.tags)});
     }).filter(Boolean).slice(0, limit);
   },
 });

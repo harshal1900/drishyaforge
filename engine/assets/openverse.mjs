@@ -31,7 +31,7 @@ export const toItem = (result, kind, checkedAt) => {
   if (!parseLicense({license, version}) || !web(result.url) || !plain(result.id)) return null;
   const sourcePage = web(result.foreign_landing_url);
   return {
-    kind, title: plain(result.title) ?? 'Untitled', tags: (result.tags ?? []).map((t) => plain(t?.name)).filter(Boolean).slice(0, 20), downloadUrl: web(result.url),
+    kind, title: plain(result.title) ?? 'Untitled', tags: (result.tags ?? []).map((t) => plain(t?.name)).filter(Boolean).slice(0, 20), downloadUrl: web(result.url), ...(web(result.thumbnail) ? {thumbnailUrl: web(result.thumbnail)} : {}),
     rights: {
       license, version, type: kind, provider: 'openverse', itemId: plain(result.id), title: plain(result.title), creator: plain(result.creator), sourcePage,
       attribution: plain(result.attribution), modifications: [], limitations: [],
