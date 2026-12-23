@@ -19,10 +19,23 @@ export * from './contracts.mjs';
 /** A person's consent to outside voice services for one render, with the most they accepted to pay. */
 const consented = (media) => (media?.consent === true && media.maxUsd >= 0 && Number.isFinite(media.maxUsd) ? {consent: true, maxUsd: media.maxUsd} : undefined);
 
-export const createEngine = ({dir = ws('projects'), deps = {}} = {}) => {
+/** Slides given as data go through the same outline reader as typed ones, so they meet the same limits. */
+const outlineOf = (slides) => {
+  if (!Array.isArray(slides)) throw new EngineError('BAD_REQUEST', 'slides must be a list');
+  const line = (v) => String(v ?? '').replace(/\s+/g, ' ').replace(/^-{3,}|^#+/, '').trim();
+  return slides.map((s) => [`# ${line(s?.title)}`, ...(Array.isArray(s?.points) ? s.points : []).map((p) => `- ${line(p)}`), ...(s?.notes ? [`Notes: ${line(s.notes)}`] : [])].join('\n')).join('\n');
+};
+
+/** `catalogDir` is the asset catalogue; only the default single-user engine gets the workspace's, so tenants never share it. */
+export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets') : undefined, deps = {}} = {}) => {
+  dir ??= ws('projects');
   const store = openStore(dir);
   const projectDir = (id) => store.projectDir(id);
   const inspect = deps.inspect ?? (async (file) => (await import('./media/probe.mjs')).probe(file));
+
+  /** Planners propose against the head; applying uses the `baseRevision` returned here. */
+  const onHead = (id, plan) => { const project = store.get(id); return Promise.resolve(plan(project.doc, project)).then((result) => ({baseRevision: project.revision, ...result})); };
+  const assetOf = (doc, assetId) => doc.assets.find((a) => a.id === assetId) ?? (() => { throw new EngineError('NOT_FOUND', 'no such asset'); })();
 
   const clientOps = (ops) => {
     const refused = (Array.isArray(ops) ? ops : []).find((o) => !CLIENT_OPERATIONS.includes(o?.op));
@@ -68,6 +81,52 @@ export const createEngine = ({dir = ws('projects'), deps = {}} = {}) => {
     approve: (id, input) => store.approve(id, input),
     isApproved: (id, kind, revision) => store.isApproved(id, kind, revision),
     projectDir,
+
+    // Editorial planning and intake. Each proposes; nothing is saved until the operations are applied.
+    planStoryboard: (id, input = {}) => onHead(id, async (doc) => (await import('./editorial-storyboard.mjs')).planStoryboard(doc, input)),
+    async getStoryboard(id) {
+      const {revision, doc} = store.get(id);
+      const {cueList} = await import('./editorial-storyboard.mjs');
+      const {storyboardState} = await import('./editorial-approval.mjs');
+      return {revision, storyboard: doc.storyboard ?? [], cues: cueList(doc, doc.storyboard ?? []), approval: storyboardState(projectDir(id), doc)};
+    },
+    /** A person's act, like approve(): surfaces for agents must not offer it. */
+    async approveStoryboard(id, input) {
+      const {approveStoryboard} = await import('./editorial-approval.mjs');
+      return approveStoryboard(projectDir(id), store.get(id).doc, input);
+    },
+    /** With no sources, claims or script, checks the project's own words against its recorded research. */
+    checkResearch: (id, {sources, claims, script} = {}) => onHead(id, async (doc) => {
+      const research = await import('./editorial-research.mjs');
+      return sources === undefined && claims === undefined && script === undefined ? research.checkDocumentClaims(doc) : research.checkResearch({sources, claims, script});
+    }),
+    /** Held material only. The shared catalogue is read only when this engine was given one. */
+    planBroll: (id, {intent, perMoment} = {}) => onHead(id, async (doc) => {
+      const catalog = catalogDir ? (await import('./assets/catalog.mjs')).openCatalog(catalogDir).all() : [];
+      return (await import('./editorial-broll.mjs')).planBroll(doc, {catalog, intent, perMoment});
+    }),
+    /** A follow-up such as "shorten the part where I say ...". May use a model the person configured (`options.provider`). */
+    proposeRevision: async (id, input = {}) => (await import('./editorial-revision.mjs')).proposeRevision({...input, project: store.get(id)}),
+    planVariant: (id, input = {}) => onHead(id, async (doc) => (await import('./editorial-variants.mjs')).planVariant(doc, input)),
+    /** Local checks only, unless the embedding code passes its own `sample` and `analyser` with the person's `consent`. */
+    reviewRender: async (id, {jobId, ...options} = {}) => (await import('./editorial-review.mjs'))
+      .reviewRender({...options, project: store.get(id), job: jobId ? readJob(projectDir(id), jobId) : undefined}),
+    async analyseFootage(id, assetId, options = {}) {
+      const project = store.get(id);
+      assetOf(project.doc, assetId);
+      return (await import('./editorial-review.mjs')).analyseFootage({...options, project, assetId});
+    },
+    /** `file` is read from this computer, so a caller offering it to others must confine it first. */
+    planSlides: (id, {file, outline, slides, images} = {}) => onHead(id, async (doc) => {
+      const intake = await import('./intake-slides.mjs');
+      if ([file, outline, slides].filter((v) => v !== undefined).length !== 1) throw new EngineError('BAD_REQUEST', 'give one of: a file, an outline or slides');
+      const read = file !== undefined ? await intake.readPresentation(file)
+        : {format: 'outline', slides: outline !== undefined ? intake.parseOutline(outline) : intake.parseOutline(outlineOf(slides))};
+      return {format: read.format, ...intake.planSlides(doc, {slides: read.slides, images})};
+    }),
+    readPresentation: async (file) => (await import('./intake-slides.mjs')).readPresentation(file),
+    planCapture: async (input) => (await import('./intake-capture.mjs')).planCapture(input),
+    planFromCapture: (id, input) => onHead(id, async (doc) => (await import('./intake-capture.mjs')).planFromCapture(doc, input)),
 
     /**
      * Queues a render of chosen formats only. A final render needs a person's approval of this exact revision's preview.
