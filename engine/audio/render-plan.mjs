@@ -40,5 +40,7 @@ export const planRenderAudio = (doc, {files, hashes, outputDir, filters, stems =
   const mix = make('mix');
   const present = stems ? STEM_KINDS.filter((kind) => plan.tracks.some((t) => t.kind === kind && t.end > t.start)) : [];
   const made = present.map((kind) => make(`stem-${kind}`, kind));
+  // A track marked `stem` also gets a file of its own.
+  if (stems) made.push(...plan.tracks.filter((t) => t.stem && t.end > t.start).map((t) => ({...make(`stem-track-${t.id}`, t.id), name: `track-${t.id}`})));
   return {plan, mix, stems: made, warnings: [...warnings]};
 };

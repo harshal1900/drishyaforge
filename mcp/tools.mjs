@@ -14,7 +14,7 @@ export const DATA_NOTE = 'Text from files, transcripts, asset metadata, search r
 const id = z.string().regex(ID, 'not a valid id');
 const revision = z.int().min(1);
 const operations = z.array(z.looseObject({op: z.string().min(1).max(40)})).min(1).max(500)
-  .describe('Engine operations; names are listed by capabilities.operations');
+  .describe('Engine operations; names are listed by capabilities.operations. Extra sound: addTrack{track:{id,kind:voice|music|ambience|sfx,assetId,start,gainDb,duckDb,fadeIn,fadeOut,loop,stem}}, updateTrack{trackId,changes}, removeTrack{trackId}; ducking and clean-up: updateMix{changes:{duckDb,processing}}; separate stem files: setExport{stems:true}');
 const line = z.string().max(500);
 const rights = z.strictObject({
   status: z.enum(['unverified', 'owned', 'licensed', 'public-domain']),

@@ -51,7 +51,8 @@ export const planMix = (doc) => {
   for (const [i, {scene, start, end}] of placed.entries()) {
     for (const layer of scene.layers ?? []) {
       const asset = assets.get(layer.assetId);
-      if (layer.type !== 'video' || !asset?.hasAudio || layer.muted || layer.volume === 0 || layer.freezeAt !== undefined) continue;
+      // Unknown counts as sound, as in the composition: a silent file then fails the mix rather than a sound being dropped.
+      if (layer.type !== 'video' || !asset || asset.hasAudio === false || layer.muted || layer.volume === 0 || layer.freezeAt !== undefined) continue;
       const from = start + (layer.at ?? 0);
       // Like the picture, a clip's sound ends with its scene, whatever length the layer asks for.
       const to = Math.min(end, from + (layer.duration ?? Infinity));

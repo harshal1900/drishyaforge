@@ -79,3 +79,16 @@ test('with an extra track the mix holds every sound the composition would play, 
   await run('preview', {filters: [...BUNDLED_FILTERS, 'highpass']});
   assert.equal(calls.mixes.length, 3);
 });
+
+test('clean-up reaches the mix without extra tracks, using only the filters this ffmpeg reports', async (t) => {
+  const {doc, asset, calls, run} = project(t);
+  doc.assets = [asset('line', 'audio', {duration: 1})];
+  doc.timeline.scenes[0].narration = [{id: 'n', text: 'Hi.', assetId: 'line'}];
+  doc.audio.mix.processing = {narration: {highpassHz: 80, compressor: true}};
+  const names = ['aformat', 'aresample', 'atrim', 'asetpts', 'adelay', 'apad', 'amix', 'volume', 'highpass'];
+  await run('preview', {listFilters: async () => ({stdout: names.map((n) => ` ... ${n}   A->A  x`).join('\n')})});
+  const graph = calls.mixes[0][calls.mixes[0].indexOf('-filter_complex') + 1];
+  assert.equal(calls.audio, 0);
+  assert.match(graph, /highpass=f=80/);
+  assert.doesNotMatch(graph, /acompressor/);
+});
