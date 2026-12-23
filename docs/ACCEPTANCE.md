@@ -1,6 +1,6 @@
 # Acceptance guide (to be run later)
 
-**None of these acceptance steps has been run on the current code.** The 2026-12-23 work was development only: type checks, syntax checks and, later, some pure or mocked unit tests (brain, router, editing, API, timeline, templates, docs). No render, narration, browser session or provider call, and no run of the whole suite. Treat every item as NOT RUN until you record a result.
+**None of these acceptance steps has been run on the current code.** The 2026-12-23 work was development only: type checks, syntax checks and, later, some pure or mocked unit tests (brain, router, editing, API, timeline, templates, docs, outside services, render consent). No render, narration, browser session or provider call, and no run of the whole suite. Treat every item as NOT RUN until you record a result.
 
 Use a fresh clone, never your working folder. Node 22.18 or newer.
 
@@ -88,6 +88,13 @@ Each needs a person to watch and listen. Use your own or rights-cleared material
 | G | One product or food ad from your photos or clips | Product fidelity, hero shots, motion, tagline and call to action, rights | NOT RUN |
 | H | API and hosted mode | Cancel and retry, tenant isolation, private downloads, entitlement refusals; live model providers only with your say-so and a cost limit | NOT RUN |
 | I | Editing controls | Render scale, rotation, sound fades, mute and caption size in every format; check the picture and listen | NOT RUN |
+
+| J | Stock search, one download, one voice line, one picture, with your own keys and a cost limit | Estimate shown first; refused without consent; spending record matches the provider's; licences recorded; request shapes accepted | NOT RUN |
+| K | A video generation job | Polling stops; an abandoned or failed job is accounted for; the file imports once | NOT RUN |
+| L | Hosted-style render (`DRISHYAFORGE_BILLING_REQUIRED=yes`) with a test hook | Without `mediaConsent`, or with `maxMediaUsd` below the estimate, only the local voice reads and nothing is reserved; with both, reserve then reconcile | NOT RUN |
+| M | Rights correction | `PATCH` on an asset makes a new revision, ends the old approval and keeps the provider's terms | NOT RUN |
+
+Run J and K only after you decide to spend; set `DRISHYAFORGE_MEDIA_MAX_COST_USD` and `DRISHYAFORGE_MEDIA_BUDGET_USD` low first.
 
 For each, record the commit, commands, `ffprobe` and loudness figures (target about -16 LUFS, peak at most -1 dBTP), representative frames, caption checks and your notes.
 
