@@ -172,6 +172,15 @@ export const resolveActor = (doc, ref) => {
   throw new Error(`Unknown character "${id}"; add it to cast with a rig (examples: ${EXAMPLE_CHARACTERS.join(', ')})`);
 };
 
+/** What each action needs besides `actorId`: any one name of a group, from every group. */
+const NEEDS = {
+  enter: [], exit: [], walk: [], sit: [], stand: [], gesture: [], headTurn: [], eyeDirection: [], release: [], expression: [['expression']],
+  reach: [['target', 'targetId', 'propId']], point: [['target', 'targetId', 'propId']], touch: [['target', 'targetId', 'propId']],
+  look: [['target', 'targetId', 'propId']], type: [['propId']], hold: [['propId']], place: [['propId']], anchor: [['propId']],
+  give: [['propId'], ['targetId']],
+};
+export const ACTION_TYPES = Object.freeze(Object.keys(NEEDS));
+
 /** Every rig and character-reference problem in a document, for project validation. */
 export const castProblems = (doc) => {
   const problems = [];
@@ -188,6 +197,13 @@ export const castProblems = (doc) => {
   // A voice-only member, such as a narrator, needs no rig until a character layer draws them.
   for (const [i, member] of (doc.cast ?? []).entries()) if (member?.rig !== undefined) check(member.id, `cast.${i}`);
   for (const [i, scene] of (doc.timeline?.scenes ?? []).entries()) {
+    for (const [j, action] of (scene?.actions ?? []).entries()) {
+      const path = `timeline.scenes.${i}.actions.${j}`;
+      if (!own(NEEDS, action?.type ?? '')) { problems.push({path: `${path}.type`, message: `unknown action "${action?.type}"; use one of ${ACTION_TYPES.join(', ')}`}); continue; }
+      for (const group of [['actorId'], ...NEEDS[action.type]]) {
+        if (!group.some((key) => action[key])) problems.push({path, message: `"${action.type}" needs ${group.join(' or ')}`});
+      }
+    }
     for (const [j, layer] of (scene?.layers ?? []).entries()) {
       if (layer?.type === 'character') check(layer.actorId ?? layer.character, `timeline.scenes.${i}.layers.${j}`);
     }

@@ -23,7 +23,7 @@ export const setProblems = (set, path = 'set') => {
   for (const group of GROUPS) {
     for (const [i, item] of c.list(set?.[group] ?? [], `${path}.${group}`, 100).entries()) {
       const at = `${path}.${group}.${i}`;
-      if (!c.object(item, at, ['id', 'depth', 'color', 'assetId', 'at', 'size', 'view', 'shapes'])) continue;
+      if (!c.object(item, at, ['id', 'depth', 'color', 'assetId', 'at', 'size', 'view', 'shapes', 'anchors'])) continue;
       if (item.id !== undefined) need(ID.test(item.id), `${at}.id`, 'needs a plain identifier');
       if (item.assetId !== undefined) need(ID.test(item.assetId), `${at}.assetId`, 'needs an imported image asset id');
       if (item.color !== undefined) need(typeof item.color === 'string' && HEX.test(item.color), `${at}.color`, 'must be a hex colour');
@@ -31,23 +31,43 @@ export const setProblems = (set, path = 'set') => {
       pair(item.at, `${at}.at`, ['x', 'y'], -2, 3);
       pair(item.size, `${at}.size`, ['w', 'h'], 0, 3);
       pair(item.view, `${at}.view`, ['width', 'height'], 1, 10000);
+      // Named places on an item, as fractions of its own box: where a hand touches it or someone sits.
+      if (item.anchors !== undefined && need(isObject(item.anchors) && Object.keys(item.anchors).length <= 16, `${at}.anchors`, 'must be an object of at most 16 anchors')) {
+        for (const [name, a] of Object.entries(item.anchors)) pair(a, `${at}.anchors.${name}`, ['x', 'y'], -1, 2);
+      }
       if (item.shapes !== undefined) checkShapes(c, item.shapes, `${at}.shapes`, {});
     }
   }
-  for (const [i, light] of c.list(set?.lighting ?? [], `${path}.lighting`, 8).entries()) {
-    const at = `${path}.lighting.${i}`;
-    if (!c.object(light, at, ['color', 'opacity', 'blend'])) continue;
+  problems.push(...lightProblems(set?.lighting, `${path}.lighting`));
+  return problems;
+};
+
+/** Problems with a list of light washes, on a set or on one scene. */
+export const lightProblems = (lighting, path = 'lighting') => {
+  const problems = [];
+  const need = (ok, p, message) => { if (!ok) problems.push({path: p, message}); return !!ok; };
+  if (!need(lighting === undefined || (Array.isArray(lighting) && lighting.length <= 8), path, 'must be a list of at most 8')) return problems;
+  for (const [i, light] of (lighting ?? []).entries()) {
+    const at = `${path}.${i}`;
+    if (!need(isObject(light) && Object.keys(light).every((k) => ['color', 'opacity', 'blend'].includes(k)), at, 'holds color, opacity and blend')) continue;
     need(typeof light.color === 'string' && HEX.test(light.color), `${at}.color`, 'must be a hex colour');
-    c.optNum(light.opacity, `${at}.opacity`, 0, 1);
+    need(light.opacity === undefined || (light.opacity >= 0 && light.opacity <= 1), `${at}.opacity`, 'must be a number from 0 to 1');
     if (light.blend !== undefined) need(BLENDS.includes(light.blend), `${at}.blend`, `must be one of ${BLENDS.join(', ')}`);
   }
   return problems;
 };
 
-/** Every set problem in a document, including a scene naming a set that is not there. */
+/** Every set problem in a document, including a scene naming a set or prop that is not there. */
 export const sceneryProblems = (doc) => [
   ...(doc.sets ?? []).flatMap((set, i) => setProblems(set, `sets.${i}`)),
-  ...(doc.timeline?.scenes ?? []).flatMap((scene, i) => (!scene.setId || (doc.sets ?? []).some((s) => s.id === scene.setId) ? [] : [{path: `timeline.scenes.${i}.setId`, message: `unknown set "${scene.setId}"`}])),
+  ...(doc.timeline?.scenes ?? []).flatMap((scene, i) => {
+    const set = (doc.sets ?? []).find((s) => s.id === scene.setId);
+    const light = lightProblems(scene.lighting, `timeline.scenes.${i}.lighting`);
+    if (light.length) return light;
+    if (scene.setId && !set) return [{path: `timeline.scenes.${i}.setId`, message: `unknown set "${scene.setId}"`}];
+    return (scene.actions ?? []).flatMap((a, j) => (!a?.propId || (set?.props ?? []).some((p) => p.id === a.propId) ? [] :
+      [{path: `timeline.scenes.${i}.actions.${j}.propId`, message: set ? `set "${set.id}" has no prop "${a.propId}"` : `prop "${a.propId}" needs the scene to have a set`}]));
+  }),
 ];
 
 /** The set a scene plays in. A named set that is missing or unsafe stops the render: there is no stand-in picture. */
@@ -80,4 +100,38 @@ export const placement = (rect, size) => {
 export const toRigSpace = (point, rect, size) => {
   const p = placement(rect, size);
   return {x: (point.x - p.x) / p.scale, y: (point.y - p.y) / p.scale};
+};
+
+/** A named place on a prop as a fraction of the frame; its middle when it has no anchor of that name. */
+export const contactPoint = (prop, moved, name = 'contact') => {
+  const at = moved ?? prop.at ?? {x: 0.5, y: 0.5};
+  const a = prop.anchors?.[name] ?? {x: 0.5, y: 0.5};
+  return {x: at.x + (a.x - 0.5) * (prop.size?.w ?? 1), y: at.y + (a.y - 0.5) * (prop.size?.h ?? 1)};
+};
+
+/** Pixels to move a character so that their rig anchor meets `point` (pixels), blended by `weight`. */
+export const anchorShift = ({rig, anchors, rect, name, point, weight = 1}) => {
+  const anchor = anchors[name];
+  if (!anchor) throw new Error(`Rig "${rig.id}" has no anchor "${name}"`);
+  const p = placement(rect, rig.size);
+  return {x: (point.x - p.x - anchor.x * p.scale) * weight, y: (point.y - p.y - anchor.y * p.scale) * weight};
+};
+
+/**
+ * Why a cinematic project is not ready for its final render: a character scene needs a drawn or pictured place, not a
+ * flat colour, and preview mouth movement must be off. Other styles are not held to this.
+ */
+export const cinematicProblems = (doc) => {
+  if (doc.brief?.style !== 'cinematic') return [];
+  return (doc.timeline?.scenes ?? []).flatMap((scene, i) => {
+    const path = `timeline.scenes.${i}`;
+    const layers = scene.layers ?? [];
+    if (!layers.some((l) => l.type === 'character')) return [];
+    const set = (doc.sets ?? []).find((s) => s.id === scene.setId);
+    const placed = layers.some((l) => l.type === 'video' || l.type === 'image') || (set?.background ?? []).some((b) => b.assetId || b.shapes?.length);
+    return [
+      ...(placed ? [] : [{path, message: `scene "${scene.id}" has no background of its own; give it a set with a picture or drawn background`}]),
+      ...(scene.approximateMouth ? [{path: `${path}.approximateMouth`, message: 'approximate mouth movement is for previews only; add mouth cues from word timings'}] : []),
+    ];
+  });
 };

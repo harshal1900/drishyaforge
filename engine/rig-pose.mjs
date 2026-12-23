@@ -23,7 +23,7 @@ export const blinkAt = (t, seed) => ((t + (seed % 997) / 997 * 4) % (3.4 + (seed
 export const breathAt = (t, seed) => Math.sin((t + (seed % 101) / 17) * Math.PI * 2 / 3.8);
 
 /** Seconds each action takes when it does not say. */
-const DURATIONS = {enter: 1.2, exit: 1.2, walk: 1.5, sit: 0.8, stand: 0.8, reach: 0.6, point: 0.5, gesture: 1.2, headTurn: 0.4, eyeDirection: 0.2, expression: 0.3, hold: 0.3, place: 0.5};
+const DURATIONS = {enter: 1.2, exit: 1.2, walk: 1.5, sit: 0.8, stand: 0.8, reach: 0.6, point: 0.5, gesture: 1.2, headTurn: 0.4, eyeDirection: 0.2, expression: 0.3, hold: 0.3, place: 0.5, give: 0.8, type: 2, touch: 0.8, look: 1.5, anchor: 0.5};
 /** How long a reach or point takes to go out and come back; it stays out until `duration` ends. */
 const BLEND = 0.35;
 
@@ -31,8 +31,35 @@ const ordered = (actions) => [...(actions ?? [])].sort((a, b) => (a.at ?? 0) - (
 const span = (a) => ({start: a.at ?? 0, length: a.duration ?? DURATIONS[a.type] ?? 0.6});
 const progress = (a, t) => { const {start, length} = span(a); return length <= 0 ? (t >= start ? 1 : 0) : clamp((t - start) / length); };
 
+/** Layer motion channels that act like an action; idle, breath and blink scale what the body already does. */
+const MOTION_ACTIONS = ['walk', 'sit', 'stand', 'reach', 'point', 'gesture', 'headTurn', 'eyeDirection'];
+const characters = (scene) => (scene.layers ?? []).filter((l) => l.type === 'character');
+const idOf = (layer) => layer.actorId ?? layer.character;
+
+/** A scene's actions plus those its character layers ask for with `motion`. Motion times count from the layer's start. */
+export const sceneActions = (scene) => [
+  ...(scene.actions ?? []),
+  ...characters(scene).filter((l) => idOf(l) && MOTION_ACTIONS.includes(l.motion?.channel)).map((l) => {
+    const {channel, at = 0, duration, easing, amount} = l.motion;
+    return {type: channel, actorId: idOf(l), at: (l.at ?? 0) + at, duration, easing, amount,
+      ...(channel === 'eyeDirection' ? {direction: {x: amount ?? 1, y: 0}} : {})};
+  }),
+];
+
+/** How strongly an actor idles, breathes and blinks at `t`: 1 unless a layer's motion says otherwise. */
+export const motionFactors = (scene, actorId, t) => {
+  const factors = {idle: 1, breath: 1, blink: 1};
+  for (const l of characters(scene)) {
+    const m = l.motion;
+    if (idOf(l) !== actorId || !(m?.channel in factors)) continue;
+    const start = (l.at ?? 0) + (m.at ?? 0);
+    if (t >= start && (m.duration === undefined || t < start + m.duration)) factors[m.channel] = m.amount ?? 1;
+  }
+  return factors;
+};
+
 /** What an actor is left like, to carry from one scene into the next. `offset` is in widths and heights of their box. */
-export const restState = () => ({offset: {x: 0, y: 0}, sit: 0, expression: 'neutral', holding: {}, away: false});
+export const restState = () => ({offset: {x: 0, y: 0}, sit: 0, expression: 'neutral', holding: {}, away: false, anchor: undefined});
 
 /**
  * The lasting part of an actor's state at `t`: where they stand, whether they sit, their face and what they hold.
@@ -41,11 +68,20 @@ export const restState = () => ({offset: {x: 0, y: 0}, sit: 0, expression: 'neut
 export const persistentState = (actions, actorId, t, start = restState()) => {
   const state = {...restState(), ...start, offset: {...(start.offset ?? {x: 0, y: 0})}, holding: {...(start.holding ?? {})}};
   let walking = 0, stride = 0;
-  for (const a of ordered(actions)) {
-    if (a.actorId !== actorId || t < (a.at ?? 0)) continue;
+  const sorted = ordered(actions);
+  // Someone who is going to enter is not in the picture before they do.
+  const first = sorted.find((a) => a.actorId === actorId && ['enter', 'walk', 'exit'].includes(a.type));
+  if (first?.type === 'enter' && t < (first.at ?? 0)) state.away = true;
+  for (const a of sorted) {
+    const receiving = a.type === 'give' && a.targetId === actorId;
+    if ((a.actorId !== actorId && !receiving) || t < (a.at ?? 0)) continue;
     const p = progress(a, t);
     const e = ease(a.easing, p);
-    if (a.type === 'enter' || a.type === 'walk' || a.type === 'exit') {
+    if (receiving) {
+      if (p >= 1 && a.propId) state.holding[a.toHand === 'left' ? 'L' : 'R'] = a.propId;
+    } else if (a.type === 'enter' || a.type === 'walk' || a.type === 'exit') {
+      // Walking off takes someone away from what they were resting on; a walk on the spot does not.
+      if (a.type !== 'walk' || a.to) state.anchor = undefined;
       const here = state.offset;
       const from = a.from ?? (a.type === 'enter' ? {x: -2, y: 0} : here);
       const to = a.to ?? (a.type === 'exit' ? {x: 2, y: 0} : a.type === 'enter' ? {x: 0, y: 0} : here);
@@ -53,36 +89,48 @@ export const persistentState = (actions, actorId, t, start = restState()) => {
       state.away = a.type === 'exit' && p >= 1;
       if (p < 1) { walking = Math.sign(to.x - from.x) || 1; stride = t - (a.at ?? 0); }
     } else if (a.type === 'sit') state.sit = lerp(state.sit, 1, e);
-    else if (a.type === 'stand') state.sit = lerp(state.sit, 0, e);
+    else if (a.type === 'stand') { state.sit = lerp(state.sit, 0, e); state.anchor = undefined; }
+    else if (a.type === 'anchor' && a.propId) state.anchor = {propId: a.propId, name: a.anchor ?? 'seat', contact: a.contact ?? 'seat', weight: e};
+    else if (a.type === 'release') state.anchor = undefined;
     else if (a.type === 'expression' && typeof a.expression === 'string') state.expression = a.expression;
     else if (a.type === 'hold' && a.propId && p >= 1) state.holding[a.hand === 'left' ? 'L' : 'R'] = a.propId;
-    else if (a.type === 'place' && a.propId && p >= 1) for (const hand of ['L', 'R']) if (state.holding[hand] === a.propId) delete state.holding[hand];
+    else if ((a.type === 'place' || a.type === 'give') && a.propId && p >= 1) for (const hand of ['L', 'R']) if (state.holding[hand] === a.propId) delete state.holding[hand];
   }
   return {...state, walking, stride};
 };
 
-/** Cast ids who have actions or lines in a scene. */
+/** Cast ids who have actions or a layer in a scene. */
 const actorsIn = (scene) => [...new Set([
-  ...(scene.actions ?? []).map((a) => a.actorId),
-  ...(scene.layers ?? []).filter((l) => l.type === 'character').map((l) => l.actorId ?? l.character),
+  ...(scene.actions ?? []).flatMap((a) => [a.actorId, a.type === 'give' ? a.targetId : undefined]),
+  ...characters(scene).map(idOf),
 ].filter(Boolean))];
 
+/** Where props have been put by `t`, on top of where earlier scenes left them. */
+export const propState = (scene, t, carried = {}) => {
+  const props = {...carried};
+  for (const a of ordered(scene.actions)) if (a.type === 'place' && a.propId && a.to && t >= (a.at ?? 0) && progress(a, t) >= 1) props[a.propId] = a.to;
+  return props;
+};
+
 /**
- * Where everyone and everything is left when `sceneId` starts, folded from the earlier scenes of the same set.
- * A change of set (scene.setId) starts fresh: nobody keeps a place in a room they have left.
+ * Where everyone and everything is left when `sceneId` starts, folded from the earlier scenes. Each set keeps its own
+ * memory, so cutting away to an insert or another room and back finds people where they were. Nobody keeps a place
+ * from a different set.
  */
 export const carriedState = (scenes, sceneId) => {
-  let actors = {}, props = {}, set;
+  const sets = new Map();
   for (const scene of scenes) {
-    if (scene.setId !== set) { actors = {}; props = {}; set = scene.setId; }
-    if (scene.id === sceneId) break;
+    const before = sets.get(scene.setId) ?? {actors: {}, props: {}};
+    if (scene.id === sceneId) return before;
+    const actors = {...before.actors};
+    const actions = sceneActions(scene);
     for (const id of actorsIn(scene)) {
-      const {walking, stride, ...rest} = persistentState(scene.actions, id, scene.duration, actors[id]);
+      const {walking, stride, ...rest} = persistentState(actions, id, scene.duration, actors[id]);
       actors[id] = rest;
     }
-    for (const a of ordered(scene.actions)) if (a.type === 'place' && a.propId && a.to) props[a.propId] = a.to;
+    sets.set(scene.setId, {actors, props: propState(scene, scene.duration, before.props)});
   }
-  return {actors, props};
+  return {actors: {}, props: {}};
 };
 
 /** The lasting action that is in progress or just done: how far out a reach or point is at `t`, from 0 to 1. */
@@ -120,27 +168,37 @@ export const mouthAt = (scene, actorId, speakers, t, {approximate = false} = {})
 
 /**
  * Everything one actor is doing at `t`. `lines` as for speakersAt, `carry` from carriedState, `look(name)` turns an
- * action's targetId or propId into a direction from the actor: {x, y} in rig units from the rig's own corner.
+ * action's targetId, propId or place into {x, y} in rig units from the rig's own corner.
  */
 export const actorState = ({scene, actorId, t, lines = [], carry, approximate = false, look = () => undefined}) => {
   const seed = seedOf(actorId);
-  const lasting = persistentState(scene.actions, actorId, t, carry?.actors?.[actorId]);
+  const actions = sceneActions(scene);
+  const lasting = persistentState(actions, actorId, t, carry?.actors?.[actorId]);
+  const factors = motionFactors(scene, actorId, t);
   const speakers = speakersAt(scene, lines, t);
   const speaking = speakers.includes(actorId);
   const state = {
     ...lasting, speaking, listeningTo: speaking ? undefined : speakers[0],
-    blink: blinkAt(t, seed), breath: breathAt(t, seed), mouth: mouthAt(scene, actorId, speakers, t, {approximate}),
-    reach: undefined, point: undefined, gesture: 0, headTurn: 0, eyes: {x: 0, y: 0}, time: t,
+    blink: factors.blink > 0 && blinkAt(t, seed), breath: breathAt(t, seed) * factors.breath * factors.idle, mouth: mouthAt(scene, actorId, speakers, t, {approximate}),
+    reach: undefined, point: undefined, typing: undefined, gesture: 0, headTurn: 0, eyes: {x: 0, y: 0}, time: t,
   };
-  for (const a of ordered(scene.actions)) {
-    if (a.actorId !== actorId) continue;
+  const toward = (target) => (target.x > (look(actorId)?.x ?? target.x) ? 1 : -1);
+  for (const a of ordered(actions)) {
+    const receiving = a.type === 'give' && a.targetId === actorId;
+    if (a.actorId !== actorId && !receiving) continue;
     const weight = held(a, t);
     if (!weight) continue;
-    const target = a.target ?? look(a.propId ?? a.targetId);
-    if ((a.type === 'reach' || a.type === 'point' || a.type === 'hold' || a.type === 'place') && target) {
-      const hand = a.hand === 'left' ? 'L' : a.hand === 'right' ? 'R' : undefined;
-      state[a.type === 'point' ? 'point' : 'reach'] = {hand, target, weight};
-    } else if (a.type === 'gesture') state.gesture = weight * Math.sin((t - (a.at ?? 0)) * Math.PI * 2);
+    const hand = (receiving ? a.toHand : a.hand) === 'left' ? 'L' : (receiving ? a.toHand : a.hand) === 'right' ? 'R' : undefined;
+    const named = receiving ? a.actorId : a.type === 'give' ? a.targetId : a.type === 'place' && a.to ? a.to : a.propId ?? a.targetId;
+    const target = a.target ?? (named === undefined ? undefined : look(named));
+    // A reach or point with nothing named (layer motion) goes out to the side.
+    if (receiving || ['reach', 'point', 'hold', 'place', 'give', 'touch'].includes(a.type)) {
+      if (target || named === undefined) state[a.type === 'point' ? 'point' : 'reach'] = {hand, target, weight};
+    } else if (a.type === 'type') state.typing = {target, weight};
+    else if (a.type === 'look' && target) {
+      state.eyes = {x: weight * toward(target), y: 0};
+      state.headTurn = weight * toward(target) * 14;
+    } else if (a.type === 'gesture') state.gesture = weight * Math.sin((t - (a.at ?? 0)) * Math.PI * 2) * clamp(a.amount ?? 1, 0, 1.5);
     else if (a.type === 'headTurn') state.headTurn = weight * clamp(a.amount ?? 1, -1, 1) * 14;
     else if (a.type === 'eyeDirection') {
       const d = a.direction ?? {x: 0, y: 0};
@@ -175,13 +233,15 @@ const aim = (matrix, at, target) => {
   return Math.atan2(-x, y) / RAD;
 };
 
+const VISEME_FALLBACK = {ee: ['ih', 'aa'], ih: ['ee', 'aa'], oh: ['oo', 'aa'], oo: ['oh', 'aa'], pp: ['mm'], mm: ['pp'], ff: ['ih'], th: ['ih'], ss: ['ee', 'ih'], ch: ['oo', 'ih']};
+
 /**
  * Place every part of a rig for one state. Returns {parts: [{part, matrix, z}] in drawing order,
  * anchors: {name: {x, y}}, eyes, mouth, expression}, all in rig units.
  */
 export const solvePose = (rig, state) => {
   const face = rig.expressions?.[state.expression] ?? {};
-  const hand = (asked, target) => asked ?? (target.x < rig.size.width / 2 ? 'L' : 'R');
+  const hand = (asked, target) => asked ?? (target && target.x < rig.size.width / 2 ? 'L' : 'R');
   const reachHand = state.reach && hand(state.reach.hand, state.reach.target);
   const pointHand = state.point && hand(state.point.hand, state.point.target);
   const swing = state.walking ? Math.sin((state.stride ?? 0) * Math.PI * 2 * 1.6) : 0;
@@ -200,11 +260,14 @@ export const solvePose = (rig, state) => {
       angle += out * (6 + state.breath * 1.5) + swing * 22 + (state.speaking ? -out * Math.max(0, Math.sin(state.time * 2.3)) * 6 : 0);
       if (side === 'R') angle -= Math.abs(state.gesture) * 55;
       const aimed = reachHand === side ? state.reach : pointHand === side ? state.point : undefined;
-      if (aimed) angle = turn(angle, aim(parent, at, aimed.target), aimed.weight);
+      if (aimed) angle = turn(angle, aimed.target ? aim(parent, at, aimed.target) : out * 80, aimed.weight);
+      // Typing: both arms go to the keys and the forearms tap in turn.
+      if (state.typing) angle = turn(angle, state.typing.target ? aim(parent, at, state.typing.target) : out * 20, state.typing.weight);
     } else if (role.startsWith('lowerArm')) {
       if (side === 'R') angle -= state.gesture * 40;
       const aimed = reachHand === side ? state.reach : pointHand === side ? state.point : undefined;
       if (aimed) angle = turn(angle, 0, aimed.weight);
+      if (state.typing) angle = turn(angle, -out * (25 + Math.sin(state.time * 14 + (side === 'L' ? 0 : Math.PI)) * 7), state.typing.weight);
     } else if (role.startsWith('upperLeg')) angle += out * (state.sit * 70 + swing * 18);
     else if (role.startsWith('lowerLeg')) angle -= out * state.sit * 70;
     else if (role.startsWith('eye')) { at.x += state.eyes.x * 6; at.y += state.eyes.y * 4; }
@@ -218,7 +281,9 @@ export const solvePose = (rig, state) => {
   for (const [name, a] of Object.entries(rig.anchors ?? {})) anchors[name] = apply(matrices.get(a.part), a);
   const eyes = state.blink && rig.eyes?.closed ? 'closed' : face.eyes ?? (rig.eyes?.[state.expression] ? state.expression : 'open');
   const viseme = state.mouth.viseme;
-  const mouth = viseme !== 'rest' ? (rig.mouths?.[viseme] ? viseme : 'rest') : face.mouth ?? 'rest';
+  // A rig with fewer mouth pictures uses the nearest one it has.
+  const shape = [viseme, ...(VISEME_FALLBACK[viseme] ?? [])].find((v) => rig.mouths?.[v]) ?? 'rest';
+  const mouth = viseme !== 'rest' ? shape : face.mouth ?? 'rest';
   return {parts: placed.sort((a, b) => a.z - b.z || a.index - b.index), anchors, eyes, mouth, approximate: state.mouth.approximate};
 };
 

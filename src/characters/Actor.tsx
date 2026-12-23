@@ -3,9 +3,9 @@ import {useVideoConfig} from 'remotion';
 // @ts-ignore plain JavaScript module shared with Node
 import {resolveActor} from '../../engine/rig.mjs';
 // @ts-ignore plain JavaScript module shared with Node
-import {actorState, cameraTransform, carriedState, solvePose} from '../../engine/rig-pose.mjs';
+import {actorState, cameraTransform, carriedState, persistentState, propState, sceneActions, solvePose} from '../../engine/rig-pose.mjs';
 // @ts-ignore plain JavaScript module shared with Node
-import {placement, setFor, toRigSpace} from '../../engine/rig-stage.mjs';
+import {anchorShift, contactPoint, placement, setFor, toRigSpace} from '../../engine/rig-stage.mjs';
 import {narrationTimes} from '../timeline/audio';
 import {layerBox, toPixels} from '../timeline/layout';
 import {fileSrc} from '../timeline/source';
@@ -39,21 +39,32 @@ export const Actor = ({layer, scene, doc, files, format, captions, t, frame}: Pr
   const carry = carryOf(doc, scene);
   const others = (scene.layers ?? []).filter((l) => l.type === 'character');
 
-  // Where a prop or another actor is, as a point of the frame in pixels.
-  const where = (name: string | undefined) => {
-    const prop = (setFor(doc, scene)?.props as SetItem[] | undefined)?.find((p) => p.id === name);
-    const moved = name ? carry.props?.[name] ?? prop?.at : undefined;
-    if (moved) return {x: moved.x * width, y: moved.y * height};
+  const propNamed = (name: string) => (setFor(doc, scene)?.props as SetItem[] | undefined)?.find((p) => p.id === name);
+  const placed = propState(scene, t, carry.props);
+  // Where a prop, another actor or a place in the frame is, in pixels.
+  const where = (name: string | {x: number; y: number} | undefined) => {
+    if (typeof name === 'object') return {x: name.x * width, y: name.y * height};
+    const prop = name ? propNamed(name) : undefined;
+    if (prop) { const p = contactPoint(prop, placed[name!]); return {x: p.x * width, y: p.y * height}; }
     const other = others.find((l) => (l.actorId ?? l.character) === name);
     if (!other) return undefined;
-    const r = actorBox(other, carry.actors?.[name!]?.offset ?? {x: 0, y: 0}, format, size, captions, doc);
+    const r = actorBox(other, persistentState(sceneActions(scene), name, t, carry.actors?.[name!]).offset, format, size, captions, doc);
     return {x: r.x + r.w / 2, y: r.y + r.h * 0.3};
   };
 
   const rest = actorState({scene, actorId: id, t, lines, carry, approximate: !!scene.approximateMouth});
-  const rect = actorBox(layer, rest.offset, format, size, captions, doc);
+  let rect = actorBox(layer, rest.offset, format, size, captions, doc);
   if (rest.away) return null;
-  const moved = {position: 'absolute' as const, left: `${rest.offset.x * 100}%`, top: `${rest.offset.y * 100}%`, width: '100%', height: '100%'};
+  let shift = {x: 0, y: 0};
+  if (rest.anchor) {
+    // Resting on a prop: the rig's anchor is brought to the prop's named place.
+    const prop = propNamed(rest.anchor.propId);
+    if (who.kind !== 'rig' || !prop) throw new Error(`"${id}" cannot be anchored to "${rest.anchor.propId}": it needs a rig and a prop of the scene's set`);
+    const point = contactPoint(prop, placed[rest.anchor.propId], rest.anchor.contact);
+    shift = anchorShift({rig: who.rig, anchors: solvePose(who.rig, rest).anchors, rect, name: rest.anchor.name, point: {x: point.x * width, y: point.y * height}, weight: rest.anchor.weight});
+    rect = {...rect, x: rect.x + shift.x, y: rect.y + shift.y};
+  }
+  const moved = {position: 'absolute' as const, left: `${rest.offset.x * 100}%`, top: `${rest.offset.y * 100}%`, width: '100%', height: '100%', transform: `translate(${shift.x}px, ${shift.y}px)`};
 
   if (who.kind === 'example') {
     const speakers = lines.filter((l) => t >= l.start && t < l.end);
@@ -73,8 +84,8 @@ export const Actor = ({layer, scene, doc, files, format, captions, t, frame}: Pr
   }
 
   const {rig, palette} = who;
-  const look = (name: string | undefined) => { const p = where(name); return p && toRigSpace(p, rect, rig.size); };
-  const state = actorState({scene, actorId: id, t, lines, carry, approximate: !!scene.approximateMouth, look: (name: string) => (name === id ? {x: rig.size.width / 2, y: 0} : look(name))});
+  const look = (name: string | {x: number; y: number}) => { const p = name === id ? {x: rect.x + rect.w / 2, y: rect.y} : where(name); return p && toRigSpace(p, rect, rig.size); };
+  const state = actorState({scene, actorId: id, t, lines, carry, approximate: !!scene.approximateMouth, look});
   if (state.expression === 'neutral' && layer.expression) state.expression = layer.expression;
   const pose = solvePose(rig, state);
   const src = (assetId: string) => {

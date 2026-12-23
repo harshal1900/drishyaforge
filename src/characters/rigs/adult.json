@@ -472,6 +472,11 @@
   }
  ],
  "anchors": {
+  "seat": {
+   "part": "root",
+   "x": 0,
+   "y": 0
+  },
   "handL": {
    "part": "handL",
    "x": 0,
