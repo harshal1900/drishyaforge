@@ -93,3 +93,9 @@ release({operationId, reservationId, provider, kind, estimatedUsd, reason})     
 | Openverse | **Not confirmed**: only parameter names could be read |
 
 `engine/assets/generate.mjs` remains a separate contract for adapters you write yourself; the built-in services above do not use it.
+
+## Local Piper voice and stated languages
+
+Add `piper` to `DRISHYAFORGE_VOICE_PROVIDERS`, set `DRISHYAFORGE_PIPER_BIN` to the program you installed and `DRISHYAFORGE_PIPER_VOICES` to JSON such as `{"hi": {"model": "/path/voice.onnx"}}`. A delivery needs a `speakers` entry for it, for example `{"de": {"model": "…", "speakers": {"whisper": 7}}}`. Piper is GPL-3.0 (the earlier rhasspy/piper is MIT); each voice model has its own licence, which you check and may record in `DRISHYAFORGE_PIPER_TERMS`. Only mock tested: it has not been run.
+
+`DRISHYAFORGE_SPEECH_LANGUAGES` and `DRISHYAFORGE_ELEVENLABS_LANGUAGES` (for example `en,hi,gu`) state what the configured model speaks; a line in another language is not sent to it.

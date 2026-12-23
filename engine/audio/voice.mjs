@@ -35,8 +35,8 @@ export const voiceCapabilities = (backend = 'kokoro', {env = process.env} = {}) 
   if (VOICE_IDS.includes(backend)) {
     const service = voiceFromEnv(backend, env);
     return {
-      backend, available: !!service, ...(service ? {} : {reason: 'not configured; see docs/PROVIDERS.md'}), languages: 'depends on the configured model',
-      controls: service ? {voice: true, speed: service.speed, pauses: true} : {},
+      backend, available: !!service, ...(service ? {} : {reason: 'not configured; see docs/PROVIDERS.md'}), languages: service?.languages ?? 'depends on the configured model',
+      controls: service ? {voice: true, speed: service.speed, pauses: true, pitch: false} : {},
       deliveries: deliveries(service?.deliveries ?? [], 'the configured service and model have no documented control for it'), cloning,
     };
   }
@@ -62,6 +62,32 @@ export const voiceCapabilities = (backend = 'kokoro', {env = process.env} = {}) 
   };
 };
 
+/**
+ * What of a line's request (language, delivery, pitch) a backend can really do. Nothing is substituted: the
+ * caller gets the unsupported parts and decides. Pauses are placed by the timeline, so every backend keeps them.
+ */
+export const negotiateVoice = (line, {backend = 'kokoro', brief, env} = {}) => {
+  const capability = voiceCapabilities(backend, {env});
+  const language = (line.language ?? brief?.language ?? 'en').toLowerCase().split(/[-_]/)[0];
+  const delivery = line.delivery ?? brief?.narration?.delivery ?? 'conversational';
+  if (!capability.deliveries[delivery]) throw new EngineError('BAD_REQUEST', `unknown delivery "${delivery}"`);
+  const unsupported = [];
+  const refuse = (control, value, reason) => unsupported.push({control, value, reason});
+  const {languages} = capability;
+  if (languages !== 'any' && !(Array.isArray(languages) ? languages.includes(language) : language === 'en')) {
+    refuse('language', language, Array.isArray(languages) ? `${capability.backend} speaks only ${languages.join(', ') || 'no stated language'}` : `it is not stated that the configured model speaks "${language}"`);
+  }
+  if (!capability.deliveries[delivery].supported) refuse('delivery', delivery, capability.deliveries[delivery].reason);
+  if (line.pitch !== undefined && line.pitch !== 0 && !capability.controls.pitch) refuse('pitch', line.pitch, `${capability.backend} has no pitch control`);
+  return {backend: capability.backend, language, delivery, pauseAfter: line.pauseAfter ?? 0, supported: !unsupported.length, unsupported};
+};
+
+export const requireVoice = (line, options) => {
+  const agreed = negotiateVoice(line, options);
+  if (!agreed.supported) throw new EngineError('UNSUPPORTED', agreed.unsupported.map((u) => u.reason).join('; '), agreed.unsupported);
+  return agreed;
+};
+
 /** Maps one narration line's direction onto a backend's controls, saying plainly what will not happen. */
 export const directLine = (line, {backend = 'kokoro', brief} = {}) => {
   const capability = voiceCapabilities(backend);
@@ -70,12 +96,14 @@ export const directLine = (line, {backend = 'kokoro', brief} = {}) => {
   if (!state) throw new EngineError('BAD_REQUEST', `unknown delivery "${delivery}"`);
   const warnings = [];
   if (!state.supported) warnings.push(`${capability.backend} cannot perform "${delivery}": ${state.reason}. Instead: ${ALTERNATIVES.join('; or ')}.`);
+  const refused = negotiateVoice(line, {backend, brief}).unsupported.filter((u) => u.control !== 'delivery');
+  warnings.push(...refused.map((u) => u.reason));
   if (line.emphasis?.length && backend === 'kokoro') warnings.push('emphasis words are not a Kokoro control; change the wording or punctuation and preview the line');
   const speed = line.speed ?? brief?.narration?.speed ?? 1;
   const clamped = Math.min(2, Math.max(0.5, speed));
   if (clamped !== speed) warnings.push(`speed ${speed} is outside 0.5 to 2; ${clamped} is used`);
   return {
-    backend: capability.backend, supported: state.supported, delivery, voice: line.voice ?? brief?.narration?.voice ?? 'am_puck',
+    backend: capability.backend, supported: state.supported && !refused.length, delivery, voice: line.voice ?? brief?.narration?.voice ?? 'am_puck',
     speed: clamped, pauseAfter: line.pauseAfter ?? 0, warnings,
   };
 };

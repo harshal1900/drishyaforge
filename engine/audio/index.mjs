@@ -1,6 +1,6 @@
 // Audio planning for the engine: what voices can do, where the cuts and the music dips go.
 export {proposeCuts, proposeCutOps} from './cuts.mjs';
-export {directLine, enableExpressiveProvider, registerExpressiveProvider, removeExpressiveProvider, synthesizeExpressive, voiceCapabilities} from './voice.mjs';
+export {directLine, negotiateVoice, requireVoice, enableExpressiveProvider, registerExpressiveProvider, removeExpressiveProvider, synthesizeExpressive, voiceCapabilities} from './voice.mjs';
 export {planMix, trackGain} from './plan.mjs';
 export {BUNDLED_FILTERS, cleanupFilter, derivedAudioArgs, loudnormFilter, measureArgs, parseLoudnorm} from './filters.mjs';
 export {previewLine, previewPlan} from './preview.mjs';
