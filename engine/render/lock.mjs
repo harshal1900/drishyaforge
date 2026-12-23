@@ -6,8 +6,7 @@ import path from 'node:path';
 
 export const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
 
-/** Waits until nobody else holds `name` in `dir`, and answers the function that lets it go. Aborting stops waiting. */
-export const acquire = async (dir, name, {signal, delayMs = 100} = {}) => {
+const contend = (dir, name) => {
   mkdirSync(dir, {recursive: true});
   const mine = `${name}.${process.pid}-${randomBytes(4).toString('hex')}.lock`;
   const file = path.join(dir, mine);
@@ -18,14 +17,37 @@ export const acquire = async (dir, name, {signal, delayMs = 100} = {}) => {
     rmSync(path.join(dir, other), {force: true});
     return false;
   });
+  const release = () => rmSync(file, {force: true});
+  /** One try: the release function, or null when someone else holds it. */
+  return () => {
+    if (held()) return null;
+    writeFileSync(file, '', {flag: 'wx'});
+    if (!held()) return release;
+    release();
+    return null;
+  };
+};
+// Uneven waits, so two that arrived together do not keep colliding.
+const jitter = (delayMs) => delayMs * (0.5 + Math.random());
+
+/** Waits until nobody else holds `name` in `dir`, and answers the function that lets it go. Aborting stops waiting. */
+export const acquire = async (dir, name, {signal, delayMs = 100} = {}) => {
+  const attempt = contend(dir, name);
   for (;;) {
     if (signal?.aborted) throw signal.reason;
-    if (!held()) {
-      writeFileSync(file, '', {flag: 'wx'});
-      if (!held()) return () => rmSync(file, {force: true});
-      rmSync(file, {force: true});
-    }
-    // Uneven waits, so two that arrived together do not keep colliding.
-    await new Promise((resolve) => setTimeout(resolve, delayMs * (0.5 + Math.random())));
+    const release = attempt();
+    if (release) return release;
+    await new Promise((resolve) => setTimeout(resolve, jitter(delayMs)));
+  }
+};
+
+/** The same lock for short synchronous work, such as rewriting one record. */
+export const acquireSync = (dir, name, {delayMs = 5, timeoutMs = 30_000} = {}) => {
+  const attempt = contend(dir, name), until = Date.now() + timeoutMs;
+  for (;;) {
+    const release = attempt();
+    if (release) return release;
+    if (Date.now() > until) throw new Error(`could not lock ${name}`);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, jitter(delayMs));
   }
 };

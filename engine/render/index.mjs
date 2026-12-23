@@ -12,9 +12,11 @@ import {EngineError} from '../schema.mjs';
 import {contentHash, hashFile} from '../store.mjs';
 import {toSrt, toTranscriptText, toVtt, totalSeconds} from '../timing.mjs';
 import {normalize} from './audio.mjs';
-import {cacheKey, clearWorkDirs, engineHash, prune, segmentKey} from './cache.mjs';
+import {cacheKey, clearWorkDirs, engineHash, pin, pinned, prune, pruneCache, segmentKey} from './cache.mjs';
+import {chapterMarks, ffmetadata} from './chapter-marks.mjs';
 import * as heavy from './heavy.mjs';
 import {acquire} from './lock.mjs';
+import {inspectRender} from './qa.mjs';
 import {addNarration} from './narration.mjs';
 import {checkRequest, stageAssets, usedAssets} from './preflight.mjs';
 import {defaultConcurrency, stopwatch} from './resources.mjs';
@@ -52,7 +54,9 @@ export const render = async (options, deps = {}) => {
   const {projectDir, doc, quality = 'preview', outDir, signal} = options;
   let reached = 0;
   const onProgress = (progress) => { watch.lap(progress.step); reached = Math.max(reached, progress.fraction); options.onProgress?.({...progress, fraction: reached}); };
-  const d = {createRenderer: heavy.createRenderer, ffmpeg: heavy.ffmpeg, synthesize: heavy.synthesize, engineHash, ...deps};
+  const d = {createRenderer: heavy.createRenderer, ffmpeg: heavy.ffmpeg, synthesize: heavy.synthesize, engineHash,
+    // A replaced FFmpeg makes no real media, so the real probe is not pointed at it.
+    ffprobe: deps.ffmpeg ? undefined : heavy.ffprobe, ...deps};
   const formats = checkRequest({doc, formats: options.formats, quality});
   // A final render is drawn at the document's chosen resolution; a preview is always small.
   const settings = {...QUALITY[quality], scale: renderScale(doc, quality)};
@@ -107,6 +111,9 @@ export const render = async (options, deps = {}) => {
       return renderer;
     };
     const engine = d.engineHash();
+    const pins = new Set();
+    const hold = (...list) => { for (const f of list) pins.add(f); pin(cacheDir, workDir, pins); };
+    const tidy = (dir, keep) => prune(dir, new Set([...keep, ...pinned(cacheDir)]));
 
     const artifacts = [];
     const add = async (name, kind, format) => artifacts.push({name, kind, ...(format ? {format} : {}), bytes: statSync(path.join(outDir, name)).size, sha256: await hashFile(path.join(outDir, name))});
@@ -123,6 +130,7 @@ export const render = async (options, deps = {}) => {
     /** `extension` files of one key, made in the work folder and moved in complete; the last one marks them whole. */
     const kept = async (dir, key, extensions, make) => {
       const found = extensions.map((e) => path.join(dir, `${key}.${e}`));
+      hold(...found);
       if (found.every((f) => existsSync(f) && statSync(f).size > 0)) {
         for (const f of found) utimesSync(f, new Date(), new Date());
       } else {
@@ -171,10 +179,11 @@ export const render = async (options, deps = {}) => {
       }
     }
 
-    prune(soundDir, soundKeys);
+    tidy(soundDir, soundKeys);
     const scenes = sceneFrames(timed);
     const total = scenes.length * formats.length;
     const record = [], stills = new Set();
+    let marks = chapterMarks(chapterManifest(timed));
     let done = 0;
     for (const format of formats) {
       const segmentDir = path.join(cacheDir, 'segments', format);
@@ -193,6 +202,7 @@ export const render = async (options, deps = {}) => {
         const canvas = {...canvasSize(format, timed), fps: timed.timeline.fps};
         const key = segmentKey({props, canvas, scale: settings.scale, crf: settings.crf, engine});
         const file = path.join(segmentDir, `${key}.mp4`);
+        hold(file);
         // An empty file is what a full disk or a power cut leaves; it is drawn again.
         const reused = existsSync(file) && statSync(file).size > 0;
         // The renderer reports every frame; a job record only needs each tenth of a scene.
@@ -218,6 +228,7 @@ export const render = async (options, deps = {}) => {
         done++;
         segments.push(file);
         record.push({sceneId: scene.id, format, key, reused});
+        options.onCheckpoint?.({sceneId: scene.id, format, key, done, total});
       }
 
       onProgress({step: 'join', format, fraction: 0.1 + (0.8 * done) / total});
@@ -225,8 +236,23 @@ export const render = async (options, deps = {}) => {
       writeFileSync(list, segments.map((s) => `file '${s.replaceAll('\\', '/').replaceAll("'", "'\\''")}'\n`).join(''));
       const name = `video-${format}.mp4`;
       const partial = path.join(outDir, `partial-${name}`);
-      await step(() => d.ffmpeg(['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list, '-i', sound.file, '-map', '0:v', '-map', '1:a',
+      const join = (meta) => step(() => d.ffmpeg(['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list, '-i', sound.file,
+        ...(meta ? ['-i', meta] : []), '-map', '0:v', '-map', '1:a', ...(meta ? ['-map_metadata', '2', '-map_chapters', '2'] : []),
         '-c:v', 'copy', '-c:a', 'aac', '-b:a', settings.audioBitrate, '-movflags', '+faststart', partial], {signal: control.signal}));
+      try {
+        let meta = null;
+        if (marks.length) writeFileSync(meta = path.join(workDir, 'chapters.ffmeta'), ffmetadata(marks));
+        try { await join(meta); } catch (error) {
+          if (!meta || control.signal.aborted) throw error;
+          // The video matters more than its chapter marks; chapters.json still lists them.
+          warnings = [...warnings, `chapter marks could not be written into ${name}`];
+          marks = [];
+          await join(null);
+        }
+      } catch (error) {
+        rmSync(partial, {force: true});
+        throw error;
+      }
       renameSync(partial, path.join(outDir, name));
       await add(name, 'video', format);
 
@@ -245,10 +271,10 @@ export const render = async (options, deps = {}) => {
       copyFileSync(still, path.join(outDir, poster));
       stills.add(still);
       await add(poster, 'poster', format);
-      prune(segmentDir, new Set(segments));
+      tidy(segmentDir, new Set(segments));
     }
 
-    if (existsSync(path.join(cacheDir, 'stills'))) prune(path.join(cacheDir, 'stills'), stills);
+    if (existsSync(path.join(cacheDir, 'stills'))) tidy(path.join(cacheDir, 'stills'), stills);
 
     onProgress({step: 'package', fraction: 0.95});
     const cues = cuesFor(timed);
@@ -261,14 +287,19 @@ export const render = async (options, deps = {}) => {
     }
     await text('chapters.json', 'chapters', JSON.stringify(chapterManifest(timed), null, 2) + '\n');
     await text('credits.txt', 'credits', await step(() => credits(doc, d.creditsFor)));
-    await text('manifest.json', 'manifest', JSON.stringify({
+    const manifest = {
       schemaVersion: 1, documentHash: contentHash(doc), engine, quality, formats,
       output: Object.fromEntries(formats.map((f) => [f, outputSettings(timed, f, quality)])),
-      fps: timed.timeline.fps, frames: totalFrames(timed), seconds: totalSeconds(timed), loudness: sound.loudness, scenes: record, warnings,
+      fps: timed.timeline.fps, frames: totalFrames(timed), seconds: totalSeconds(timed), loudness: sound.loudness, chapterMarks: marks.length, scenes: record, warnings,
       assets: usedAssets(doc).map((a) => ({id: a.id, sha256: hashes[a.id], rights: a.rights ?? {status: 'unverified'}})),
       files: artifacts,
       metrics: {...watch.read(), concurrency, rendererStarted: !!renderer, segments: record.length, segmentsReused: record.filter((r) => r.reused).length},
-    }, null, 2) + '\n');
+    };
+    await text('manifest.json', 'manifest', JSON.stringify(manifest, null, 2) + '\n');
+    onProgress({step: 'qa', fraction: 0.97});
+    const report = await step(() => inspectRender({outDir, doc: timed, manifest, artifacts, revision: options.revision, probe: d.ffprobe, ffmpeg: d.ffprobe ? d.ffmpeg : undefined, signal: control.signal}));
+    await text('qa.json', 'qa', JSON.stringify(report, null, 2) + '\n');
+    pruneCache(cacheDir, {maxBytes: options.cacheMaxBytes ?? (Number(process.env.DRISHYAFORGE_CACHE_MAX_BYTES) || undefined)});
     onProgress({step: 'done', fraction: 1});
     return artifacts;
   } catch (error) {

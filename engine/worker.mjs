@@ -1,5 +1,5 @@
 // Runs one queued render job. Usage: node engine/worker.mjs <projectDir> <jobId>
-import {readFileSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {readJob, updateJob} from './jobs.mjs';
@@ -25,15 +25,23 @@ export const runJob = async (projectDir, id, {render, env = process.env} = {}) =
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => controller.abort());
   try {
     const record = JSON.parse(readFileSync(path.join(projectDir, 'revisions', `${String(job.revision).padStart(6, '0')}.json`), 'utf8'));
-    updateJob(projectDir, id, {state: 'running', startedAt: new Date().toISOString(), pid: process.pid});
+    const claimed = updateJob(projectDir, id, {state: 'running', startedAt: new Date().toISOString(), pid: process.pid});
+    if (claimed.state !== 'running') return claimed; // cancelled before it began
     render ??= (await import('./render/index.mjs')).render;
     const localVoiceOnly = await outsideVoicesRefused(job, record.doc, env);
+    const outDir = path.join(projectDir, 'exports', id);
     const artifacts = await render({
       ...(localVoiceOnly ? {localVoiceOnly} : {}),
-      projectDir, doc: record.doc, formats: job.formats, quality: job.quality, outDir: path.join(projectDir, 'exports', id),
-      signal: controller.signal, onProgress: (progress) => updateJob(projectDir, id, {progress}),
+      projectDir, doc: record.doc, revision: job.revision, formats: job.formats, quality: job.quality, outDir,
+      signal: controller.signal, ...(job.timeoutMs ? {timeoutMs: job.timeoutMs} : {}),
+      onCheckpoint: ({done, total, ...segment}) => updateJob(projectDir, id, (now) => ({checkpoint: {done, total, segments: [...(now.checkpoint?.segments ?? []), segment]}})),
+      // A cancellation whose signal never arrived is still noticed in the record.
+      onProgress: (progress) => { if (updateJob(projectDir, id, {progress}).state === 'cancelled') controller.abort(); },
     });
-    return updateJob(projectDir, id, controller.signal.aborted ? {state: 'cancelled'} : {state: 'done', artifacts});
+    // The job is done when the files are made; what the technical checks found travels with it.
+    const report = path.join(outDir, 'qa.json');
+    const qa = existsSync(report) ? JSON.parse(readFileSync(report, 'utf8')).status : undefined;
+    return updateJob(projectDir, id, controller.signal.aborted ? {state: 'cancelled'} : {state: 'done', artifacts, ...(qa ? {qa} : {})});
   } catch (error) {
     return updateJob(projectDir, id, controller.signal.aborted ? {state: 'cancelled'}
       : {state: 'failed', problems: [{code: error.code ?? 'RENDER_FAILED', message: redact(String(error.message)).slice(0, 2000)}]});

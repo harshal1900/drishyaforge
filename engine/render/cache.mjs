@@ -1,7 +1,7 @@
 // Content hashes for reusing finished scenes. A scene's key covers its self-contained input (which names its
 // files by content), the shape, the quality and the code that draws it.
 import {createHash} from 'node:crypto';
-import {existsSync, readdirSync, readFileSync, rmSync, statSync} from 'node:fs';
+import {existsSync, lstatSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {root} from '../../scripts/lib/workspace.mjs';
 import {alive} from './lock.mjs';
@@ -13,7 +13,7 @@ const filesUnder = (target) => (!existsSync(target) ? [] : statSync(target).isDi
   ? readdirSync(target).sort().flatMap((f) => filesUnder(path.join(target, f))) : [target]);
 
 /** Only what draws a timeline picture: an edit to the episode templates does not throw these scenes away. */
-export const ENGINE_SOURCES = ['src/timeline', 'src/characters', 'src/studio/dialogue.ts', 'characters', 'config/studio.json', 'engine/rig.mjs', 'engine/rig-pose.mjs', 'engine/rig-stage.mjs', 'engine/timing.mjs', 'engine/style.mjs', 'engine/render/heavy.mjs', 'engine/render/audio.mjs', 'src/index.ts', 'src/Root.tsx', 'package-lock.json'];
+export const ENGINE_SOURCES = ['src/timeline', 'src/characters', 'src/studio/dialogue.ts', 'characters', 'config/studio.json', 'engine/output.mjs', 'engine/rig.mjs', 'engine/rig-pose.mjs', 'engine/rig-stage.mjs', 'engine/timing.mjs', 'engine/style.mjs', 'engine/render/heavy.mjs', 'engine/render/audio.mjs', 'src/index.ts', 'src/Root.tsx', 'package-lock.json'];
 export const engineHash = (base = root, sources = ENGINE_SOURCES, platform = `${process.platform}-${process.arch}`) => {
   // Installed fonts and the browser differ between systems, so a copied cache is not taken as this machine's.
   const hash = createHash('sha256').update(platform).update('\0');
@@ -48,6 +48,53 @@ export const clearWorkDirs = (cacheDir) => {
     const pid = /^render-(\d+)-/.exec(name)?.[1];
     if (pid && !alive(Number(pid))) rmSync(path.join(cacheDir, name), {recursive: true, force: true});
   }
+};
+
+/** Records what a running render relies on, in its own working folder, so nothing removes it meanwhile. */
+export const pin = (cacheDir, workDir, files) => {
+  const file = path.join(workDir, 'pins.json');
+  writeFileSync(`${file}.tmp`, JSON.stringify([...files].map((f) => path.relative(cacheDir, f))));
+  renameSync(`${file}.tmp`, file);
+};
+/** Everything the renders that are still running have pinned. */
+export const pinned = (cacheDir) => {
+  const held = new Set();
+  for (const name of existsSync(cacheDir) ? readdirSync(cacheDir) : []) {
+    const pid = /^render-(\d+)-/.exec(name)?.[1];
+    if (!pid || !alive(Number(pid))) continue;
+    try {
+      for (const file of JSON.parse(readFileSync(path.join(cacheDir, name, 'pins.json'), 'utf8'))) held.add(path.join(cacheDir, file));
+    } catch (error) { if (error.code !== 'ENOENT') throw error; }
+  }
+  return held;
+};
+
+// Only what a render can make again. Recorded voices (tts), sources, revisions and exports are never looked at.
+const REMAKEABLE = ['segments', 'sound', 'stills'];
+const entries = (dir) => {
+  // A link is never followed, so nothing outside the cache can be listed.
+  const seen = lstatSync(dir, {throwIfNoEntry: false});
+  if (!seen) return [];
+  if (seen.isDirectory()) return readdirSync(dir).flatMap((name) => entries(path.join(dir, name)));
+  return seen.isFile() && /\.(mp4|wav|png|json)$/.test(dir) ? [{file: dir, bytes: seen.size, used: seen.mtimeMs}] : [];
+};
+
+/**
+ * Keeps one project's cache under `maxBytes` and drops what nobody used for `maxAgeMs`, least recently used first.
+ * Files a running render pinned, or used within `graceMs`, stay even when that leaves the cache over its quota.
+ */
+export const pruneCache = (cacheDir, {maxBytes = 20 * 2 ** 30, maxAgeMs = 14 * 24 * 3600 * 1000, graceMs = 10 * 60_000, now = Date.now()} = {}) => {
+  const files = REMAKEABLE.flatMap((dir) => entries(path.join(cacheDir, dir))).sort((a, b) => a.used - b.used);
+  let bytes = files.reduce((sum, f) => sum + f.bytes, 0), removed = 0;
+  for (const {file, bytes: size, used} of files) {
+    if (now - used < maxAgeMs && bytes <= maxBytes) break;
+    const seen = statSync(file, {throwIfNoEntry: false});
+    if (!seen || now - seen.mtimeMs < graceMs || pinned(cacheDir).has(file)) continue;
+    rmSync(file, {force: true});
+    bytes -= size;
+    removed++;
+  }
+  return {removed, bytes};
 };
 
 /**
