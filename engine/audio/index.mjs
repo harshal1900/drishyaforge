@@ -10,3 +10,4 @@ export {detectBeats} from './beats.mjs';
 export {localSpeechFromEnv, mfaAligner, parseMfa, parseWhisperCpp, whisperCpp} from './recognisers.mjs';
 export {MIX_VERSION, mixKey, planRenderAudio} from './render-plan.mjs';
 export {builtInReads, lineLanguage, spokenText, voiceLanguages} from './language.mjs';
+export {cueMusic, proposeBeatEdits, timelineBeats} from './beat-edit.mjs';
