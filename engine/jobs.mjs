@@ -49,9 +49,9 @@ export const updateJob = (projectDir, id, changes) => {
   }
 };
 
-export const createJob = (projectDir, {projectId, revision, hash, formats, quality = 'preview', media, timeoutMs, resumedFrom}) => {
+export const createJob = (projectDir, {projectId, revision, hash, formats, quality = 'preview', media, localVoiceOnly, timeoutMs, resumedFrom}) => {
   const id = `job-${Date.now().toString(36)}-${randomBytes(3).toString('hex')}`;
-  writeJson(jobFile(projectDir, id), {id, projectId, revision, hash, formats, quality, state: 'queued', progress: {}, artifacts: [], problems: [], pid: null, createdAt: new Date().toISOString(), ...(media ? {media} : {}), ...(timeoutMs ? {timeoutMs} : {}), ...(resumedFrom ? {resumedFrom} : {})});
+  writeJson(jobFile(projectDir, id), {id, projectId, revision, hash, formats, quality, state: 'queued', progress: {}, artifacts: [], problems: [], pid: null, createdAt: new Date().toISOString(), ...(media ? {media} : {}), ...(localVoiceOnly ? {localVoiceOnly: true} : {}), ...(timeoutMs ? {timeoutMs} : {}), ...(resumedFrom ? {resumedFrom} : {})});
   return id;
 };
 
@@ -85,6 +85,6 @@ export const resumeJob = (projectDir, id) => {
     if (!job.stale) throw new EngineError('BAD_REQUEST', 'the job is still queued or running');
     updateJob(projectDir, id, {state: 'failed', problems: [{code: 'WORKER_LOST', message: 'the render process stopped unexpectedly'}]});
   }
-  const {projectId, revision, hash, formats, quality, timeoutMs} = job;
-  return createJob(projectDir, {projectId, revision, hash, formats, quality, timeoutMs, resumedFrom: id});
+  const {projectId, revision, hash, formats, quality, localVoiceOnly, timeoutMs} = job;
+  return createJob(projectDir, {projectId, revision, hash, formats, quality, localVoiceOnly, timeoutMs, resumedFrom: id});
 };

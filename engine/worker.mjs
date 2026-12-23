@@ -28,7 +28,7 @@ export const runJob = async (projectDir, id, {render, env = process.env} = {}) =
     const claimed = updateJob(projectDir, id, {state: 'running', startedAt: new Date().toISOString(), pid: process.pid});
     if (claimed.state !== 'running') return claimed; // cancelled before it began
     render ??= (await import('./render/index.mjs')).render;
-    const localVoiceOnly = await outsideVoicesRefused(job, record.doc, env);
+    const localVoiceOnly = job.localVoiceOnly === true || await outsideVoicesRefused(job, record.doc, env);
     const outDir = path.join(projectDir, 'exports', id);
     const artifacts = await render({
       ...(localVoiceOnly ? {localVoiceOnly} : {}),

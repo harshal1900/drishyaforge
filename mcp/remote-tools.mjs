@@ -1,6 +1,7 @@
 // What a remote (multi-tenant) client may call. An allowlist: a tool added to mcp/tools.mjs is not exposed here until
 // someone decides it is safe without access to this server's disk, the operator's keys or the operator's money.
 import path from 'node:path';
+import {createEngine} from '../engine/index.mjs';
 import {EngineError} from '../engine/schema.mjs';
 
 export const SCOPES = ['df:read', 'df:write', 'df:render'];
@@ -24,6 +25,15 @@ export const LOCAL_ONLY = {
   plan_request: 'may spend the operator\'s model budget; needs a per-tenant planner',
   revision_propose: 'same',
   slides_read: 'reads a path on the server; remote clients send an outline to slides_propose',
+};
+
+/** One engine per tenant, in its own folder. Its renders never use the voice services the operator pays for. */
+export const tenantEngines = (tenantsDir, options = {}) => {
+  const engines = new Map();
+  return (tenant) => {
+    if (!engines.has(tenant)) engines.set(tenant, createEngine({...options, dir: path.join(tenantsDir, tenant, 'projects'), localVoiceOnly: true}));
+    return engines.get(tenant);
+  };
 };
 
 const HIDDEN_KEYS = new Set(['file', 'dir', 'pid', 'projectDir', 'importRoots']);

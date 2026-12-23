@@ -28,8 +28,11 @@ const outlineOf = (slides) => {
   return slides.map((s) => [`# ${line(s?.title)}`, ...(Array.isArray(s?.points) ? s.points : []).map((p) => `- ${line(p)}`), ...(s?.notes ? [`Notes: ${line(s.notes)}`] : [])].join('\n')).join('\n');
 };
 
-/** `catalogDir` is the asset catalogue; only the default single-user engine gets the workspace's, so tenants never share it. */
-export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets') : undefined, deps = {}} = {}) => {
+/**
+ * `localVoiceOnly` marks every render so that no outside voice service reads its narration, for callers who must not
+ * spend the operator's money. `catalogDir` is the asset catalogue; only the default single-user engine gets the workspace's, so tenants never share it.
+ */
+export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets') : undefined, localVoiceOnly = false, deps = {}} = {}) => {
   dir ??= ws('projects');
   const store = openStore(dir);
   const projectDir = (id) => store.projectDir(id);
@@ -218,7 +221,7 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       if (!chosen?.length || !chosen.every((f) => FORMATS.includes(f))) throw new EngineError('BAD_REQUEST', `choose formats from: ${FORMATS.join(', ')}`);
       if (!project.doc.timeline.scenes.length) throw new EngineError('NOTHING_TO_RENDER', 'the timeline has no scenes');
       if (quality === 'final' && !store.isApproved(id, 'preview', project.revision)) throw new EngineError('APPROVAL_REQUIRED', 'a person must approve the preview of this revision first');
-      const jobId = createJob(projectDir(id), {projectId: id, revision: project.revision, hash: project.hash, formats: [...new Set(chosen)], quality, media: consented(media)});
+      const jobId = createJob(projectDir(id), {projectId: id, revision: project.revision, hash: project.hash, formats: [...new Set(chosen)], quality, media: consented(media), localVoiceOnly});
       if (start) (deps.startWorker ?? startWorker)(projectDir(id), jobId);
       return readJob(projectDir(id), jobId);
     },

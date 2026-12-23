@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // DrishyaForge over MCP Streamable HTTP. Usage: node mcp/serve-http.mjs (needs npm ci --prefix mcp, for zod).
 import {mkdirSync, realpathSync} from 'node:fs';
-import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {z} from 'zod';
 import {createAudit} from '../api/audit.mjs';
@@ -14,12 +13,15 @@ import {importRoots} from './files.mjs';
 import {configureHttp, createMcpHttpServer} from './http.mjs';
 import {loadModule} from './modules.mjs';
 import {fromZodTools} from './protocol.mjs';
-import {cleaner, remoteTools} from './remote-tools.mjs';
+import {cleaner, remoteTools, tenantEngines} from './remote-tools.mjs';
 import {DATA_NOTE, TOOLS} from './tools.mjs';
 
 const INSTRUCTIONS = `DrishyaForge makes and edits videos. Call capabilities first. Change a project by reading it, proposing, then applying with the revision you read. Renders are jobs. Only a person can approve; never ask for a way around that. Nothing is published. ${DATA_NOTE}`;
 
-/** `engineFor(tenant)` may be supplied by an embedding application, for example to run renders on workers. */
+/**
+ * `engineFor(tenant)` may be supplied by an embedding application, for example to run renders on workers.
+ * Give it `localVoiceOnly` too, unless it meters outside voice services itself.
+ */
 export const createHttpApp = (config, {load = loadModule, engineFor, audit = createAudit(), ...options} = {}) => {
   const tools = fromZodTools(TOOLS, z);
   if (config.mode === 'local') {
@@ -28,11 +30,7 @@ export const createHttpApp = (config, {load = loadModule, engineFor, audit = cre
     return createMcpHttpServer(config, {tools, instructions: INSTRUCTIONS, contextFor: (_, {signal}) => ({engine, load, roots, signal}), audit, ...options});
   }
   mkdirSync(config.tenantsDir, {recursive: true, mode: 0o700});
-  const engines = new Map();
-  const tenantEngine = engineFor ?? ((tenant) => {
-    if (!engines.has(tenant)) engines.set(tenant, createEngine({dir: path.join(config.tenantsDir, tenant, 'projects')}));
-    return engines.get(tenant);
-  });
+  const tenantEngine = engineFor ?? tenantEngines(config.tenantsDir);
   const signer = createSigner(config.linkSecret);
   const links = fromZodTools(fileTools({signer, origin: new URL(config.resource).origin, maxUploadBytes: config.maxUploadBytes}), z);
   return createMcpHttpServer(config, {
