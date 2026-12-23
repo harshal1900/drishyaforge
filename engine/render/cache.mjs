@@ -12,7 +12,7 @@ const filesUnder = (target) => (!existsSync(target) ? [] : statSync(target).isDi
   ? readdirSync(target).sort().flatMap((f) => filesUnder(path.join(target, f))) : [target]);
 
 /** Only what draws a timeline picture: an edit to the episode templates does not throw these scenes away. */
-export const ENGINE_SOURCES = ['src/timeline', 'src/characters', 'src/studio/dialogue.ts', 'characters', 'config/studio.json', 'engine/timing.mjs', 'src/Root.tsx', 'package-lock.json'];
+export const ENGINE_SOURCES = ['src/timeline', 'src/characters', 'src/studio/dialogue.ts', 'characters', 'config/studio.json', 'engine/timing.mjs', 'engine/style.mjs', 'src/Root.tsx', 'package-lock.json'];
 export const engineHash = (base = root, sources = ENGINE_SOURCES) => {
   const hash = createHash('sha256');
   for (const file of sources.flatMap((s) => filesUnder(path.join(base, s)))) hash.update(path.relative(base, file)).update('\0').update(readFileSync(file)).update('\0');

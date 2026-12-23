@@ -1,6 +1,7 @@
 // Every gain in a timeline video, as a function of time on the edited timeline. No React here.
 // @ts-ignore plain JavaScript module shared with Node
 import {sceneTimes, sourceSpans} from '../../engine/timing.mjs';
+import {crossfadeInto, sceneFrames} from './plan.ts';
 import type {AudioItem, Doc, Layer, NarrationLine, Scene} from './types.ts';
 
 export const dbToGain = (db: number) => 10 ** (db / 20);
@@ -28,6 +29,34 @@ export const isSilent = (line: NarrationLine) => !!line.muted || line.volume ===
 /** A clip's own fade, `t` seconds into a slot of `length` seconds. */
 export const fadeGain = (t: number, length: number, fadeIn = 0, fadeOut = 0) =>
   (fadeIn ? ramp(t, 0, fadeIn) : 1) * (fadeOut ? 1 - ramp(t, length - fadeOut, length) : 1);
+
+/**
+ * Every clip sound as a stretch of frames with its own gain (before ducking). In an audio crossfade the outgoing
+ * clip plays on past its cut, using the source that follows it, while the incoming one rises (equal power).
+ */
+export const clipAudio = (doc: Doc) => {
+  const fps = doc.timeline.fps;
+  const scenes = sceneFrames(doc);
+  const fadeOf = (sceneId: string) => {
+    const under = crossfadeInto(doc, sceneId);
+    return under && scenes.find((s) => s.scene.id === sceneId)!.scene.transitionIn!.audio !== false ? under.overlap : 0;
+  };
+  return scenes.flatMap(({scene, from, frames}, i) => {
+    const rise = fadeOf(scene.id);
+    const fall = scenes[i + 1] ? fadeOf(scenes[i + 1].scene.id) : 0;
+    return (scene.layers ?? []).filter((l) => isAudible(doc, l)).flatMap((layer) => {
+      const at = Math.round((layer.at ?? 0) * fps);
+      const slot = Math.min(frames - at, layer.duration === undefined ? frames - at : Math.round(layer.duration * fps));
+      if (slot <= 0) return [];
+      const tail = at + slot >= frames ? fall : 0;
+      const level = layer.volume ?? 1;
+      const gain = (f: number) => level * fadeGain(f / fps, slot / fps, layer.fadeIn, layer.fadeOut)
+        * (rise && at === 0 && f < rise ? Math.sin((f / rise) * (Math.PI / 2)) : 1)
+        * (tail && f > slot ? Math.cos(Math.min(1, (f - slot) / tail) * (Math.PI / 2)) : 1);
+      return [{layer, from: from + at, frames: slot + tail, gain}];
+    });
+  });
+};
 
 /** Stretches of the edited timeline where someone speaks, merged and in order. */
 export const speechIntervals = (doc: Doc): [number, number][] => {

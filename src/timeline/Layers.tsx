@@ -1,8 +1,9 @@
 // One layer of a scene: its place in this shape, its animation, and the picture, clip or drawing inside it.
-import {AbsoluteFill, Freeze, Img, OffthreadVideo, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
-import type {Palette} from './brand';
+import {AbsoluteFill, Freeze, Img, OffthreadVideo, useCurrentFrame, useVideoConfig} from 'remotion';
+import {family, type Palette} from './brand';
 import {layerBox, mediaGeometry, reframe, toPixels} from './layout';
 import {GRADES, layerAnim, zoomAt} from './motion';
+import {fileSrc} from './source';
 import {Drawn} from './Text';
 import type {Box, Doc, Format, Layer} from './types';
 
@@ -10,7 +11,7 @@ type Props = {layer: Layer; doc: Doc; files: Record<string, string>; format: For
 
 const fileOf = (files: Record<string, string>, id: string) => {
   if (!files[id]) throw new Error(`No staged file for asset "${id}"`);
-  return staticFile(files[id]);
+  return fileSrc(files[id]);
 };
 
 export const LayerView = ({layer, doc, files, format, colors, slot, captions, speaking, sceneFrame}: Props) => {
@@ -19,7 +20,8 @@ export const LayerView = ({layer, doc, files, format, colors, slot, captions, sp
   const size = {width, height};
   const t = frame / fps;
   const length = slot / fps;
-  const rect = toPixels(layerBox(layer, format, size, captions), size);
+  const rect = toPixels(layerBox(layer, format, size, captions, doc.brief.captions?.position), size);
+  const view = reframe(layer, format);
   const anim = layerAnim(layer, t, length);
   const media = layer.type === 'video' || layer.type === 'image' || layer.type === 'logo';
   const brand = doc.brief.brand ?? {};
@@ -30,7 +32,8 @@ export const LayerView = ({layer, doc, files, format, colors, slot, captions, sp
     <div style={{
       position: 'absolute', left: rect.x, top: rect.y, width: rect.w, height: rect.h,
       opacity: (layer.opacity ?? 1) * anim.opacity,
-      transform: `translate(${anim.dx * rect.w}px, ${anim.dy * rect.h}px) scale(${anim.scale * (layer.scale ?? 1)}) rotate(${layer.rotation ?? 0}deg)`,
+      transform: `translate(${anim.dx * rect.w}px, ${anim.dy * rect.h}px) scale(${anim.scale * view.scale}) rotate(${view.rotation}deg)`,
+      fontFamily: family(layer.style?.family),
       clipPath: masking ? `inset(0 ${(1 - anim.reveal) * 100}% 0 0)` : clip,
     }}>
       {media

@@ -1,6 +1,8 @@
 // Brand colours and font laid over the engine's defaults. Document values are untrusted, so both are checked.
 import config from '../../config/studio.json';
 import type {Doc} from './types.ts';
+// @ts-ignore plain JavaScript module shared with Node
+import {fontStack} from '../../engine/style.mjs';
 
 const COLOR = /^(#[0-9a-f]{3,8}|(rgb|hsl)a?\([\d\s.,%]+\))$/i;
 const safe = (value: unknown, fallback: string) => (typeof value === 'string' && COLOR.test(value) ? value : fallback);
@@ -15,6 +17,9 @@ export const palette = (doc: Doc) => {
 export type Palette = ReturnType<typeof palette>;
 /** A layer colour: a brand colour name or a literal. */
 export const pick = (name: string | undefined, colors: Palette, fallback: string) => (name && name in colors ? colors[name as keyof Palette] : safe(name, fallback));
+
+/** The CSS family of a catalog font id, or undefined to keep the inherited one. */
+export const family = (id: string | undefined): string | undefined => (id ? fontStack(id) : undefined);
 
 export const BRAND_FONT = 'df-brand';
 /** A font asset is loaded under a fixed name; otherwise the brand names an installed family. */

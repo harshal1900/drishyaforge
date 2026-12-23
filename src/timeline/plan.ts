@@ -12,6 +12,15 @@ export const sceneFrames = (doc: Doc) => (sceneTimes(doc) as {scene: Scene; star
 });
 export const totalFrames = (doc: Doc) => sceneFrames(doc).reduce((n, s) => n + s.frames, 0);
 
+/** The scene still showing under `sceneId` while it crossfades in, and for how many frames. */
+export const crossfadeInto = (doc: Doc, sceneId: string) => {
+  const list = sceneFrames(doc);
+  const i = list.findIndex((s) => s.scene.id === sceneId);
+  if (i < 1 || list[i].scene.transitionIn?.type !== 'crossfade') return undefined;
+  const overlap = Math.min(Math.round((list[i].scene.transitionIn!.seconds ?? 0.4) * doc.timeline.fps), list[i].frames, list[i - 1].frames);
+  return overlap > 0 ? {scene: list[i - 1].scene, frames: list[i - 1].frames, overlap} : undefined;
+};
+
 export const cuesFor = (doc: Doc): Cue[] => (doc.brief.captions?.enabled === false ? [] : captionCues(doc));
 
 /** Asset ids a scene's picture needs. */
@@ -33,16 +42,20 @@ export const sliceScene = (doc: Doc, sceneId: string) => {
   const cues = cuesFor(doc).filter((c) => c.end > start && c.start < start + length)
     .map((c) => ({text: c.text, start: round(Math.max(0, c.start - start)), end: round(Math.min(length, c.end - start))}))
     .filter((c) => c.end > c.start);
-  const ids = pictureAssets(doc, scene);
+  const under = crossfadeInto(doc, sceneId);
+  const ids = [...new Set([...pictureAssets(doc, scene), ...(under ? pictureAssets(doc, under.scene) : [])])].sort();
+  /** A scene without anything that only changes its sound. */
+  const silent = (s: Scene) => ({
+    ...s,
+    ...(s.transitionIn ? {transitionIn: (({audio, ...picture}) => picture)(s.transitionIn)} : {}),
+    layers: (s.layers ?? []).map(({volume, muted, fadeIn, fadeOut, ...layer}) => layer),
+    narration: (s.narration ?? []).map(({id, text, at, seconds}) => ({id, text, at, seconds})),
+  });
   const slice: Doc = {
     brief: {style: doc.brief.style, captions: doc.brief.captions, brand: doc.brief.brand ?? {}},
     assets: doc.assets.filter((a) => ids.includes(a.id)).map(({id, kind, file, sha256, width, height}) => ({id, kind, file, sha256, width, height})),
-    timeline: {fps: doc.timeline.fps, scenes: [{
-      ...scene,
-      layers: (scene.layers ?? []).map(({volume, muted, fadeIn, fadeOut, ...layer}) => layer),
-      narration: (scene.narration ?? []).map(({id, text, at, seconds}) => ({id, text, at, seconds})),
-    }]},
+    timeline: {fps: doc.timeline.fps, scenes: [silent(scene)]},
     audio: {},
   };
-  return {doc: slice, cues, frames};
+  return {doc: slice, cues, frames, ...(under ? {outgoing: {scene: silent(under.scene), frames: under.frames}} : {})};
 };
