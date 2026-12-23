@@ -51,7 +51,12 @@ export const configure = async (env = process.env, {hosted} = {}) => {
   return {...config, hosted};
 };
 
-export const createApiServer = (config, {engine, modules = defaultModules(), uiDir} = {}) => {
+/**
+ * `uiDir` serves a client application's built files from this origin. `extension(context)` answers paths under
+ * /api/x/ after the same host, sign-in and CSRF checks; returning undefined means "not found". It must do its
+ * own role checks for anything more than reading or editing projects.
+ */
+export const createApiServer = (config, {engine, modules = defaultModules(), uiDir, extension} = {}) => {
   const {hosted, limits, csrfKey} = config;
   const localEngine = hosted ? null : engine ?? createEngine();
   const sign = (...parts) => createHmac('sha256', csrfKey).update(parts.join('\0')).digest('base64url');
@@ -104,6 +109,12 @@ export const createApiServer = (config, {engine, modules = defaultModules(), uiD
       }
       // The tenant comes only from the authenticated identity.
       const tenantEngine = hosted ? await hosted.engineFor(user.tenantId) : localEngine;
+      if (extension && url.pathname.startsWith('/api/x/')) {
+        const result = await extension({req, res, url, user, csrf, canWrite, engine: tenantEngine});
+        if (res.headersSent) return undefined;
+        if (result === undefined) fail('NOT_FOUND', 'no such endpoint');
+        return sendJson(res, 200, result);
+      }
       await handleApi({
         req, res, url, user, csrf, canWrite, modules, limits, env: config.env, mode: config.mode, hosted: !!hosted,
         engine: tenantEngine, entitlements: hosted?.entitlements, startWorkers: hosted?.startWorkers !== false,
