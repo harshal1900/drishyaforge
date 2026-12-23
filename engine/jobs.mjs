@@ -68,7 +68,8 @@ export const cancelJob = (projectDir, id) => {
   if (FINISHED.includes(job.state)) return job;
   const next = updateJob(projectDir, id, {state: 'cancelled'});
   // The worker leads its own process group, so the signal reaches the browser and ffmpeg it started.
-  if (next.pid) {
+  // A job run inside this process stops through its own abort signal; on Windows the signal would end the process.
+  if (next.pid && next.pid !== process.pid) {
     try { process.kill(process.platform === 'win32' ? next.pid : -next.pid, 'SIGTERM'); } catch { /* already gone */ }
   }
   return next;

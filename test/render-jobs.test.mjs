@@ -49,6 +49,7 @@ test('processes changing one job at once lose no change', async (t) => {
 
 test('a cancelled job stays cancelled and its render is stopped', async (t) => {
   const dir = temp(t), id = queue(dir);
+  const kill = t.mock.method(process, 'kill');
   let stopped;
   const job = await runJob(dir, id, {env: {}, render: async ({onProgress, signal}) => {
     cancelJob(dir, id);
@@ -58,6 +59,7 @@ test('a cancelled job stays cancelled and its render is stopped', async (t) => {
   }});
   assert.equal(job.state, 'cancelled');
   assert.equal(stopped, true);
+  assert.equal(kill.mock.calls.filter((c) => c.arguments[1] === 'SIGTERM').length, 0, 'the running process is never signalled');
   assert.equal(updateJob(dir, id, {state: 'running'}).state, 'cancelled');
 });
 
