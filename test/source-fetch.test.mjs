@@ -26,6 +26,13 @@ test('page text drops scripts and comments and decodes entities', () => {
   assert.deepEqual(pageText(PAGE), {title: 'Bakery & hours', text: 'The bakery opens at 6 every morning.'});
 });
 
+test('a hostile page is read in reasonable time and unknown entities stay as written', () => {
+  const started = Date.now();
+  for (const page of ['<a'.repeat(500_000), '<p '.repeat(300_000), '<title'.repeat(150_000) + '>']) pageText(page);
+  assert.ok(Date.now() - started < 5000);
+  assert.equal(pageText('<p>&constructor; &toString; &AMP;</p>').text, '&constructor; &toString; &');
+});
+
 test('a named source is read and backs the claim; the command line can ask for it', async (t) => {
   const {root, engine, id, asked} = setup(t);
   const report = await engine.checkResearch(id, request);
