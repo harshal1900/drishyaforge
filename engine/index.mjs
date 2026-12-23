@@ -4,6 +4,7 @@ import {cancelJob, createJob, listJobs, readJob, startWorker} from './jobs.mjs';
 import {openStore} from './store.mjs';
 import {CLIENT_OPERATIONS} from './ops.mjs';
 import {ANIMATIONS, DELIVERIES, EngineError, FORMATS, GENRES, LAYER_TYPES, NARRATION_MODES, SCHEMA_VERSION, SHOT_ROLES, STYLES, TRANSITIONS} from './schema.mjs';
+import {editingCapabilities} from './editing.mjs';
 import {ws} from '../scripts/lib/workspace.mjs';
 
 export {EngineError} from './schema.mjs';
@@ -26,7 +27,7 @@ export const createEngine = ({dir = ws('projects'), deps = {}} = {}) => {
   return {
     capabilities: () => ({
       schemaVersion: SCHEMA_VERSION, formats: FORMATS, genres: GENRES, styles: STYLES, layerTypes: LAYER_TYPES, shotRoles: SHOT_ROLES,
-      transitions: TRANSITIONS, animations: ANIMATIONS, narrationModes: NARRATION_MODES, deliveries: DELIVERIES, operations: CLIENT_OPERATIONS,
+      transitions: TRANSITIONS, animations: ANIMATIONS, narrationModes: NARRATION_MODES, deliveries: DELIVERIES, operations: CLIENT_OPERATIONS, ...editingCapabilities(),
     }),
     createProject: (input) => store.create(input),
     listProjects: (options) => store.list(options),

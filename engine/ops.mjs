@@ -1,6 +1,7 @@
 // Every change to a project is a list of these small operations, so a proposal can be shown before it is
 // applied, and a person, an agent and an application edit in exactly the same way. Source files are never touched.
-import {assertValid, EngineError} from './schema.mjs';
+import {assertValid, EngineError, FORMATS} from './schema.mjs';
+import {STYLED_LAYER_TYPES} from './style.mjs';
 import {sourceRange} from './timing.mjs';
 
 const round = (t) => Math.round(t * 1000) / 1000;
@@ -17,6 +18,10 @@ const itemAt = (list, id, what) => {
   return index;
 };
 const insert = (list, item, index) => list.splice(index === undefined ? list.length : Math.max(0, Math.min(list.length, index)), 0, item);
+const layerAt = (doc, sceneId, layerId) => {
+  const {scene} = sceneAt(doc, sceneId);
+  return {scene, layer: (scene.layers ?? [])[itemAt(scene.layers ?? [], layerId, 'layer')]};
+};
 const FORBIDDEN = new Set(['__proto__', 'constructor', 'prototype']);
 /** Shallow merge of a patch; `null` removes a key. The id cannot change. */
 const patch = (target, changes) => {
@@ -24,6 +29,14 @@ const patch = (target, changes) => {
     if (key === 'id' || FORBIDDEN.has(key)) continue;
     if (value === null) delete target[key]; else target[key] = value;
   }
+};
+/** Merges into a nested object, dropping it when nothing is left in it. */
+const patchChild = (parent, key, changes) => {
+  if (changes === null) { delete parent[key]; return; }
+  if (changes === undefined) return;
+  const next = {...parent[key]};
+  patch(next, changes);
+  if (Object.keys(next).length) parent[key] = next; else delete parent[key];
 };
 /** Returns ids that are free in the document, remembering the ones already handed out. */
 const idMaker = (doc) => {
@@ -217,6 +230,62 @@ export const OPERATIONS = {
     patch(segment, changes);
     // Word timings describe the old text or times, and captions would keep reading them.
     delete segment.words;
+  },
+  setTextStyle: (doc, {sceneId, layerId, style}) => {
+    const {layer} = layerAt(doc, sceneId, layerId);
+    if (!STYLED_LAYER_TYPES.includes(layer.type)) fail(`a ${layer.type} layer has no type settings`);
+    if (style === undefined) fail('give style, or null to clear it');
+    patchChild(layer, 'style', style);
+  },
+  setCaptionStyle: (doc, {changes}) => patchChild(doc.brief, 'captions', changes ?? fail('give changes')),
+  /** Position, size, angle and cropping. With `format`, only that shape changes. */
+  setTransform: (doc, {sceneId, layerId, format, ...changes}) => {
+    const {layer} = layerAt(doc, sceneId, layerId);
+    const allowed = format === undefined ? ['box', 'crop', 'focus', 'scale', 'rotation', 'opacity', 'fit'] : ['box', 'crop', 'focus', 'scale', 'rotation'];
+    const extra = Object.keys(changes).find((k) => !allowed.includes(k));
+    if (extra) fail(`"${extra}" cannot be set here`);
+    if (format === undefined) return patch(layer, changes);
+    if (!FORMATS.includes(format)) fail(`unknown format "${format}"`);
+    const formats = {...layer.formats};
+    patchChild(formats, format, changes);
+    if (Object.keys(formats).length) layer.formats = formats; else delete layer.formats;
+  },
+  /** Holds the picture the clip shows `at` seconds into the scene; `null` plays it again. */
+  freezeFrame: (doc, {sceneId, layerId, at}) => {
+    const {scene, layer} = layerAt(doc, sceneId, layerId);
+    if (layer.type !== 'video') fail('only a video layer can be frozen');
+    if (at === null) { delete layer.freezeAt; return; }
+    const start = layer.at ?? 0;
+    const end = start + (layer.duration ?? scene.duration - start);
+    if (!(Number.isFinite(at) && at >= start && at <= end)) fail(`choose a time while the clip is shown, ${start} to ${round(end)}`);
+    layer.freezeAt = round((layer.in ?? 0) + (at - start) * (layer.speed ?? 1));
+  },
+  setZoom: (doc, {sceneId, layerId, keys}) => {
+    const {layer} = layerAt(doc, sceneId, layerId);
+    if (!['video', 'image', 'logo'].includes(layer.type)) fail('zoom keys apply to pictures and clips');
+    if (keys === null || (Array.isArray(keys) && !keys.length)) delete layer.zoom;
+    else if (Array.isArray(keys)) layer.zoom = structuredClone(keys);
+    else fail('keys must be a list, or null');
+  },
+  /** Changes only what is given in `enter` and `exit`; `null` removes that animation. */
+  setAnimation: (doc, {sceneId, layerId, enter, exit}) => {
+    const {layer} = layerAt(doc, sceneId, layerId);
+    if (enter === undefined && exit === undefined) fail('give enter or exit');
+    for (const [key, changes] of [['enter', enter], ['exit', exit]]) {
+      patchChild(layer, key, changes);
+      if (layer[key] && !layer[key].type) fail(`${key} needs a type`);
+    }
+  },
+  setTransition: (doc, {sceneId, type, seconds, audio}) => {
+    const {scene} = sceneAt(doc, sceneId);
+    if (type === null || type === 'cut') { delete scene.transitionIn; return; }
+    if (type === undefined && !scene.transitionIn) fail('give a transition type');
+    patchChild(scene, 'transitionIn', Object.fromEntries(Object.entries({type, seconds, audio}).filter(([, v]) => v !== undefined)));
+  },
+  setExport: (doc, {resolution, fps}) => {
+    if (resolution === undefined && fps === undefined) fail('give resolution or fps');
+    if (resolution !== undefined) patchChild(doc.brief, 'export', {resolution});
+    if (fps !== undefined) doc.timeline.fps = fps;
   },
   addAsset: (doc, {asset}) => {
     if (doc.assets.some((a) => a.id === asset.id)) fail(`asset "${asset.id}" already exists`);
