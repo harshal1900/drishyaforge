@@ -103,3 +103,8 @@ Add `piper` to `DRISHYAFORGE_VOICE_PROVIDERS`, set `DRISHYAFORGE_PIPER_BIN` to t
 ## Local recognition and alignment
 
 `DRISHYAFORGE_WHISPER_BIN` and `DRISHYAFORGE_WHISPER_MODEL` point at whisper.cpp's `whisper-cli` and a model; input is a 16 kHz WAV and each word keeps a confidence. `DRISHYAFORGE_MFA_BIN` and `DRISHYAFORGE_MFA_MODELS` (`{"hi": {"dictionary": "…", "acoustic": "…"}}`) align known text with Montreal Forced Aligner, which gives no scores. Neither has been run here.
+
+## Your own expressive voice, and listening tools
+
+- `DRISHYAFORGE_EXPRESSIVE_MODULE` (absolute path) with `DRISHYAFORGE_EXPRESSIVE_ENABLED_BY` (your name): a module whose default export is `{id, local: true, languages, deliveries, synthesize(request) -> {file: WAV}}`. It runs as your code with your permissions. It is used for narration only for the languages it lists, after the services in `DRISHYAFORGE_VOICE_PROVIDERS` unless named there.
+- `DRISHYAFORGE_WHISPER_BIN` and `DRISHYAFORGE_WHISPER_MODEL` enable `df transcribeLocal`; `DRISHYAFORGE_MFA_BIN` and `DRISHYAFORGE_MFA_MODELS` (`{"en":{"dictionary":"…","acoustic":"…"}}`) enable `df alignLocal`. Nothing is installed or downloaded for you, and none of these has been run against real audio here.
