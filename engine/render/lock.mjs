@@ -27,6 +27,9 @@ const contend = (dir, name) => {
     return null;
   };
 };
+/** One try, without waiting: the release function, or null when someone else holds `name`. */
+export const tryAcquire = (dir, name) => contend(dir, name)();
+
 // Uneven waits, so two that arrived together do not keep colliding.
 const jitter = (delayMs) => delayMs * (0.5 + Math.random());
 

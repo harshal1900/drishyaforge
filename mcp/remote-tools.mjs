@@ -3,6 +3,7 @@
 import path from 'node:path';
 import {createEngine} from '../engine/index.mjs';
 import {EngineError} from '../engine/schema.mjs';
+import {limitsFromEnv, REMOTE_LIMITS} from '../engine/limits.mjs';
 
 export const SCOPES = ['df:read', 'df:write', 'df:render'];
 export const scopeFor = (tool) => (['render_start', 'job_cancel', 'job_retry'].includes(tool.name) ? 'df:render' : tool.annotations?.readOnlyHint ? 'df:read' : 'df:write');
@@ -31,7 +32,7 @@ export const LOCAL_ONLY = {
 export const tenantEngines = (tenantsDir, options = {}) => {
   const engines = new Map();
   return (tenant) => {
-    if (!engines.has(tenant)) engines.set(tenant, createEngine({...options, dir: path.join(tenantsDir, tenant, 'projects'), localVoiceOnly: true}));
+    if (!engines.has(tenant)) engines.set(tenant, createEngine({limits: limitsFromEnv(process.env, REMOTE_LIMITS), ...options, dir: path.join(tenantsDir, tenant, 'projects'), localVoiceOnly: true}));
     return engines.get(tenant);
   };
 };

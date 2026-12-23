@@ -8,6 +8,7 @@ import {creditsText} from '../assets/rights.mjs';
 import {planRenderAudio} from '../audio/render-plan.mjs';
 import {chapterManifest} from '../chapters.mjs';
 import {layoutNarration} from '../narration-layout.mjs';
+import {checkDisk, MIN_FREE_BYTES} from '../limits.mjs';
 import {canvasSize, outputSettings, PREVIEW_SCALE, renderScale} from '../output.mjs';
 import {cinematicProblems} from '../rig-stage.mjs';
 import {cuesFor, sceneFrames, sliceScene, totalFrames} from '../../src/timeline/plan.ts';
@@ -86,6 +87,7 @@ export const render = async (options, deps = {}) => {
     check();
     mkdirSync(cacheDir, {recursive: true});
     mkdirSync(outDir, {recursive: true});
+    checkDisk(cacheDir, {need: Number(process.env.DRISHYAFORGE_MIN_FREE_BYTES ?? MIN_FREE_BYTES), free: d.freeBytes});
     clearWorkDirs(cacheDir);
     workDir = mkdtempSync(path.join(cacheDir, `render-${process.pid}-`));
     const stageDir = path.join(workDir, 'public');
