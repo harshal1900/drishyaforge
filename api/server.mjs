@@ -16,7 +16,7 @@ const STATIC = {'/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['ap
 const LOOPBACK = ['127.0.0.1', 'localhost', '::1'];
 const STATUS = {
   NOT_FOUND: 404, REVISION_CONFLICT: 409, STALE_APPROVAL: 409, NOTHING_TO_APPROVE: 409, APPROVAL_REQUIRED: 409, CONSENT_REQUIRED: 409,
-  UNAUTHENTICATED: 401, FORBIDDEN: 403, QUOTA_EXCEEDED: 402, PAYLOAD_TOO_LARGE: 413, UNSUPPORTED_TYPE: 415, BAD_MEDIA: 415,
+  UNAUTHENTICATED: 401, FORBIDDEN: 403, QUOTA_EXCEEDED: 402, NOT_ENTITLED: 403, RATE_LIMITED: 429, PAYLOAD_TOO_LARGE: 413, UNSUPPORTED_TYPE: 415, BAD_MEDIA: 415,
   BUSY: 429, PLANNER_FAILED: 502, UNAVAILABLE: 501,
 };
 const WRITERS = ['owner', 'admin', 'editor'];
@@ -55,8 +55,10 @@ export const configure = async (env = process.env, {hosted} = {}) => {
  * `uiDir` serves a client application's built files from this origin. `extension(context)` answers paths under
  * /api/x/ after the same host, sign-in and CSRF checks; returning undefined means "not found". It must do its
  * own role checks for anything more than reading or editing projects.
+ * `webhook(context)` answers paths under /api/hooks/ for machine callers. No sign-in, session or CSRF check is
+ * made there, so it must verify each request itself (for example a signature over the raw body) and bound its size.
  */
-export const createApiServer = (config, {engine, modules = defaultModules(), uiDir, extension} = {}) => {
+export const createApiServer = (config, {engine, modules = defaultModules(), uiDir, extension, webhook} = {}) => {
   const {hosted, limits, csrfKey} = config;
   const localEngine = hosted ? null : engine ?? createEngine();
   const sign = (...parts) => createHmac('sha256', csrfKey).update(parts.join('\0')).digest('base64url');
@@ -89,9 +91,19 @@ export const createApiServer = (config, {engine, modules = defaultModules(), uiD
         return res.end(req.method === 'HEAD' ? undefined : content);
       }
 
+      if (webhook && url.pathname.startsWith('/api/hooks/')) {
+        const result = await webhook({req, res, url});
+        if (res.headersSent) return undefined;
+        if (result === undefined) fail('NOT_FOUND', 'no such endpoint');
+        return sendJson(res, 200, result);
+      }
+
       let user = {tenantId: 'local', userId: 'local', role: 'owner'};
       if (hosted) {
-        const found = await Promise.resolve().then(() => hosted.authenticate(req)).catch(() => null);
+        const found = await Promise.resolve().then(() => hosted.authenticate(req)).catch((error) => {
+          if (error?.code === 'RATE_LIMITED') throw error; // otherwise a throttled caller is told only to sign in
+          return null;
+        });
         if (!found?.tenantId || !found.userId) fail('UNAUTHENTICATED', 'sign in to continue');
         user = {tenantId: found.tenantId, userId: found.userId, role: found.role};
       }
@@ -118,6 +130,7 @@ export const createApiServer = (config, {engine, modules = defaultModules(), uiD
       await handleApi({
         req, res, url, user, csrf, canWrite, modules, limits, env: config.env, mode: config.mode, hosted: !!hosted,
         engine: tenantEngine, entitlements: hosted?.entitlements, startWorkers: hosted?.startWorkers !== false,
+        recordDownload: hosted?.recordDownload,
         plan: hosted?.plan && ((projectId, request, options) => hosted.plan(user.tenantId, projectId, request, options)),
       });
     } catch (error) {

@@ -9,6 +9,7 @@
     "./api": "./api/server.mjs",
     "./brain": "./engine/brain/index.mjs",
     "./assets": "./engine/assets/index.mjs",
+    "./http": "./api/http.mjs",
     "./jobs": "./engine/jobs.mjs",
     "./schema": "./engine/schema.mjs",
     "./store": "./engine/store.mjs",

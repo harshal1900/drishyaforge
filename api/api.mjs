@@ -281,7 +281,10 @@ export const ROUTES = [
   }),
   route('GET', `projects/${P}/jobs/${P}/files/${P}`, async (ctx, id, jobId, name) => {
     const file = ctx.engine.artifactPath(id, jobId, name);
-    await sendFile(ctx.req, ctx.res, confined(ctx.engine.projectDir(id), file), {download: ctx.url.searchParams.get('download') === '1'});
+    const target = confined(ctx.engine.projectDir(id), file);
+    // For metering. The size is of the whole file, even when only a range of it is requested.
+    await ctx.recordDownload?.(ctx.user, {projectId: id, jobId, name, bytes: target.size, range: ctx.req.headers.range ?? null});
+    await sendFile(ctx.req, ctx.res, target, {download: ctx.url.searchParams.get('download') === '1'});
   }),
   route('POST', `projects/${P}/approvals`, async (ctx, id) => {
     const {kind, revision, hash, by, confirm} = await body(ctx, {kind: 'string', revision: 'integer', hash: 'string', 'by?': 'string', confirm: 'boolean'});

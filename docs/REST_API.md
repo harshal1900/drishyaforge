@@ -140,3 +140,9 @@ createApiServer(config, {uiDir, extension}).listen(config.port, config.host);
 **Extension routes.** `extension({req, res, url, user, csrf, canWrite, engine})` answers paths under `/api/x/`, after the host, sign-in, CSRF and write-role checks. It returns a JSON value, returns `undefined` for 404, or writes `res` itself. Anything needing more than "may edit projects" it must check itself.
 
 The engine provides no accounts, storage service or security review of a deployment. Those are the embedding application's job.
+
+## Hooks for an embedding application
+
+- `webhook(context)` answers `/api/hooks/...` with no sign-in, session or CSRF check. It must verify every request itself and limit the body it reads.
+- `hosted.recordDownload(user, {projectId, jobId, name, bytes, range})` is called before a render file is sent.
+- `RATE_LIMITED` answers 429 and `NOT_ENTITLED` answers 403, including a rate limit raised during sign-in.
