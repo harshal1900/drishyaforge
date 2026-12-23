@@ -13,7 +13,7 @@ const filesUnder = (target) => (!existsSync(target) ? [] : statSync(target).isDi
   ? readdirSync(target).sort().flatMap((f) => filesUnder(path.join(target, f))) : [target]);
 
 /** Only what draws a timeline picture: an edit to the episode templates does not throw these scenes away. */
-export const ENGINE_SOURCES = ['src/timeline', 'src/characters', 'src/studio/dialogue.ts', 'characters', 'config/studio.json', 'engine/timing.mjs', 'engine/style.mjs', 'engine/render/heavy.mjs', 'engine/render/audio.mjs', 'src/index.ts', 'src/Root.tsx', 'package-lock.json'];
+export const ENGINE_SOURCES = ['src/timeline', 'src/characters', 'src/studio/dialogue.ts', 'characters', 'config/studio.json', 'engine/timing.mjs', 'engine/style.mjs', 'engine/output.mjs', 'engine/render/heavy.mjs', 'engine/render/audio.mjs', 'src/index.ts', 'src/Root.tsx', 'package-lock.json'];
 export const engineHash = (base = root, sources = ENGINE_SOURCES, platform = `${process.platform}-${process.arch}`) => {
   // Installed fonts and the browser differ between systems, so a copied cache is not taken as this machine's.
   const hash = createHash('sha256').update(platform).update('\0');

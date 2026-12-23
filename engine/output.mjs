@@ -8,8 +8,13 @@ const canvases = () => JSON.parse(readFileSync(new URL('../config/studio.json', 
 /** A document may give one frame shape its own size; layout follows it. */
 export const canvasSize = (format, doc) => doc?.brief?.export?.sizes?.[format] ?? canvases()[format];
 export const renderScale = (doc, quality = 'final') => (quality === 'preview' ? PREVIEW_SCALE : resolutionScale(doc.brief.export?.resolution));
+/** H.264 needs even sides. The renderer narrows the canvas until they are (as Remotion does), stills included. */
+export const evenCanvas = ({width, height}, scale) => {
+  const even = (side) => { while (Math.round(side * scale) % 2) side--; return side; };
+  return {width: even(width), height: even(height)};
+};
 export const outputSettings = (doc, format, quality = 'final') => {
-  const {width, height} = canvasSize(format, doc), scale = renderScale(doc, quality);
+  const scale = renderScale(doc, quality), {width, height} = evenCanvas(canvasSize(format, doc), scale);
   return {width: Math.round(width * scale), height: Math.round(height * scale), fps: doc.timeline.fps, resolution: doc.brief.export?.resolution ?? '1080p'};
 };
 export const resolutionPresets = () => RESOLUTIONS.map(({id, label, scale}) => ({id, label, sizes: Object.fromEntries(Object.entries(canvases()).map(([format, c]) => [format, {width: Math.round(c.width * scale), height: Math.round(c.height * scale)}]))}));

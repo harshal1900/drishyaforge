@@ -25,13 +25,16 @@ export const runJob = async (projectDir, id, {render, env = process.env} = {}) =
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => controller.abort());
   try {
     const record = JSON.parse(readFileSync(path.join(projectDir, 'revisions', `${String(job.revision).padStart(6, '0')}.json`), 'utf8'));
-    updateJob(projectDir, id, {state: 'running', startedAt: new Date().toISOString(), pid: process.pid});
+    const claimed = updateJob(projectDir, id, {state: 'running', startedAt: new Date().toISOString(), pid: process.pid});
+    if (claimed.state !== 'running') return claimed; // cancelled before it began
     render ??= (await import('./render/index.mjs')).render;
     const localVoiceOnly = await outsideVoicesRefused(job, record.doc, env);
     const artifacts = await render({
       ...(localVoiceOnly ? {localVoiceOnly} : {}),
       projectDir, doc: record.doc, formats: job.formats, quality: job.quality, outDir: path.join(projectDir, 'exports', id),
-      signal: controller.signal, onProgress: (progress) => updateJob(projectDir, id, {progress}),
+      signal: controller.signal,
+      // A cancellation whose signal never arrived is still noticed in the record.
+      onProgress: (progress) => { if (updateJob(projectDir, id, {progress}).state === 'cancelled') controller.abort(); },
     });
     return updateJob(projectDir, id, controller.signal.aborted ? {state: 'cancelled'} : {state: 'done', artifacts});
   } catch (error) {

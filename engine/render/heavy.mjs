@@ -5,6 +5,7 @@ import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import path from 'node:path';
 import {root, ws} from '../../scripts/lib/workspace.mjs';
+import {evenCanvas} from '../output.mjs';
 import {EngineError} from '../schema.mjs';
 import {bundleKey, prepareBundle} from './bundle.mjs';
 
@@ -57,10 +58,15 @@ export const createRenderer = async ({publicDir, bundleDir, signal, concurrency,
 
   const common = {serveUrl, puppeteerInstance: browser, logLevel: 'error', timeoutInMilliseconds};
   const select = (props) => renderer.selectComposition({...common, id: `Timeline-${props.format}`, inputProps: props});
+  // The video and its poster are drawn on the same canvas, so their sizes agree at any scale.
+  const sized = async (props, scale) => {
+    const composition = await select(props);
+    return {...composition, ...evenCanvas(composition, scale)};
+  };
   return {
     async picture({props, output, scale, crf, onProgress}) {
       await renderer.renderMedia({
-        ...common, composition: await select(props), inputProps: props, outputLocation: output, codec: 'h264', muted: true, scale, crf,
+        ...common, composition: await sized(props, scale), inputProps: props, outputLocation: output, codec: 'h264', muted: true, scale, crf,
         concurrency: concurrency ?? null, cancelSignal, onProgress: ({progress}) => onProgress?.(progress),
       });
     },
@@ -68,7 +74,7 @@ export const createRenderer = async ({publicDir, bundleDir, signal, concurrency,
       await renderer.renderMedia({...common, composition: await select(props), inputProps: props, outputLocation: output, codec: 'wav', enforceAudioTrack: true, concurrency: concurrency ?? null, cancelSignal});
     },
     async still({props, frame, output, scale}) {
-      await renderer.renderStill({...common, composition: await select(props), inputProps: props, frame, output, scale, imageFormat: 'png', cancelSignal});
+      await renderer.renderStill({...common, composition: await sized(props, scale), inputProps: props, frame, output, scale, imageFormat: 'png', cancelSignal});
     },
     close: async () => { signal.removeEventListener('abort', stop); await close(); },
   };

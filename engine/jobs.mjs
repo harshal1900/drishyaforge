@@ -5,6 +5,7 @@ import {randomBytes} from 'node:crypto';
 import {existsSync, readdirSync, readFileSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {acquireSync, alive} from './render/lock.mjs';
 import {EngineError, ID} from './schema.mjs';
 import {writeJson} from './store.mjs';
 
@@ -15,7 +16,6 @@ const jobFile = (projectDir, id) => {
   if (!ID.test(id ?? '')) throw new EngineError('NOT_FOUND', 'no such job');
   return path.join(projectDir, 'jobs', `${id}.json`);
 };
-const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
 
 export const readJob = (projectDir, id) => {
   const file = jobFile(projectDir, id);
@@ -30,13 +30,23 @@ export const listJobs = (projectDir) => {
   return readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => readJob(projectDir, f.slice(0, -5))).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 };
 
+/**
+ * Changes a job's record; `changes` is an object or a function of the record. The worker, the client that started it
+ * and a canceller are different processes, so the read and the write happen under one lock.
+ */
 export const updateJob = (projectDir, id, changes) => {
-  const {stale, ...job} = readJob(projectDir, id);
-  if (FINISHED.includes(job.state)) return job; // a finished job stays finished
-  const next = {...job, ...changes};
-  if (FINISHED.includes(next.state)) next.endedAt = new Date().toISOString();
-  writeJson(jobFile(projectDir, id), next);
-  return next;
+  readJob(projectDir, id); // a job that does not exist makes no lock file
+  const release = acquireSync(path.dirname(jobFile(projectDir, id)), id);
+  try {
+    const {stale, ...job} = readJob(projectDir, id);
+    if (FINISHED.includes(job.state)) return job; // a finished job stays finished
+    const next = {...job, ...(typeof changes === 'function' ? changes(job) : changes)};
+    if (FINISHED.includes(next.state)) next.endedAt = new Date().toISOString();
+    writeJson(jobFile(projectDir, id), next);
+    return next;
+  } finally {
+    release();
+  }
 };
 
 export const createJob = (projectDir, {projectId, revision, hash, formats, quality = 'preview', media}) => {
@@ -58,8 +68,8 @@ export const cancelJob = (projectDir, id) => {
   if (FINISHED.includes(job.state)) return job;
   const next = updateJob(projectDir, id, {state: 'cancelled'});
   // The worker leads its own process group, so the signal reaches the browser and ffmpeg it started.
-  if (job.pid) {
-    try { process.kill(process.platform === 'win32' ? job.pid : -job.pid, 'SIGTERM'); } catch { /* already gone */ }
+  if (next.pid) {
+    try { process.kill(process.platform === 'win32' ? next.pid : -next.pid, 'SIGTERM'); } catch { /* already gone */ }
   }
   return next;
 };
