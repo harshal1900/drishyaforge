@@ -18,7 +18,7 @@ You never write the document. You send operations; all apply or none do.
 | `addAudio` / `updateAudio` / `removeAudio` | `track, item` / `track, id, changes` / `track, id` |
 | `updateMix` | `changes` |
 | `setTranscript` | `assetId, segments[{start,end,text}], source?` |
-| `trimScene` / `duplicateScene` / `duplicateLayer` | `sceneId, from?, to?` / `sceneId, newId?, index?` / `sceneId, layerId, newId?, toSceneId?` |
+| `trimScene` / `duplicateScene` / `duplicateLayer` | `sceneId, from?, to?, allowRemoval?` (needed if narration would be lost) / `sceneId, newId?, index?` / `sceneId, layerId, newId?, toSceneId?` |
 | `updateNarration` / `updateTranscriptSegment` | `sceneId, lineId, changes` / `assetId, index, changes` |
 | `setTransform` | `sceneId, layerId, format?, box?, crop?, focus?, scale?, rotation?, opacity?, fit?` |
 | `setTextStyle` / `setCaptionStyle` | `sceneId, layerId, style` / `changes` |

@@ -1,5 +1,6 @@
 // Every change to a project is a list of these small operations, so a proposal can be shown before it is
 // applied, and a person, an agent and an application edit in exactly the same way. Source files are never touched.
+import {cutNarration, splitNarration, trimNarration} from './narration-edit.mjs';
 import {assertValid, EngineError, FORMATS} from './schema.mjs';
 import {STYLED_LAYER_TYPES} from './style.mjs';
 import {sourceRange} from './timing.mjs';
@@ -87,9 +88,9 @@ const split = (doc, sceneId, at, newId) => {
   second.duration = round(whole - at);
   second.layers = sliceLayers(scene.layers, whole, at, whole).map((l) => ({...l, id: `${l.id}-${second.id}`.slice(0, 64)}));
   scene.layers = sliceLayers(scene.layers, whole, 0, at);
-  const lines = (scene.narration ?? []).map((n) => ({...n}));
-  scene.narration = lines.filter((n) => (n.at ?? 0) < at);
-  second.narration = lines.filter((n) => (n.at ?? 0) >= at).map((n) => ({...n, at: round(n.at - at)}));
+  const lines = splitNarration(scene.narration, whole, at, {newId: (id) => `${id}-${second.id}`.slice(0, 64)});
+  scene.narration = lines.first;
+  second.narration = lines.second;
   doc.timeline.scenes.splice(index + 1, 0, second);
   return second;
 };
@@ -124,20 +125,13 @@ const speedRamp = (doc, {sceneId, from = 1, to, steps = 5}) => {
   }
 };
 
-/** Keeps only `from` to `to` seconds of a scene. Ids stay, and a narration line stays if it starts in that range. */
-const trim = (doc, {sceneId, from = 0, to}) => {
+/** Keeps only `from` to `to` seconds of a scene. Ids stay; narration is lost only with `allowRemoval`. */
+const trim = (doc, {sceneId, from = 0, to, allowRemoval = false}) => {
   const {scene} = sceneAt(doc, sceneId);
   const whole = scene.duration;
   const end = to ?? whole;
   if (!(Number.isFinite(from) && Number.isFinite(end) && from >= 0 && end <= whole + 0.001 && end - from >= 0.1)) fail(`trim needs 0 <= from < to <= ${whole}`);
-  let next = 0; // line start times follow the same rule as captions
-  const lines = (scene.narration ?? []).map((n, i, all) => {
-    const start = n.at ?? next;
-    const limit = all[i + 1]?.at ?? whole;
-    next = Math.min(limit, start + (n.seconds ?? Math.max(1, n.text.length / 15))) + (n.pauseAfter ?? 0);
-    return {line: n, start};
-  }).filter(({start}) => start >= from - 0.001 && start < end);
-  scene.narration = lines.map(({line, start}) => (from > 0 ? {...line, at: round(Math.max(0, start - from))} : line));
+  scene.narration = trimNarration(scene.narration, whole, from, end, {allowRemoval: allowRemoval === true}).lines;
   scene.layers = sliceLayers(scene.layers, whole, from, end);
   scene.duration = round(end - from);
 };
@@ -168,7 +162,6 @@ const cutRanges = (doc, {sceneId, layerId, ranges}) => {
     if (i) {
       piece.id = freshId(doc, `${scene.id}-cut${i}`);
       delete piece.transitionIn;
-      piece.narration = [];
     }
     piece.duration = duration;
     piece.layers = piece.layers.map((l) => {
@@ -180,6 +173,8 @@ const cutRanges = (doc, {sceneId, layerId, ranges}) => {
     }).filter(Boolean);
     return piece;
   });
+  const narration = cutNarration(scene.narration, scene.duration, scenes.map((s) => s.duration));
+  for (const [i, piece] of scenes.entries()) piece.narration = narration[i];
   doc.timeline.scenes.splice(index, 1, ...scenes);
 };
 

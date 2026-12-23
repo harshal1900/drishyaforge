@@ -99,7 +99,7 @@ test('duplicate, trim, narration and transcript operations', () => {
   const next = applyOps(doc, [
     {op: 'duplicateScene', sceneId: 's1'},
     {op: 'duplicateLayer', sceneId: 's2', layerId: 't2', toSceneId: 's3'},
-    {op: 'trimScene', sceneId: 's3', from: 1, to: 3},
+    {op: 'trimScene', sceneId: 's3', from: 1, to: 3, allowRemoval: true},
     {op: 'updateNarration', sceneId: 's2', lineId: 'n2', changes: {muted: true}},
     {op: 'updateTranscriptSegment', assetId: 'clip', index: 0, changes: {text: 'new'}},
   ]);

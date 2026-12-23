@@ -95,7 +95,7 @@ Every part of `context` is optional. `selection` may hold `sceneId`, `layerId`, 
 | `updateScene` | `sceneId`, `changes` | `title`, `role`, `duration`, `transitionIn` |
 | `setTransition` | `sceneId`, `type?`, `seconds?`, `audio?` | How this scene arrives; `type: null` or `"cut"` removes it |
 | `splitScene` | `sceneId`, `at`, `newId?` | Cut in two at `at` seconds into the scene |
-| `trimScene` | `sceneId`, `from?`, `to?` | Keep only that part of the scene; clip positions follow |
+| `trimScene` | `sceneId`, `from?`, `to?`, `allowRemoval?` | Keep only that part of the scene; clip positions follow. Refused if narration would be lost, unless `allowRemoval` is true |
 | `cutSourceRanges` | `sceneId`, `layerId`, `ranges: [{from, to}]` | Jump cuts, in source seconds |
 | `addLayer` | `sceneId`, `layer`, `index?` | Layers are drawn first to last |
 | `updateLayer` | `sceneId`, `layerId`, `changes` | See the fields below |

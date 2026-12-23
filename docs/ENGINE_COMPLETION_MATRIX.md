@@ -171,12 +171,12 @@ Requirement: Screening, TTS advisories, setup and doctor, documentation.
 
 ## Resume notes (2026-12-23)
 
-Merged from `df-engine/audio` (46 mock tests passed in the worker; not yet re-run or reviewed): measured-narration layout, narration edit helpers, per-line cache, timing import.
+Merged on `engine-completion`, mock tests only, no independent review yet. Rows above stay "open" until each ID is checked against the integrated code.
 
-Lead hooks still needed, so split, trim and cut are NOT fixed in the app yet:
-- `engine/ops.mjs`: call `splitNarration`, `trimNarration` and `cutNarration` from `engine/narration-edit.mjs` in split, trim and cutRanges.
-- `engine/index.mjs`: export `sourceTimeMap`, `toEditedTimes`, `unheardWords`, `alignWords`, `mouthCues`.
-- `engine/schema.mjs`: validate `brief.narration.hardTargetSeconds`.
-- Not done: direct-from-files mix rules in the timeline render path. Nothing stores or renders imported timings.
+- §3 and §8: custom frame sizes in scene slices and cache keys; cached bundle, sound and posters; narration lock; CPU and memory limits; stage metrics.
+- §6: measured-narration layout; split, trim and cut keep narration (trim needs `allowRemoval` to drop words); per-line narration cache; timing-file import; approximate mouth cues.
+- §7 and §11: Wikimedia Commons and Freesound adapters (API shapes unverified); strict SVG cleaner (path import only); optional ClamAV; catalogue tags and duplicate merge.
 
-Other worker branches to merge and review: `df-engine/render`, `df-engine/assets`.
+Known gaps: preview scaling of some custom sizes gives odd pixel sides; `updateJob` has a read-modify-write race; `engine/index.mjs` does not export the new timing helpers; `brief.narration.hardTargetSeconds` is not validated; timings are not stored or rendered; the direct-from-files mix is not ported; catalogue tagging is not in CLI or MCP.
+
+Not started: §4 genres and editing, §5 characters and animation, §9 plugins and remote MCP, §10 cloud, most of §6, §7 and §11, documentation updates, independent review.

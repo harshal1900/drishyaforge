@@ -306,6 +306,8 @@ const sceneInView = (doc, clause, context) => {
   return sceneTimes(doc).findIndex((t) => context.playheadSeconds >= t.start && context.playheadSeconds < t.end);
 };
 
+const NARRATION_TRIMMED = 'Narration in the removed time goes too. Check the words before applying.';
+
 /** "remove the first five seconds", for the whole video or for a named or selected scene. */
 const trimRule = (doc, clause, targets, notes) => {
   const match = clause.match(/\b(first|last|opening|final)\s+(\d+(?:\.\d+)?|[a-z]+)\s*-?\s*(?:seconds?|secs?|s)\b/i);
@@ -317,7 +319,8 @@ const trimRule = (doc, clause, targets, notes) => {
   if (ofScene) {
     const scene = doc.timeline.scenes[targets[0]];
     if (n > scene.duration - 0.1) return {question: `That scene is only ${scene.duration}s long. Should I remove the whole scene?`};
-    return {ops: [{op: 'trimScene', sceneId: scene.id, ...(front ? {from: n} : {to: round(scene.duration - n)})}]};
+    if (scene.narration?.length) notes.push(NARRATION_TRIMMED);
+    return {ops: [{op: 'trimScene', sceneId: scene.id, allowRemoval: true, ...(front ? {from: n} : {to: round(scene.duration - n)})}]};
   }
   const total = totalSeconds(doc);
   if (!(n < total - 0.1)) return {question: `The video is ${total}s long. How much should be removed?`};
@@ -325,8 +328,9 @@ const trimRule = (doc, clause, targets, notes) => {
   const ops = sceneTimes(doc).flatMap(({scene, start, end}) => {
     if (end <= lo + 0.001 || start >= hi - 0.001) return [];
     const left = round(front ? end - hi : lo - start);
+    if (scene.narration?.length && !notes.includes(NARRATION_TRIMMED)) notes.push(NARRATION_TRIMMED);
     if (left < 0.1) return [{op: 'removeScene', sceneId: scene.id}];
-    return [{op: 'trimScene', sceneId: scene.id, ...(front ? {from: round(hi - start)} : {to: left})}];
+    return [{op: 'trimScene', sceneId: scene.id, allowRemoval: true, ...(front ? {from: round(hi - start)} : {to: left})}];
   });
   // Music and effects are placed on the edited timeline, so they move with the cut.
   if (front) for (const track of ['music', 'sfx']) for (const item of doc.audio[track]) {

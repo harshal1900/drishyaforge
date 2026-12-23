@@ -27,7 +27,7 @@ Allowed operations: ${Object.keys(OPERATIONS).filter((name) => name !== 'addAsse
 Arguments: updateBrief{changes}, addScene{scene,index}, removeScene{sceneId}, moveScene{sceneId,index}, updateScene{sceneId,changes},
 splitScene{sceneId,at}, cutSourceRanges{sceneId,layerId,ranges:[{from,to}]}, addLayer{sceneId,layer,index}, updateLayer{sceneId,layerId,changes},
 removeLayer{sceneId,layerId}, moveLayer{sceneId,layerId,index}, setNarration{sceneId,lines}, addAudio{track,item}, updateAudio{track,id,changes},
-removeAudio{track,id}, updateMix{changes}, setTranscript{assetId,segments}, trimScene{sceneId,from,to},
+removeAudio{track,id}, updateMix{changes}, setTranscript{assetId,segments}, trimScene{sceneId,from,to,allowRemoval?},
 duplicateScene{sceneId,index}, duplicateLayer{sceneId,layerId,toSceneId}, updateNarration{sceneId,lineId,changes},
 updateTranscriptSegment{assetId,index,changes}.
 Layers take box, scale, rotation, opacity, volume, muted, fadeIn, fadeOut. brief.captions.size scales captions (0.5 to 2).

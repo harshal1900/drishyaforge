@@ -64,7 +64,7 @@ export const trimNarration = (lines = [], whole, from, to, {allowRemoval = false
     if (lost.length) removed.push({lineId: line.id, text: lost.map((w) => w.text).join(' ')});
     if (inside.length) place({text: inside.map((w) => w.text).join(' ')});
   }
-  if (removed.length && !allowRemoval) fail(`this trim would remove narration: ${removed.map((r) => `"${r.text}"`).join(', ')}`, removed.map((r) => ({path: r.lineId, message: r.text})));
+  if (removed.length && !allowRemoval) fail(`this trim would remove narration (set allowRemoval to accept): ${removed.map((r) => `"${r.text}"`).join(', ')}`, removed.map((r) => ({path: r.lineId, message: r.text})));
   return {lines: kept, removed};
 };
 
