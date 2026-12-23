@@ -28,6 +28,11 @@ Examples are in `integrations/mcp/`, all untested. Use absolute paths and set:
 | `render_start`, `job_status`, `job_list`, `job_cancel` | Renders as jobs |
 | `export_list` | Finished files and whether they match the current revision |
 | `revision_list`, `revision_restore` | History |
+| `provider_status` | Configured outside services, limits and spending; no keys |
+| `media_search`, `media_add` | Stock search with licences; import of one chosen result |
+| `media_estimate`, `media_generate`, `media_job` | Price first, then voice, music, sound effect, picture or video. A charged request needs `consent` and `maxUsd`; video is polled with `media_job` |
+
+Outside services are off until the person configures them ([PROVIDERS.md](PROVIDERS.md)). An agent passes `consent` and `maxUsd` only for what the person agreed to; the configured per-request and total limits apply whatever the agent passes.
 
 There is **no approve tool**. A person approves a preview in their own terminal or in an application built on the [REST API](REST_API.md); until then a final render returns `APPROVAL_REQUIRED`. The server never publishes or uploads.
 

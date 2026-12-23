@@ -53,7 +53,13 @@ All paths start with `/api/v1`. `:p` is a project id, `:j` a job id.
 | `GET /projects/:p/assets/:assetId/waveform?buckets=n` | | sound peaks ([Waveforms](#waveforms)) |
 | `GET /projects/:p/layout?format=f&time=t&revision=n` | | each layer's on-screen box ([Layer boxes](#layer-boxes-for-direct-manipulation)) |
 | `GET /projects/:p/jobs` | | render jobs |
-| `POST /projects/:p/jobs` | `{formats, quality, revision, confirm?}` | job; `final` needs `confirm: true` and an approved preview |
+| `POST /projects/:p/jobs` | `{formats, quality, revision, confirm?, mediaConsent?, maxMediaUsd?}` | job; `final` needs `confirm: true` and an approved preview. The two media fields matter only where customer credits are required ([providers](PROVIDERS.md)) |
+| `GET /providers` (local only), `GET /projects/:p/providers` | | configured outside services, limits, amount spent; no keys |
+| `POST /projects/:p/media/search` | `{query, provider?, kind?, limit?, consent?}` | stock results with their licences; downloads nothing |
+| `POST /projects/:p/media` | `{ref, consent?}` | downloads one search result and imports it: `{asset, revision, reused}` |
+| `POST /projects/:p/generate/estimate` | the generate body without `consent` and `maxUsd`, or `{kind: "narration"}` | `{estimatedUsd, provider, ...}`; sends nothing |
+| `POST /projects/:p/generate` | `{kind, prompt, provider?, seconds?, aspect?, instrumental?, loop?, voice?, delivery?, speed?, consent?, maxUsd?}` | the imported asset, or `{state: "pending", jobId}` for video. A charged request needs `consent` and `maxUsd` of at least the estimate |
+| `POST /projects/:p/generate/jobs/:jobId` | `{consent?}` | looks once at a pending video; imports it when finished |
 | `POST /projects/:p/jobs/:j/cancel`, `.../retry` | `{}` | job |
 | `GET /projects/:p/jobs/:j/files/:name?download=1` | | rendered file |
 | `POST /projects/:p/approvals` | `{kind, revision, hash, by?, confirm}` | project; needs a finished render of that revision |
