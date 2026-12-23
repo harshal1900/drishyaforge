@@ -1,0 +1,42 @@
+// Keeps each line the local voice has recorded, so only changed lines are recorded again, whatever scene or
+// position they move to. The key covers the text, voice settings, language, and the files that fix the model,
+// the voice package version and its settings.
+import {createHash} from 'node:crypto';
+import {constants, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync} from 'node:fs';
+import path from 'node:path';
+import {root} from '../../scripts/lib/workspace.mjs';
+
+const VOICE_FILES = ['tts/narrate.mjs', 'tts/package.json', 'tts/package-lock.json', 'config/voice.json'];
+
+export const localVoiceHash = (base = root) => {
+  const hash = createHash('sha256');
+  for (const name of VOICE_FILES) {
+    const file = path.join(base, name);
+    hash.update(name).update('\0').update(existsSync(file) ? readFileSync(file) : '').update('\0');
+  }
+  return hash.digest('hex').slice(0, 16);
+};
+
+export const openLineCache = (dir, identity = localVoiceHash()) => {
+  const key = ({text, voice, speed, language}) => createHash('sha256').update(JSON.stringify([identity, language, voice, speed, text])).digest('hex').slice(0, 32);
+  const wav = (k) => path.join(dir, `${k}.wav`), note = (k) => path.join(dir, `${k}.json`);
+  return {
+    key,
+    /** {file, name, seconds} of a finished take, or null. */
+    get(line) {
+      const k = key(line);
+      if (!existsSync(note(k)) || !existsSync(wav(k))) return null;
+      const {seconds} = JSON.parse(readFileSync(note(k), 'utf8'));
+      return seconds > 0 ? {file: wav(k), name: `${k}.wav`, seconds} : null;
+    },
+    /** The note is written last, so a stopped run leaves nothing that looks finished. */
+    put(line, source, {file, ...take}) {
+      mkdirSync(dir, {recursive: true});
+      const k = key(line), partial = `${wav(k)}.${process.pid}.partial`;
+      copyFileSync(source, partial, constants.COPYFILE_FICLONE);
+      renameSync(partial, wav(k));
+      writeFileSync(note(k), JSON.stringify(take) + '\n');
+      return {file: wav(k), name: `${k}.wav`, seconds: take.seconds};
+    },
+  };
+};
