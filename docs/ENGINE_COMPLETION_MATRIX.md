@@ -1,168 +1,136 @@
 # Engine completion matrix
 
-Baseline: `8105923362e2daea753d7e506dc3707dcac50487`; current integrated public main: `b232d0004345b17250fc8ae04223a7d1cf47da88`. Contract: `engine/contracts.mjs` `1.1.0` (schema 1, additive defaults).
+Read from the code at `3c3c314` (2026-12-23), against §3–§11 of the Final Development Master Prompt. The original per-ID audit text is not available, and the prompt states requirements per section, not per ID. So each section lists its IDs as **not individually mappable** and tracks them by the prompt's bullets. Unless marked as a retained regression item, a section's original audit status is red/orange (section-level only).
 
-The original per-ID audit text is not in this repository or in the Final Development Master Prompt, which groups IDs by section. Each row carries its section-level requirement; no narrower per-ID meaning is inferred. `original audit status` is `red/orange (section-level)` unless the master prompt names a regression item. `runtime` is NOT RUN for every row; acceptance has not started. Code status means source implementation and wiring, not proof of rendered media quality.
+**Status:** complete = code, a real caller and a mock or unit test; partial; missing; conditional (needs an external service or platform the code cannot provide); blocked. "Complete" is about source and wiring only. **NOT RUN** marks what needs a real runtime, provider, browser or FFmpeg. Acceptance has not started for any row.
+
+Short names: `E` = `engine/index.mjs` `createEngine`, reached by `engine/cli.mjs`, `mcp/tools.mjs` and the REST API (`api/api.mjs`, `api/editorial.mjs`); `render` = `engine/render/index.mjs` `render`, run by `engine/worker.mjs`.
 
 ## §3 Core, project, output, validation
 
-Requirement: One core for legacy and timeline; continuity bible; bound approvals; custom sizes; reframing and caption layout; render QA.
+IDs (not individually mappable): ENG-06, ENG-09, ENG-10, OUT-05, OUT-08, OUT-09, OUT-13.
 
-| ID | Original audit status | Code status | Source files and symbols | Connected entry point | Checks run | Runtime NOT RUN | Acceptance status | Remaining conditions |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ENG-06 | red/orange (section-level) | open | | | | render, preview, legacy/timeline parity | not started | unified core adapter and migrations |
-| ENG-09 | red/orange (section-level) | open | | | | continuity bible validation | not started | cast/wardrobe/chapter consistency |
-| ENG-10 | red/orange (section-level) | partial | `engine/store.mjs`, `engine/contracts.mjs` `approvalBinding`/`approvalMatches` | `createEngine.approve`, `requestRender` | `npm test` 242 pass; typecheck | remote human approval, CSRF, stale binding | not started | bind exact output settings and artifact hashes; fail closed in remote mode |
-| OUT-05 | red/orange (section-level) | partial | `engine/schema.mjs` `brief.export.sizes`, `src/timeline/plan.ts` | `sliceScene`, `Timeline.timelineMetadata` | `test/timeline.test.mjs`, `test/timelineEditing.test.mjs` | real render at custom sizes | not started | carry size/fps/aspect into joins, posters and cache keys |
-| OUT-08 | red/orange (section-level) | partial | `src/timeline/boxes.ts`, `src/timeline/layout.ts` | layer boxes, caption layout | `test/media-layout.test.mjs`, `test/media-budget.test.mjs` | browser layout of Unicode/RTL/scaled layers | not started | content-aware reframing and deterministic font detection |
-| OUT-09 | red/orange (section-level) | open | | | | post-render ffprobe QA | not started | structured version-bound QA report in actual render job |
-| OUT-13 | red/orange (section-level) | partial | `engine/render/preflight.mjs`, `engine/output.mjs` | `requestRender`, `engine/cli.mjs` | `test/preflight.test.mjs`, `test/export-extras.test.mjs` | full export set | not started | MP4/H.264/AAC, SRT/VTT, stems, chapters, credits parity |
+| Requirement bullet | Status | Source and symbols | Entry point | Tests | Remaining | Acceptance |
+| --- | --- | --- | --- | --- | --- | --- |
+| One core for legacy episodes and timeline; versioned migrations; edit/propose/apply/diff/restore | partial | `engine/store.mjs` `openStore`; `engine/ops.mjs` `applyOps`, `diffDocuments`; `engine/contracts.mjs` `migrateDocument` | `E` | `test/editing.test.mjs`, `test/integration.test.mjs` | Legacy `scripts/video.mjs` is still a second pipeline with no adapter | not started |
+| Authored continuity bible, validated and linked to shots | missing | `engine/chapters.mjs` `chapterManifest` only lists what recurs | `render` | `test/export-extras.test.mjs` | `doc.continuity` is defaulted by `migrateDocument` but has no validation, operation or consistency check | not started |
+| Human approvals bound to revision, content and output settings; fail closed remotely; no self-approval | partial | `engine/store.mjs` `approve`; `engine/editorial-approval.mjs` `approveStoryboard`; `api/api.mjs` approvals route; `api/server.mjs` `configure` | CLI `approve`, REST | `test/api.test.mjs`, `test/integration.test.mjs` | Bound to content hash, not to chosen formats or quality: `approvalBinding`/`approvalMatches` have no caller | not started |
+| Custom dimensions reach segments, cache keys and manifest | complete | `src/timeline/plan.ts` `sliceScene`; `engine/output.mjs` `canvasSize`, `outputSettings` | `render` | `test/export-extras.test.mjs`, `test/render-cache.test.mjs` | Real frames at custom sizes NOT RUN | not started |
+| Content-aware reframing, safe areas, caption overlap, wrapping, Unicode and RTL fonts | partial | `src/timeline/layout.ts` `reframe`, `mediaGeometry`; `src/timeline/boxes.ts` | `render`, `layout_get` | `test/media-layout.test.mjs`, `test/timelineEditing.test.mjs` | Manual focus and per-format overrides only; no subject boxes, detector, RTL handling or bundled fonts. Browser layout NOT RUN | not started |
+| Post-render QA report bound to revision | partial | `engine/render/qa.mjs` `inspectRender` | `render` writes `qa.json` | `test/render-qa.test.mjs` | Asset, rights and package-hash checks not confirmed complete; real ffprobe NOT RUN | not started |
+| Export set: MP4, SRT/VTT, transcript, stems, posters, credits, chapters, manifest | complete | `render`; `engine/render/chapter-marks.mjs` `chapterMarks` | `E` `requestRender` | `test/render-jobs.test.mjs`, `test/export-extras.test.mjs` | Real encode NOT RUN | not started |
 
 ## §4 Genre production and editing
 
-Requirement: Templates, storyboard, tutorials, footage editing, B-roll, product video, planner, research, review loop.
+IDs (not individually mappable): VID-01–VID-11, EDT-09, EDT-11, EDT-12, EDT-13, EDT-14, EDT-16, AI-09–AI-13.
 
-| ID | Original audit status | Code status | Source files and symbols | Connected entry point | Checks run | Runtime NOT RUN | Acceptance status | Remaining conditions |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| VID-01 | red/orange (section-level) | partial | `engine/templates/index.mjs`, `engine/templates/builders.mjs` | `createProject`, `engine/ops.mjs` | `test/templates.test.mjs`, `test/creative.test.mjs` | template-driven storyboard | not started | genre/shot cadence and overrides |
-| VID-02 | red/orange (section-level) | partial | `engine/brain/offline.mjs`, `engine/schema.mjs` `storyboard` | `engine/brain/index.mjs` | `test/brain.test.mjs` | multi-shot storyboard authoring | not started | shots per speech line, diff/cost preview |
-| VID-03 | red/orange (section-level) | open | | | | Playwright capture integration | not started | user-authorized capture path, code fitting |
-| VID-04 | red/orange (section-level) | open | | | | PDF/presentation ingestion | not started | safe conversion path and unsupported-type docs |
-| VID-05 | red/orange (section-level) | partial | `engine/audio/cuts.mjs`, `engine/editing.mjs` | `engine/ops.mjs`, `engine/brain/editor.mjs` | `test/editing.test.mjs`, `test/timelineEditing.test.mjs` | transcript-aware footage edit | not started | word-safe cuts, source-to-edited time map |
-| VID-06 | red/orange (section-level) | open | | | | B-roll ranking and insertion | not started | semantic query plan and rights alternatives |
-| VID-07 | red/orange (section-level) | partial | `engine/templates/builders.mjs` | `generate` | `test/templates.test.mjs` | product/food marketing storyboard | not started | brand kit, hero/macro/action roles |
-| VID-08 | red/orange (section-level) | partial | `engine/brain/index.mjs`, `engine/brain/router.mjs` | `plan`, `proposeEdit` | `test/brain.test.mjs`, `test/router.test.mjs` | live AI planner | not started | source research provenance and citations |
-| VID-09 | red/orange (section-level) | open | | | | visual-frame adapter | not started | optional local analysis and explicit consent |
-| VID-10 | red/orange (section-level) | open | | | | post-render QA review loop | not started | scoped edits and human acceptance |
-| VID-11 | red/orange (section-level) | partial | `engine/brain/registry.mjs` | `capabilities` | `test/brain.test.mjs` | genre catalogue | not started | custom template registration and validation |
-| EDT-09 | red/orange (section-level) | partial | `engine/narration-edit.mjs`, `engine/editing.mjs` | `engine/ops.mjs` | `test/narration-edit.test.mjs` | split/trim with speech | not started | implicit narration starts and cut boundaries |
-| EDT-11 | red/orange (section-level) | partial | `engine/editing.mjs`, `src/timeline/motion.ts` | `engine/ops.mjs` | `test/editing.test.mjs` | smooth time remap | not started | continuous interpolation and pitch strategy |
-| EDT-12 | red/orange (section-level) | partial | `engine/schema.mjs` `l.grading`/`l.blend`/`l.mask` | `src/timeline/Layers.tsx` | `npm test` | compositing and grading render | not started | vector masks, LUTs, stabilization/reframe |
-| EDT-13 | red/orange (section-level) | partial | `engine/audio/cuts.mjs`, `engine/audio/plan.mjs` | `engine/audio/index.mjs` | `test/audio-planning.test.mjs` | segment audio continuity | not started | full source-to-edited audio alignment |
-| EDT-14 | red/orange (section-level) | partial | `src/timeline/Layers.tsx`, `engine/schema.mjs` `l.zoom` | `sliceScene` | `test/timelineEditing.test.mjs` | regression render | not started | trim/reorder/freeze/split/crop/rotate/zoom/crossfades/PIP/kinetic type regression |
-| EDT-16 | red/orange (section-level) | partial | `engine/audio/plan.mjs` | `mix` | `test/audio-planning.test.mjs` | beat-synced edit proposals | not started | local beat detector and markers |
-| AI-09 | red/orange (section-level) | partial | `engine/brain/validate.mjs` | `engine/ops.mjs` | `test/brain.test.mjs` | validated ops | not started | research citations and claim/evidence map |
-| AI-10 | red/orange (section-level) | partial | `engine/brain/router.mjs`, `engine/providers/budget.mjs` | `plan` | `test/router*.test.mjs` | cost/quality routing | not started | escalation and consent flow |
-| AI-11 | red/orange (section-level) | partial | `engine/brain/context.mjs` | `plan` | `test/brain.test.mjs` | cached context | not started | research provenance |
-| AI-12 | red/orange (section-level) | open | | | | frame analysis adapter | not started | minimization and external consent |
-| AI-13 | red/orange (section-level) | open | | | | QA review loop | not started | configured capable model and scoped edits |
+| Requirement bullet | Status | Source and symbols | Entry point | Tests | Remaining | Acceptance |
+| --- | --- | --- | --- | --- | --- | --- |
+| Editable genre templates with overrides and custom registration | complete | `engine/templates/index.mjs` `buildFromTemplate`, `listTemplates`; `engine/templates/registry.mjs` `checkTemplate` | `template_propose`, CLI `template` | `test/templates.test.mjs`, `test/creative.test.mjs` | Look unreviewed | not started |
+| Brief and storyboard with shots and cues, review and targeted revision | complete | `engine/editorial-storyboard.mjs` `planStoryboard`, `cueList`; `engine/editorial-revision.mjs` `proposeRevision`; `engine/ops.mjs` `setStoryboard` | `E` | `test/editorial-storyboard.test.mjs`, `test/editorial-revision.test.mjs` | Live model NOT RUN | not started |
+| Technical tutorials from real captures; presentation/PDF intake | partial | `engine/intake-capture.mjs` `planCapture`, `planFromCapture`; `engine/intake-slides.mjs` `readPresentation`, `planSlides` | `capture_plan`, `slides_propose` | `test/intake.test.mjs` | Slides give text, not rendered pages. Capture run (`capture/capture.mjs`) NOT RUN | not started |
+| Existing footage: word-safe cuts, source-to-edited time map, split/trim with speech | partial | `engine/audio/cuts.mjs` `proposeCutOps`; `engine/timing.mjs` `sourceTimeMap`; `engine/narration-edit.mjs` `trimNarration` | `cuts_propose`, `timemap_get` | `test/editing.test.mjs`, `test/narration-edit.test.mjs` | Segment audio continuity unverified on media (NOT RUN) | not started |
+| Smooth time remap with pitch strategy | partial | `engine/ops.mjs` `speedRamp` | `edit_apply` | `test/editing.test.mjs` | Still stepped, one clip, no narration | not started |
+| Masks, blend, adjustable grading, stabilisation | partial | `engine/schema.mjs` accepts `grading`, `blend`, `mask` objects; `src/timeline/Layers.tsx` draws `colorGrade` presets and circle/rounded masks | `render` | `test/timelineEditing.test.mjs` | The renderer ignores `grading`, `blend` and vector masks; no LUT or stabilisation | not started |
+| Regression: trim, reorder, freeze, split, crop, rotate, zoom, crossfades, PIP, kinetic type | complete | `engine/ops.mjs` `applyOps`; `src/timeline/Timeline.tsx` | `E` | `test/timelineEditing.test.mjs`, `test/timeline.test.mjs` | Picture NOT RUN | not started |
+| Intelligent B-roll without silent placeholders | complete | `engine/editorial-broll.mjs` `planBroll` | `broll_plan` | `test/editorial-research.test.mjs` | Held material only | not started |
+| Product/food marketing and variants | partial | `engine/templates/builders.mjs` `BUILDERS`; `engine/editorial-variants.mjs` `planVariant` | `variant_propose` | `test/templates.test.mjs`, `test/editorial-review.test.mjs` | Synthetic food motion is conditional on a video provider | not started |
+| AI planner over validated operations; routing, budgets, consent | complete | `engine/brain/index.mjs` `planRequest`; `engine/brain/router.mjs` `createRouter` | `plan_request`, CLI `plan` | `test/brain.test.mjs`, `test/router.test.mjs`, `test/router-money.test.mjs` | Real models NOT RUN | not started |
+| Source research with claim/evidence mapping | partial | `engine/editorial-research.mjs` `checkResearch`, `checkDocumentClaims` | `research_check` | `test/editorial-research.test.mjs` | Checks supplied sources; does not fetch or find them | not started |
+| Visual-frame analysis and post-render review loop | partial | `engine/editorial-review.mjs` `reviewRender`, `analyseFootage`, `ffmpegSampler`, `modelAnalyser` | `footage_review`, `footage_analyse` | `test/editorial-review.test.mjs` | Surfaces run local checks only; `ffmpegSampler` and `modelAnalyser` have no caller. NOT RUN | not started |
 
 ## §5 Characters and animation
 
-Requirement: Arbitrary cast, rigs, actor motion, speaker state, mouth cues, sets, camera (ANI-16 is a regression item).
+IDs (not individually mappable): ANI-01–ANI-15, ANI-17, ANI-18. ANI-16 is a retained regression item whose per-ID text is also unavailable.
 
-| ID | Original audit status | Code status | Source files and symbols | Connected entry point | Checks run | Runtime NOT RUN | Acceptance status | Remaining conditions |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| ANI-01 | red/orange (section-level) | partial | `engine/schema.mjs` `doc.cast`, `src/characters/Figure.tsx` | `validateDocument`, `sliceScene` | `npm test` | arbitrary cast rendering | not started | remove Pip/Moss-only assumptions from actors and planner |
-| ANI-02 | red/orange (section-level) | open | | | | rig import/validation | not started | open rig format, sprite atlases, anchors, safe decode |
-| ANI-03 | red/orange (section-level) | open | | | | reusable 2D rig runtime | not started | layered limbs, joint transforms, interpolation |
-| ANI-04 | red/orange (section-level) | partial | `engine/schema.mjs` `scene.actions`, `src/timeline/motion.ts` | `sliceScene` | `npm test` | actor movement | not started | entry/exit, walk, sit, reach, point, gaze, props |
-| ANI-05 | red/orange (section-level) | partial | `src/timeline/Layers.tsx`, `engine/schema.mjs` `scene.speakerId` | `sliceScene` | `test/templates.test.mjs` | speaker vs listener state | not started | independent reactions and overlapping/silence rules |
-| ANI-06 | red/orange (section-level) | open | | | | speech-to-mouth cues | not started | phoneme-viseme alignment and exact timebase |
-| ANI-07 | red/orange (section-level) | partial | `engine/schema.mjs` `scene.mouthCues`, `VISEME_SYLLABLES` | `validateDocument` | `test/word-timings.test.mjs` | mouth cue rendering | not started | actual aligned cues, approximate preview label |
-| ANI-08 | red/orange (section-level) | open | | | | reusable sets and depth | not started | backgrounds, foreground, props, lighting layers |
-| ANI-09 | red/orange (section-level) | partial | `engine/schema.mjs` `scene.camera`, `src/timeline/boxes.ts` | `sliceScene` | `test/media-budget.test.mjs` | virtual camera track | not started | wide/mid/close, pan/zoom/push, parallax, easing |
-| ANI-10 | red/orange (section-level) | open | | | | shot/action schema | not started | scene actions independent of dialogue lines |
-| ANI-11 | red/orange (section-level) | open | | | | scene/shot continuity | not started | actor/prop continuity across transitions |
-| ANI-12 | red/orange (section-level) | open | | | | wardrobe and variant consistency | not started | validated cast/wardrobe variants |
-| ANI-13 | red/orange (section-level) | open | | | | voice performance separation | not started | stable voice IDs and narrator separation |
-| ANI-14 | red/orange (section-level) | open | | | | idle/breath/blink channels | not started | deterministic state transitions |
-| ANI-15 | red/orange (section-level) | open | | | | prop contacts/interactions | not started | object anchors and action targets |
-| ANI-17 | red/orange (section-level) | open | | | | layered composition | not started | depth/lighting consistency across shots |
-| ANI-18 | red/orange (section-level) | open | | | | cinematic mode asset gating | not started | no placeholder stock backgrounds when assets absent |
+| Requirement bullet | Status | Source and symbols | Entry point | Tests | Remaining | Acceptance |
+| --- | --- | --- | --- | --- | --- | --- |
+| Arbitrary cast; unknown actors fail | complete | `engine/rig.mjs` `resolveActor`, `castProblems`; `engine/ops.mjs` `setCast` | `engine/schema.mjs` `validateDocument` | `test/rig.test.mjs`, `test/second-draft.test.mjs` | `pip`/`moss` remain the legacy default without a cast | not started |
+| 2D rig renderer, open data-only format, safe import | complete | `engine/rig.mjs` `validateRig`; `engine/rig-import.mjs` `importRig`; `engine/rig-pose.mjs` `solvePose`; `src/characters/Rig.tsx`, `src/characters/Actor.tsx` | `rig_propose`, `render` | `test/rig.test.mjs`, `test/rig-pose.test.mjs` | Picture NOT RUN | not started |
+| Actor movement, gestures, idle/blink, anchors, props | complete | `engine/rig-pose.mjs` `actorState`, `propState`, `blinkAt`; `engine/rig.mjs` `ACTION_TYPES` | `render` | `test/rig-actions.test.mjs` | 2D only; motion quality NOT RUN | not started |
+| Speaker separate from narrator; speech-driven mouth cues | partial | `engine/rig-pose.mjs` `speakersAt`, `mouthAt`; `engine/rig-mouth.mjs` `projectMouthCues` | `mouth_cues_propose` | `test/rig-mouth.test.mjs` | Cues are spelling-based and marked approximate; aligner output is not connected, so no true lip-sync | not started |
+| Sets, layers, lights, virtual camera, continuity, no placeholder in final | complete | `engine/rig-stage.mjs` `setFor`, `cinematicProblems`; `engine/rig-pose.mjs` `cameraAt`, `carriedState`; `engine/ops.mjs` `setSets` | `src/timeline/Timeline.tsx` | `test/rig-stage.test.mjs`, `test/rig-actions.test.mjs` | Parallax and compositing NOT RUN | not started |
+| Generic tests for "The Second Draft of Morning" | complete | `test/second-draft.test.mjs` (spec, no story-specific code) | tests | `test/second-draft.test.mjs` | Acceptance render NOT RUN | not started |
 
 ## §6 Speech and sound
 
-Requirement: Expressive and multilingual voice, transcription, alignment, no narration overrun, one mixer, processing, beats.
+IDs (not individually mappable): AUD-03–AUD-07, AUD-09, AUD-10, AUD-13, AUD-17–AUD-20.
 
-| ID | Original audit status | Code status | Source files and symbols | Connected entry point | Checks run | Runtime NOT RUN | Acceptance status | Remaining conditions |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| AUD-03 | red/orange (section-level) | partial | `engine/providers/speak.mjs`, `engine/providers/voice.mjs` | `narrate` | `test/providers.test.mjs` | expressive voice adapter | not started | capability negotiation; no volume-trick emotion claims |
-| AUD-04 | red/orange (section-level) | partial | `engine/providers/voice.mjs` | `capabilities` | `test/providers.test.mjs` | multilingual voices | not started | document language by backend; no English-only silent fallback |
-| AUD-05 | red/orange (section-level) | open | | | | forced alignment backend | not started | local/optional recognizer and aligner |
-| AUD-06 | red/orange (section-level) | partial | `engine/media/transcript.mjs`, `engine/audio/word-timings.mjs` | `setTranscript`, `importTimings` | `test/word-timings.test.mjs`, `test/transcribe.test.mjs` | supplied timings | not started | per-word confidence and approximate markings |
-| AUD-07 | red/orange (section-level) | partial | `engine/narration-layout.mjs` | `layoutNarration` | `test/narration-layout.test.mjs` | measured narration layout | not started | no silent truncation on hard targets |
-| AUD-09 | red/orange (section-level) | partial | `engine/audio/plan.mjs` | `audioPlan` | `test/audio-planning.test.mjs` | separate controllable tracks | not started | `audio.tracks` wiring, ducking, fades, stems |
-| AUD-10 | red/orange (section-level) | partial | `engine/audio/filters.mjs` | `filterCapabilities` | `test/audio-ducking.test.mjs` | FFmpeg processing | not started | negotiated filter detection and fallback |
-| AUD-13 | red/orange (section-level) | partial | `scripts/lib/mix.mjs`, `engine/render/audio.mjs` | `mixAudio` | `test/audio-ducking.test.mjs` | unified mixer | not started | port direct-from-files rules; avoid double tracks |
-| AUD-17 | red/orange (section-level) | partial | `engine/render/narration.mjs` | `narrate` | `test/line-cache.test.mjs` | per-line takes | not started | content hashes and independent regeneration |
-| AUD-18 | red/orange (section-level) | partial | `engine/audio/plan.mjs` | `audioPlan` | `test/audio-planning.test.mjs` | loop/duck semantics | not started | exact AV timebase and cache by dependencies |
-| AUD-19 | red/orange (section-level) | partial | `engine/audio/plan.mjs` | `audioPlan` | `test/audio-planning.test.mjs` | beat markers | not started | local beat detection adapter |
-| AUD-20 | red/orange (section-level) | partial | `engine/render/audio.mjs` | `render` | `test/export-extras.test.mjs` | stems/normalization | not started | cache mixed stems by true dependencies |
+| Requirement bullet | Status | Source and symbols | Entry point | Tests | Remaining | Acceptance |
+| --- | --- | --- | --- | --- | --- | --- |
+| Voice capability negotiation; an expressive local/free adapter | partial | `engine/providers/piper.mjs` `piperSpeech`; `engine/providers/voice.mjs` `voiceChain`; `engine/providers/speak.mjs` `createSpeaker` | `render` via `engine/render/narration.mjs` `addNarration` | `test/voice-negotiation.test.mjs`, `test/media-providers.test.mjs` | `engine/audio/voice.mjs` registry (`synthesizeExpressive`) has no caller. Piper NOT RUN; needs user-installed models | not started |
+| Multilingual voice and captions without silent English fallback | partial | `engine/audio/language.mjs` `lineLanguage`, `spokenText` | `addNarration` | `test/narration-language.test.mjs` | Hindi/Gujarati depend on a configured backend (conditional) | not started |
+| Local transcription and forced alignment; supplied timings | partial | `engine/audio/recognisers.mjs` `whisperCpp`, `mfaAligner`, `localSpeechFromEnv`; `engine/audio/word-timings.mjs` `parseTimings`, `alignWords` | `line_align` (supplied timings only) | `test/speech-local.test.mjs`, `test/word-timings.test.mjs` | `localSpeechFromEnv` has no caller, so local recognition and alignment are unreachable. NOT RUN | not started |
+| Per-line takes by content hash | complete | `engine/render/line-cache.mjs` `openLineCache`; `engine/providers/speak.mjs` | `addNarration` | `test/line-cache.test.mjs` | — | not started |
+| No narration overrun; no silent truncation | complete | `engine/narration-layout.mjs` `layoutNarration` | `render` | `test/narration-layout.test.mjs` | Measured with real audio NOT RUN | not started |
+| Separate tracks, ducking, fades, stems, processing | partial | `engine/audio/plan.mjs` `planMix`; `engine/audio/ffmpeg-mix.mjs` `ffmpegMixArgs`; `engine/audio/filters.mjs` `processingChain` | `render` when `audio.tracks` is non-empty | `test/ffmpeg-mix.test.mjs`, `test/audio-ducking.test.mjs` | No operation writes `audio.tracks`, so editors cannot reach this; `detectFilters` uncalled. FFmpeg NOT RUN | not started |
+| Beat detection, markers, beat-synced proposals | partial | `engine/audio/beats.mjs` `detectBeats`; `engine/audio/beat-edit.mjs` `proposeBeatEdits`, `cueMusic` | none | `test/speech-local.test.mjs`, `test/beat-edit.test.mjs` | Not connected to any surface | not started |
+| One shared render-time mixer, including legacy rules | partial | `engine/audio/render-plan.mjs` `planRenderAudio`; `engine/render/audio.mjs` `normalize` | `render` | `test/ffmpeg-mix.test.mjs` | Documents without `audio.tracks` still mix through the composition; `scripts/lib/mix.mjs` stays separate | not started |
 
 ## §7 Assets and rights
 
-Requirement: Wikimedia, Freesound, music discovery, safe vector and rig import, catalogue, rights gates.
+IDs (not individually mappable): AST-05–AST-09, AST-11, AST-14, AST-18.
 
-| ID | Original audit status | Code status | Source files and symbols | Connected entry point | Checks run | Runtime NOT RUN | Acceptance status | Remaining conditions |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| AST-05 | red/orange (section-level) | partial | `engine/assets/openverse.mjs`, `engine/providers/stock.mjs` | `searchAssets` | `test/stock-open.test.mjs` | free-first search | not started | connect planner to user assets, catalogue, then free sources |
-| AST-06 | red/orange (section-level) | partial | `engine/assets/net.mjs`, `engine/assets/catalog.mjs` | `catalogue` | `test/catalog-tags.test.mjs` | catalogue/dedupe | not started | CLI/MCP tagging and expiry |
-| AST-07 | red/orange (section-level) | partial | `engine/assets/svg.mjs`, `engine/assets/screen.mjs` | `importAsset` | `test/svg-import.test.mjs`, `test/screening.test.mjs` | SVG/vector/rig import | not started | rigs as validated data; resource budgets |
-| AST-08 | red/orange (section-level) | partial | `engine/assets/rights.mjs`, `engine/providers/rights.mjs` | `setAssetRights`, `credits` | `test/assets.test.mjs` | rights gates | not started | final deliverable clearance from used assets |
-| AST-09 | red/orange (section-level) | partial | `engine/assets/index.mjs`, `engine/providers/generators.mjs` | `generateAsset` | `test/media-providers.test.mjs` | provider adapters | not started | rights-aware music discovery path |
-| AST-11 | red/orange (section-level) | partial | `engine/assets/net.mjs` | `fetch` | `test/assets.test.mjs` | safe downloads | not started | MIME/signature/redirect/DNS/hash verification |
-| AST-14 | red/orange (section-level) | partial | `engine/store.mjs`, `engine/assets/catalog.mjs` | `importAsset` | `test/catalog-tags.test.mjs` | provenance metadata | not started | source page, creator, licence, attribution, modifications |
-| AST-18 | red/orange (section-level) | partial | `engine/assets/rights.mjs` | `credits` | `test/assets.test.mjs` | credits export | not started | exact obligations and unknown-rights clearance |
+| Requirement bullet | Status | Source and symbols | Entry point | Tests | Remaining | Acceptance |
+| --- | --- | --- | --- | --- | --- | --- |
+| Openverse, Pexels, Pixabay, Wikimedia, Freesound discovery and import | complete | `engine/providers/stock.mjs` `wikimedia`, `freesound`; `engine/providers/index.mjs` `createMediaService` | `media_search`, `media_add` | `test/stock-open.test.mjs`, `test/media-providers.test.mjs` | Real APIs NOT RUN; keys conditional | not started |
+| Rights-aware music path; no scraping; cleared import | complete | `engine/assets/sound.mjs` `findSound`, `clearedImport` | `sound_find`, CLI `clearedImport` | `test/asset-sound-data.test.mjs` | No SoundCloud adapter (cleared import is the fallback) | not started |
+| Safe import of media, fonts, SVG, atlases | partial | `engine/assets/svg.mjs` `sanitizeSvg`; `engine/media/probe.mjs` `sniff`; `engine/assets/net.mjs` `safeFetch`; `engine/assets/data.mjs` `checkFont`, `checkAtlas` | `E` `importAsset` | `test/svg-import.test.mjs`, `test/upload-scan.test.mjs` | `checkFont` and `checkAtlas` have no caller. Real decoding NOT RUN | not started |
+| Persistent catalogue: populate, dedupe, search, expiry, deletion | partial | `engine/assets/catalog.mjs` `openCatalog`; `engine/assets/discovery.mjs` `planAssets` | `assets_plan`, CLI `catalog` | `test/catalog-tags.test.mjs`, `test/asset-discovery.test.mjs` | Nothing calls the catalogue's `add`, so imports never fill it | not started |
+| Licence gates and provenance on final deliverables; credits and obligations | complete | `engine/assets/gate.mjs` `assertDeliverable`, `deliverableReport`, `obligationsText`; `engine/assets/rights.mjs` `normalizeRights` | `render` (final), `deliverable_report` | `test/asset-gate.test.mjs`, `test/assets.test.mjs` | A declaration, not proof | not started |
 
 ## §8 Performance
 
-Requirement: Bundle and audio cache, per-scene keys, locks, resource limits, resume, metrics, benchmarks (PERF-01..05,10 are regression items).
+IDs (not individually mappable): PERF-06–PERF-09, PERF-11–PERF-14. Retained regression items: PERF-01–05, 10.
 
-| ID | Original audit status | Code status | Source files and symbols | Connected entry point | Checks run | Runtime NOT RUN | Acceptance status | Remaining conditions |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| PERF-06 | red/orange (section-level) | partial | `engine/render/bundle.mjs`, `engine/render/cache.mjs` | `requestRender` | `test/render-cache.test.mjs` | cached bundle build | not started | lazy browser init, no stale publicDir assets |
-| PERF-07 | red/orange (section-level) | partial | `engine/render/line-cache.mjs`, `engine/render/cache.mjs` | `sliceScene` | `test/line-cache.test.mjs`, `test/render-cache.test.mjs` | per-scene dependency keys | not started | include sizes, rigs, fonts, camera, captions, outgoing crossfade |
-| PERF-08 | red/orange (section-level) | partial | `engine/render/lock.mjs`, `engine/jobs.mjs` | `startWorker` | `test/jobs.test.mjs`, `test/render-cache.test.mjs` | concurrent locks and recovery | not started | fix `updateJob` read-modify-write race |
-| PERF-09 | red/orange (section-level) | partial | `engine/render/resources.mjs` | `render` | `test/media-budget.test.mjs` | resource-aware workers | not started | CPU/RAM/disk limits, cancellation, back-pressure |
-| PERF-11 | red/orange (section-level) | partial | `engine/chapters.mjs`, `engine/render/heavy.mjs` | `render` | `test/timeline.test.mjs` | chapter and multi-format resume | not started | checkpoint/resume without holding frames in RAM |
-| PERF-12 | red/orange (section-level) | partial | `engine/render/heavy.mjs` | `joinSegments` | `test/media.test.mjs` | stream-copy join | not started | stream compatibility and explicit re-encode fallback |
-| PERF-13 | red/orange (section-level) | partial | `engine/jobs.mjs`, `engine/worker.mjs` | `getJob`, `listJobs` | `test/jobs.test.mjs` | stage metrics | not started | wall time, cache hit/miss, CPU/RSS/disk, cost counts |
-| PERF-14 | red/orange (section-level) | open | | | | code-only benchmarks | not started | 1/3/5/15-minute benchmark harness |
+| Requirement bullet | Status | Source and symbols | Entry point | Tests | Remaining | Acceptance |
+| --- | --- | --- | --- | --- | --- | --- |
+| Persisted bundle; lazy browser; cached requests start none | complete | `engine/render/bundle.mjs` `prepareBundle`, `bundleKey`; `render` `draw` | `engine/render/heavy.mjs` `createRenderer` | `test/render-cache.test.mjs` | Real bundling NOT RUN | not started |
+| Per-scene dependency keys, locks, atomic writes, recovery | complete | `engine/render/cache.mjs` `segmentKey`, `pin`; `engine/render/lock.mjs` `acquire`; `engine/jobs.mjs` `updateJob` | `render`, `engine/worker.mjs` | `test/render-cache.test.mjs`, `test/render-jobs.test.mjs` | — | not started |
+| Resource-bounded concurrency, cancellation, resume, cache quota | partial | `engine/render/resources.mjs` `defaultConcurrency`; `engine/jobs.mjs` `resumeJob`; `engine/render/cache.mjs` `pruneCache` | `job_retry` | `test/render-jobs.test.mjs` | No cross-worker limit or disk check | not started |
+| Stream-copy join with compatibility check and re-encode fallback | partial | `render` concat join | `render` | `test/timeline.test.mjs` | No stream validation or re-encode fallback. FFmpeg NOT RUN | not started |
+| Stage metrics and benchmarks for 1/3/5/15 minutes | partial | `engine/render/resources.mjs` `stopwatch`; `scripts/bench/timeline-bench.mjs` `runBench` | `manifest.json`; script with `--run` | `test/render-cache.test.mjs` | No provider cost counts or child-process CPU/RSS; benchmarks NOT RUN | not started |
 
 ## §9 Plugins and interoperability
 
-Requirement: Package, Claude, ChatGPT/Codex, Gemini and generic plugins, remote MCP, parity registry.
+IDs (not individually mappable): INT-11–INT-16. Retained: CLI, API, MCP, AGENTS.md, SKILL.md.
 
-| ID | Original audit status | Code status | Source files and symbols | Connected entry point | Checks run | Runtime NOT RUN | Acceptance status | Remaining conditions |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| INT-11 | red/orange (section-level) | complete | `integrations/plugins/versions.json`, `integrations/tooling/*` | `validate-packages.mjs`, `package-plugins.mjs` | 6/6 lightweight tests; deterministic ZIPs; `unzip -t` OK | live client installs | not started | code-level only; no live install verified |
-| INT-12 | red/orange (section-level) | complete | `.claude-plugin/marketplace.json`, `integrations/plugins/claude-code/*` | `claude plugin install` | `validate-packages.mjs` | Claude Code session | not started | live `claude plugin validate` pending |
-| INT-13 | red/orange (section-level) | complete | `integrations/plugins/chatgpt/*`, `integrations/plugins/codex/*` | Agent Plugins manifests | `validate-packages.mjs` | ChatGPT/Codex session | not started | public directory needs remote MCP and partner allowlist |
-| INT-14 | red/orange (section-level) | complete | `integrations/plugins/gemini/drishyaforge/*` | `gemini extensions install` | `validate-packages.mjs` | Gemini CLI session | not started | live extension load pending |
-| INT-15 | red/orange (section-level) | complete | `integrations/plugins/mcp-client/*`, `integrations/plugins/shared/*` | stdio launcher | 34 parity checks | generic client connection | not started | live client pending |
-| INT-16 | red/orange (section-level) | open | `mcp/server.mjs` (stdio only) | `npm run mcp` | `test/mcp.test.mjs` (SDK skipped) | authenticated remote MCP | not started | Streamable HTTP, OAuth protected resource, tenant isolation, fail-closed auth |
+| Requirement bullet | Status | Source and symbols | Entry point | Tests | Remaining | Acceptance |
+| --- | --- | --- | --- | --- | --- | --- |
+| Core package: exports, bin, safe pack, allowlist | partial | `package.json` `exports` | — | `integrations/tooling/test-packages.test.mjs` | Package is private, with no `bin` or `files` allowlist | not started |
+| Claude, ChatGPT/Codex, Gemini and generic packages | complete | `integrations/tooling/package-plugins.mjs`, `integrations/tooling/validate-packages.mjs`; `integrations/plugins/`; `.claude-plugin/marketplace.json` | packaging scripts, CI | `integrations/tooling/test-packages.test.mjs` | Client installs NOT RUN; directory listing conditional | not started |
+| Authenticated remote MCP over Streamable HTTP with tenant isolation | complete | `mcp/http.mjs` `createMcpHttpServer`, `configureHttp`; `mcp/auth.mjs` `createVerifier`; `mcp/remote-tools.mjs` `remoteTools`; `mcp/serve-http.mjs` `createHttpApp` | `npm run mcp:http` | `test/mcp-http.test.mjs`, `test/signed-links.test.mjs` | Real identity provider and client NOT RUN; no per-tenant provider billing | not started |
+| One capability registry across interfaces | partial | `api/parity.mjs` `CAPABILITIES` | tests | `test/parity.test.mjs` | Gaps recorded in the registry itself | not started |
+| Skill names every operation | partial | `skills/drishyaforge/SKILL.md`, `skills/drishyaforge/references/data-contract.md` | skill | `test/integration.test.mjs` | **Test fails at this commit**: newer operations such as `setCast` are missing from the skill | not started |
 
 ## §10 Cloud acceptance
 
-Requirement: Headless setup, container, manual workflow, Colab and Kaggle notebooks.
+IDs (not individually mappable): CLD-02–CLD-10.
 
-| ID | Original audit status | Code status | Source files and symbols | Connected entry point | Checks run | Runtime NOT RUN | Acceptance status | Remaining conditions |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| CLD-02 | red/orange (section-level) | complete | `integrations/cloud/scripts/df-cloud-setup.sh`, `docs/CLOUD_ACCEPTANCE.md` | `--check-only`, `--install` | check-only passed; doctor diagnostic passed | full headless setup | not started | human approval for `npm run setup` |
-| CLD-03 | red/orange (section-level) | complete | `.devcontainer/devcontainer.json`, `integrations/cloud/Dockerfile` | Codespaces / standalone container | config validation | container build | not started | container build and Codespaces launch pending |
-| CLD-04 | red/orange (section-level) | complete | `integrations/cloud/workflows/acceptance.yml` | `workflow_dispatch` | workflow checks | manual workflow run | not started | opt-in media acceptance deferred |
-| CLD-05 | red/orange (section-level) | complete | `integrations/cloud/colab/drishyaforge_acceptance.ipynb` | Colab cells | notebook JSON + code-cell checks | Colab execution | not started | human-approved run |
-| CLD-06 | red/orange (section-level) | complete | `integrations/cloud/kaggle/drishyaforge_acceptance.ipynb` | Kaggle cells | notebook JSON + code-cell checks | Kaggle execution | not started | human-approved run |
-| CLD-07 | red/orange (section-level) | complete | `.github/workflows/ci.yml` | push/PR lightweight; `workflow_dispatch` media | CI file inspection | GitHub Actions run | not started | no auto-render on ordinary pushes |
-| CLD-08 | red/orange (section-level) | complete | `integrations/cloud/scripts/df-cloud-doctor.sh`, `scripts/doctor.mjs` | doctor | diagnostic run | full doctor with dependencies | not started | optional backend readiness reporting |
-| CLD-09 | red/orange (section-level) | partial | `docs/CLOUD_ACCEPTANCE.md`, `integrations/cloud/README.md` | documentation | `npm test` docs check | platform quotas | not started | cloud agent workflow and portability limits |
-| CLD-10 | red/orange (section-level) | partial | `docs/CLOUD_ACCEPTANCE.md` | documentation | `npm test` docs check | cloud acceptance | not started | deferred acceptance fixtures and transfer steps |
+| Requirement bullet | Status | Source and symbols | Entry point | Tests | Remaining | Acceptance |
+| --- | --- | --- | --- | --- | --- | --- |
+| Headless setup, doctor, container, devcontainer | partial | `integrations/cloud/scripts/df-cloud-setup.sh`, `integrations/cloud/scripts/df-cloud-doctor.sh`, `integrations/cloud/Dockerfile`, `.devcontainer/devcontainer.json` | manual | none | No automated test; build NOT RUN | not started |
+| Manual workflow with chosen scenario and format; cheap CI only on push | partial | `.github/workflows/ci.yml`; `integrations/cloud/workflows/acceptance.yml` | `ci.yml` dispatch | none | `acceptance.yml` is outside `.github/workflows`, so it cannot be dispatched; `ci.yml` offers no scenario or format choice. NOT RUN | not started |
+| Colab and Kaggle notebooks; generic cloud agent workflow | partial | `integrations/cloud/colab/drishyaforge_acceptance.ipynb`, `integrations/cloud/kaggle/drishyaforge_acceptance.ipynb`; `docs/CLOUD_ACCEPTANCE.md` | user-run cells | `test/docs.test.mjs` (links only) | Execution NOT RUN | not started |
 
 ## §11 Safety and docs
 
-Requirement: Screening, TTS advisories, setup and doctor, documentation.
+IDs (not individually mappable): SEC-06, SEC-07, SEC-10–SEC-12.
 
-| ID | Original audit status | Code status | Source files and symbols | Connected entry point | Checks run | Runtime NOT RUN | Acceptance status | Remaining conditions |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| SEC-06 | red/orange (section-level) | partial | `engine/assets/screen.mjs`, `tools/guard.mjs` | `deps.scan`, `guard` | `test/screening.test.mjs`, `test/upload-scan.test.mjs`, `test/guard.test.mjs` | ClamAV/strict scan | not started | pluggable scanner CLI, quarantine, remote fail-closed |
-| SEC-07 | red/orange (section-level) | partial | `docs/PROVIDERS.md`, `engine/providers/budget.mjs` | provider consent | `test/providers.test.mjs`, `test/router-money.test.mjs` | real provider calls | not started | VA-001 advisory reconciliation and documented mitigations |
-| SEC-10 | red/orange (section-level) | complete | `docs/PLUGIN_INSTALLATION.md`, `integrations/cloud/scripts/df-cloud-setup.sh`, `tools/guard.mjs` | installation, setup, guard | guard + validation + lightweight tests | live setup | not started | code-level docs and lightweight setup/doctor |
-| SEC-11 | red/orange (section-level) | partial | `docs/ENGINE_COMPLETION_MATRIX.md`, `DEVELOPMENT_HANDOFF.md` | documentation | `test/docs.test.mjs` | independent review | not started | truthful README/STATUS/ROADMAP refresh and deferred test plan |
-| SEC-12 | red/orange (section-level) | partial | `docs/OPENCODE_INTEGRATIONS_HANDOFF.md`, `docs/OPENCODE_INTEGRATIONS_LEDGER.md` | handoff/ledger | guard pre-commit | public directory submission | not started | portfolio-ready copy and submission checklist |
+| Requirement bullet | Status | Source and symbols | Entry point | Tests | Remaining | Acceptance |
+| --- | --- | --- | --- | --- | --- | --- |
+| Pluggable scanning, fail closed, signatures, safe decode | partial | `engine/assets/screen.mjs` `screeningFromEnv`, `clamavScan`; `engine/store.mjs` `importAsset` | `E` `importAsset` | `test/screening.test.mjs`, `test/upload-scan.test.mjs` | ClamAV optional and NOT RUN; no quarantine area; remote mode does not require a scanner | not started |
+| VA-001 TTS dependency advisories | partial | `tts/package.json` overrides; `docs/VA-001.md` | `npm ci --prefix tts` | none | Lockfile only; install and runtime NOT RUN | not started |
+| Setup and doctor with feature flags and readiness | partial | `scripts/setup.mjs`, `scripts/doctor.mjs` | `npm run setup`, `npm run doctor` | none | Optional backend and manifest reporting not confirmed; NOT RUN | not started |
+| Truthful docs, licences, acceptance plan, showcase copy | partial | `docs/`, `THIRD_PARTY_NOTICES.md`, `CHANGELOG.md` | documentation | `test/docs.test.mjs` | README/STATUS/ROADMAP refresh and a written deferred plan for the animated story | not started |
 
-## Resume notes
+## Retained green capabilities: regression evidence
 
-- Contract `engine/contracts.mjs` `1.1.0` defines `migrateDocument`, `negotiate`, `approvalBinding`/`approvalMatches`, `dependencyKey`, `CAPABILITY_GROUPS` and additive schema fields (cast, sets, continuity, storyboard, research, timing, audio.tracks, scene camera/actions/mouthCues, layer motion/grading/blend/mask).
-- Wave 1–2 workstreams own dedicated modules; lead owns `engine/schema.mjs`, `engine/contracts.mjs`, `engine/ops.mjs`, `engine/index.mjs`, `package.json`, this matrix and `DEVELOPMENT_HANDOFF.md`.
-- Every row stays at its honest code status until actual connected source, negative paths and lightweight checks are inspected on integrated main. Runtime media and provider checks are NOT RUN by direction.
+| Capability | Tests | Run NOT RUN |
+| --- | --- | --- |
+| Formats, cache, resume, exports, jobs | `test/render-cache.test.mjs`, `test/render-jobs.test.mjs`, `test/export-extras.test.mjs` | real render |
+| Source immutability, revisions, approvals | `test/integration.test.mjs`, `test/api.test.mjs` | — |
+| Audio, rights, offline planner, routing, provider consent | `test/audio-ducking.test.mjs`, `test/assets.test.mjs`, `test/brain.test.mjs`, `test/router-money.test.mjs`, `test/render-consent.test.mjs` | real audio and providers |
+| MCP, REST, CLI parity | `test/mcp.test.mjs`, `test/surfaces.test.mjs`, `test/parity.test.mjs` | real clients |
+
+Checked while writing this: `test/parity.test.mjs` with `test/surfaces.test.mjs` (9 pass); `test/integration.test.mjs` (2 pass, 1 fail, see §9); `test/docs.test.mjs`. The other listed files were not re-checked individually for this matrix.
