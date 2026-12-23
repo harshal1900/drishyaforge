@@ -90,7 +90,11 @@ export const render = async (options, deps = {}) => {
     const stageDir = path.join(workDir, 'public');
     onProgress({step: 'preflight', fraction: 0});
     // A final export is refused while any used asset is not cleared for the intended use. Previews are free.
-    const rights = quality === 'final' ? assertDeliverable(doc, {use: doc.brief.intendedUse ?? 'commercial'}) : undefined;
+    // Confirmations are written by a person, through the CLI or the authenticated API, next to the project.
+    const confirmed = path.join(projectDir, 'rights-confirmations.json');
+    const rights = quality === 'final' ? assertDeliverable(doc, {
+      use: doc.brief.intendedUse ?? 'commercial', confirmations: existsSync(confirmed) ? JSON.parse(readFileSync(confirmed, 'utf8')) : [],
+    }) : undefined;
     const {files, hashes} = await step(() => stageAssets(projectDir, usedAssets(doc), stageDir));
 
     let timed = doc, warnings = [];
