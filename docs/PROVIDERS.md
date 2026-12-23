@@ -99,3 +99,7 @@ release({operationId, reservationId, provider, kind, estimatedUsd, reason})     
 Add `piper` to `DRISHYAFORGE_VOICE_PROVIDERS`, set `DRISHYAFORGE_PIPER_BIN` to the program you installed and `DRISHYAFORGE_PIPER_VOICES` to JSON such as `{"hi": {"model": "/path/voice.onnx"}}`. A delivery needs a `speakers` entry for it, for example `{"de": {"model": "…", "speakers": {"whisper": 7}}}`. Piper is GPL-3.0 (the earlier rhasspy/piper is MIT); each voice model has its own licence, which you check and may record in `DRISHYAFORGE_PIPER_TERMS`. Only mock tested: it has not been run.
 
 `DRISHYAFORGE_SPEECH_LANGUAGES` and `DRISHYAFORGE_ELEVENLABS_LANGUAGES` (for example `en,hi,gu`) state what the configured model speaks; a line in another language is not sent to it.
+
+## Local recognition and alignment
+
+`DRISHYAFORGE_WHISPER_BIN` and `DRISHYAFORGE_WHISPER_MODEL` point at whisper.cpp's `whisper-cli` and a model; input is a 16 kHz WAV and each word keeps a confidence. `DRISHYAFORGE_MFA_BIN` and `DRISHYAFORGE_MFA_MODELS` (`{"hi": {"dictionary": "…", "acoustic": "…"}}`) align known text with Montreal Forced Aligner, which gives no scores. Neither has been run here.

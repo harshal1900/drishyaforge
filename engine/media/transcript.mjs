@@ -45,7 +45,8 @@ const group = (words) => {
 const toWord = (w) => {
   const text = clean(w?.text ?? w?.word), start = Number(w?.start), end = Number(w?.end);
   if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end < start) throw bad('every word needs text, start and end in seconds');
-  return {text, start, end};
+  const confidence = w?.confidence ?? w?.probability ?? w?.score;
+  return {text, start, end, ...(Number.isFinite(confidence) && confidence >= 0 && confidence <= 1 ? {confidence} : {})};
 };
 
 /** Accepts [{word|text,start,end}], {words:[…]} or {segments:[{start,end,text,words?}]}. */
@@ -74,7 +75,7 @@ const order = (segments) => {
   return [...segments].sort((a, b) => a.start - b.start).map((s) => {
     const start = round(Math.max(s.start, last));
     last = round(Math.max(s.end, start));
-    return {start, end: last, text: s.text, ...(s.words ? {words: s.words.map((w) => ({text: w.text, start: round(w.start), end: round(w.end)}))} : {})};
+    return {start, end: last, text: s.text, ...(s.words ? {words: s.words.map((w) => ({...w, start: round(w.start), end: round(w.end)}))} : {})};
   });
 };
 
