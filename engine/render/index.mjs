@@ -1,5 +1,6 @@
 // Renders a project document into the chosen formats. Each scene is rendered on its own and kept, the sound is
 // mixed once over the whole timeline, and the two are joined without re-encoding the picture.
+import {randomBytes} from 'node:crypto';
 import {existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, statSync, utimesSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {creditsText} from '../assets/rights.mjs';
@@ -10,8 +11,9 @@ import {EngineError} from '../schema.mjs';
 import {contentHash, hashFile} from '../store.mjs';
 import {toSrt, toTranscriptText, toVtt, totalSeconds} from '../timing.mjs';
 import {normalize} from './audio.mjs';
-import {engineHash, prune, segmentKey} from './cache.mjs';
+import {clearWorkDirs, engineHash, prune, segmentKey} from './cache.mjs';
 import * as heavy from './heavy.mjs';
+import {acquire} from './lock.mjs';
 import {addNarration} from './narration.mjs';
 import {checkRequest, stageAssets, usedAssets} from './preflight.mjs';
 
@@ -72,7 +74,8 @@ export const render = async (options, deps = {}) => {
     check();
     mkdirSync(cacheDir, {recursive: true});
     mkdirSync(outDir, {recursive: true});
-    workDir = mkdtempSync(path.join(cacheDir, 'render-'));
+    clearWorkDirs(cacheDir);
+    workDir = mkdtempSync(path.join(cacheDir, `render-${process.pid}-`));
     const stageDir = path.join(workDir, 'public');
     onProgress({step: 'preflight', fraction: 0});
     const {files, hashes} = await step(() => stageAssets(projectDir, usedAssets(doc), stageDir));
@@ -80,7 +83,12 @@ export const render = async (options, deps = {}) => {
     let timed = doc, warnings = [];
     if (doc.brief.narration?.mode === 'tts') {
       onProgress({step: 'narration', fraction: 0.02});
-      ({doc: timed, warnings} = await step(() => addNarration({doc, workDir: path.join(cacheDir, 'tts'), stageDir, files, synthesize: d.synthesize, signal: control.signal, localOnly: options.localVoiceOnly})));
+      // The recorder reads and writes fixed names in cache/tts, so one render of a project records at a time.
+      const release = await acquire(cacheDir, 'tts', {signal: control.signal});
+      const recording = addNarration({doc, workDir: path.join(cacheDir, 'tts'), stageDir, files, synthesize: d.synthesize, signal: control.signal, localOnly: options.localVoiceOnly});
+      // Let go when the recorder has stopped, which after a cancellation can be later than this render gives up.
+      recording.then(release, release);
+      ({doc: timed, warnings} = await step(() => recording));
       for (const scene of timed.timeline.scenes) {
         let next = 0;
         for (const line of scene.narration ?? []) next = (line.at ?? next) + (line.seconds ?? 0);
@@ -139,7 +147,8 @@ export const render = async (options, deps = {}) => {
         const canvas = {...canvasSize(format, timed), fps: timed.timeline.fps};
         const key = segmentKey({props, canvas, scale: settings.scale, crf: settings.crf, engine});
         const file = path.join(segmentDir, `${key}.mp4`);
-        const reused = existsSync(file);
+        // An empty file is what a full disk or a power cut leaves; it is drawn again.
+        const reused = existsSync(file) && statSync(file).size > 0;
         // The renderer reports every frame; a job record only needs each tenth of a scene.
         let told = -1;
         const report = (part) => {
@@ -151,7 +160,7 @@ export const render = async (options, deps = {}) => {
         if (reused) utimesSync(file, new Date(), new Date());
         else {
           // Written under another name first, so a stopped run never leaves a half file that looks finished.
-          const partial = path.join(segmentDir, `${key}.${process.pid}.partial.mp4`);
+          const partial = path.join(segmentDir, `${key}.${process.pid}-${randomBytes(3).toString('hex')}.partial.mp4`);
           try {
             await step(() => renderer.picture({props, output: partial, scale: settings.scale, crf: settings.crf, onProgress: report}));
             renameSync(partial, file);

@@ -1,11 +1,14 @@
 // Frame sizes, cache keys and locks of the timeline renderer. Heavy steps are replaced; no media is made.
 import assert from 'node:assert/strict';
-import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
 import {emptyDocument} from '../engine/schema.mjs';
 import {canvasSize} from '../engine/output.mjs';
+import {clearWorkDirs, engineHash, ENGINE_SOURCES} from '../engine/render/cache.mjs';
+import {acquire} from '../engine/render/lock.mjs';
+import {root} from '../scripts/lib/workspace.mjs';
 import {render} from '../engine/render/index.mjs';
 import {sliceScene} from '../src/timeline/plan.ts';
 
@@ -56,4 +59,58 @@ test('segments and the manifest have the exact custom dimensions, and only that 
   await run(undefined);
   assert.equal(seen.length, 4);
   assert.deepEqual(manifest().output.vertical, {...canvasSize('vertical'), fps: 25, resolution: '1080p'});
+});
+
+// A process id far above what the system hands out, standing for a process that has gone.
+const GONE = 2 ** 22 + 12345;
+
+test('everything the composition imports is part of the renderer hash', () => {
+  const seen = new Set(), queue = ['src/index.ts'];
+  // Root also registers the episode templates, which never draw a timeline.
+  const notTimeline = /^src\/(Episode|templates\/|studio\/(?!dialogue)|story\/|registry)/;
+  while (queue.length) {
+    const file = queue.pop();
+    if (seen.has(file)) continue;
+    seen.add(file);
+    for (const [, spec] of readFileSync(path.join(root, file), 'utf8').matchAll(/from '(\.[^']+)'|import '(\.[^']+)'/g)) {
+      if (!spec) continue;
+      const base = path.posix.join(path.posix.dirname(file), spec);
+      const found = ['', '.ts', '.tsx'].map((e) => base + e).find((f) => /\.\w+$/.test(f) && existsSync(path.join(root, f)));
+      if (found && !notTimeline.test(found)) queue.push(found);
+    }
+  }
+  const missing = [...seen].filter((f) => !ENGINE_SOURCES.some((s) => f === s || f.startsWith(`${s}/`)));
+  assert.deepEqual(missing, []);
+  assert.notEqual(engineHash(root, ENGINE_SOURCES, 'linux-x64'), engineHash(root, ENGINE_SOURCES, 'darwin-arm64'));
+});
+
+test('a slice keeps the pause between lines', () => {
+  const doc = document();
+  doc.timeline.scenes[0].narration = [{id: 'n', text: 'hi', pauseAfter: 0.5, volume: 0.5}];
+  assert.deepEqual(sliceScene(doc, 'a').doc.timeline.scenes[0].narration, [{id: 'n', text: 'hi', at: undefined, seconds: undefined, pauseAfter: 0.5}]);
+});
+
+test('a lock admits one at a time, outlives a dead holder and stops waiting when cancelled', async (t) => {
+  const dir = temp(t);
+  writeFileSync(path.join(dir, `tts.${GONE}-00000000.lock`), '');
+  let inside = 0, most = 0;
+  await Promise.all(Array.from({length: 4}, async () => {
+    const release = await acquire(dir, 'tts', {delayMs: 3});
+    most = Math.max(most, ++inside);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    inside--;
+    release();
+  }));
+  assert.equal(most, 1);
+  assert.deepEqual(readdirSync(dir), []);
+  const release = await acquire(dir, 'tts');
+  await assert.rejects(acquire(dir, 'tts', {delayMs: 3, signal: AbortSignal.timeout(20)}), {name: 'TimeoutError'});
+  release();
+});
+
+test('only the working folders of gone processes are cleared', (t) => {
+  const dir = temp(t);
+  for (const name of [`render-${GONE}-a`, `render-${process.pid}-b`, 'segments']) mkdirSync(path.join(dir, name));
+  clearWorkDirs(dir);
+  assert.deepEqual(readdirSync(dir).sort(), [`render-${process.pid}-b`, 'segments']);
 });

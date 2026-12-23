@@ -49,7 +49,8 @@ export const sliceScene = (doc: Doc, sceneId: string) => {
     ...s,
     ...(s.transitionIn ? {transitionIn: (({audio, ...picture}) => picture)(s.transitionIn)} : {}),
     layers: (s.layers ?? []).map(({volume, muted, fadeIn, fadeOut, ...layer}) => layer),
-    narration: (s.narration ?? []).map(({id, text, at, seconds}) => ({id, text, at, seconds})),
+    // The pause places the next line, and with it when a character's mouth moves.
+    narration: (s.narration ?? []).map(({id, text, at, seconds, pauseAfter}) => ({id, text, at, seconds, pauseAfter})),
   });
   const slice: Doc = {
     // Custom frame sizes go along: the composition takes its width and height from them.
