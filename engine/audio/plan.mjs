@@ -53,7 +53,9 @@ export const planMix = (doc) => {
       const asset = assets.get(layer.assetId);
       if (layer.type !== 'video' || !asset?.hasAudio || layer.muted || layer.volume === 0 || layer.freezeAt !== undefined) continue;
       const from = start + (layer.at ?? 0);
-      const to = from + (layer.duration ?? scene.duration - (layer.at ?? 0));
+      // Like the picture, a clip's sound ends with its scene, whatever length the layer asks for.
+      const to = Math.min(end, from + (layer.duration ?? Infinity));
+      if (to <= from) continue;
       const hasTranscript = !!doc.transcripts?.[asset.id]?.segments?.length;
       if (!hasTranscript) {
         // The clip may be someone talking. In an original-voice project keep the music down for all of it.

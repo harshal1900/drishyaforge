@@ -105,6 +105,12 @@ test('an audio crossfade overlaps the clips at equal power, and both curves matc
   assert.equal(planMix(clips({type: 'crossfade', audio: false})).tracks[0].end, 4);
 });
 
+test('a clip longer than its scene is not heard over the next one', () => {
+  const d = clips();
+  d.timeline.scenes[0].layers[0].duration = 60;
+  assert.equal(planMix(d).tracks[0].end, planMix(clips()).tracks[0].end);
+});
+
 test('clean-up runs where the filter exists and is reported where it does not', () => {
   const d = clips();
   d.audio.mix.processing = {source: {highpassHz: 80, noiseReduction: 'light', eq: [{hz: 3000, gainDb: 2}], compressor: true}};
