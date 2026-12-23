@@ -12,7 +12,8 @@ import {TERMS, voiceChain} from './voice.mjs';
 // Nothing later in the same run can succeed after these, so the service is not asked again.
 const GIVE_UP = new Set(['CONSENT_REQUIRED', 'BUDGET_EXCEEDED', 'PROVIDER_CONFIG', 'QUOTA_EXCEEDED', 'NOT_ENTITLED']);
 
-export const createSpeaker = ({env = process.env, cacheDir, ledgerDir, chain, billing, fetch, sleep, signal, now = () => new Date().toISOString()} = {}) => {
+export const createSpeaker = (options = {}) => {
+  const {env = process.env, cacheDir, ledgerDir, chain, billing, fetch, sleep, signal, now = () => new Date().toISOString()} = options;
   const limits = limitsFromEnv(env);
   const providers = chain ?? voiceChain(env, {fetch, sleep, timeoutMs: limits.timeoutMs});
   const dead = new Set();
@@ -57,6 +58,8 @@ export const createSpeaker = ({env = process.env, cacheDir, ledgerDir, chain, bi
 
   return {
     providers,
+    /** The same speaker with only the services that run on this machine. */
+    localOnly: () => createSpeaker({...options, chain: providers.filter((p) => !p.remote)}),
     /** The estimated charge for one line, without sending it. `usd` is null when no price is configured. */
     estimate(line) {
       const first = plan(line).find((p) => p.voice);

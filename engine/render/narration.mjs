@@ -3,6 +3,7 @@
 // The saved document is never changed.
 import {constants, copyFileSync, mkdirSync} from 'node:fs';
 import path from 'node:path';
+import {baseLanguage, builtInReads, lineLanguage, spokenText} from '../audio/language.mjs';
 import {createSpeaker} from '../providers/speak.mjs';
 import {openLineCache} from './line-cache.mjs';
 import {EngineError} from '../schema.mjs';
@@ -10,10 +11,13 @@ import {EngineError} from '../schema.mjs';
 const VOICE = /^[a-z]{2}_[a-z]{2,20}$/;
 
 /** What one line asks for, with the project's narration settings filled in. */
-const direction = (line, narration, language = 'en') => ({
-  language, text: line.text, voice: line.voice ?? narration.voice ?? 'am_puck', speed: line.speed ?? narration.speed ?? 1,
+const direction = (line, brief) => {
+  const narration = brief.narration ?? {};
+  return {
+  language: lineLanguage(line, brief), text: spokenText(line, brief), voice: line.voice ?? narration.voice ?? 'am_puck', speed: line.speed ?? narration.speed ?? 1,
   delivery: line.delivery ?? narration.delivery ?? 'conversational',
-});
+  };
+};
 const spokenLines = (doc) => doc.timeline.scenes.flatMap((scene) => (scene.narration ?? [])
   .filter((n) => !n.assetId && n.text.trim()).map((line) => ({scene, line})));
 
@@ -25,7 +29,7 @@ export const narrationEstimate = (doc, {speaker = createSpeaker()} = {}) => {
   const byProvider = {};
   let total = 0, unpriced = false;
   for (const {line} of spokenLines(doc)) {
-    const {provider, usd} = speaker.estimate(direction(line, doc.brief.narration ?? {}, doc.brief.language));
+    const {provider, usd} = speaker.estimate(direction(line, doc.brief));
     byProvider[provider] = (byProvider[provider] ?? 0) + 1;
     if (usd === null) unpriced = true; else total += usd;
   }
@@ -43,7 +47,7 @@ export const ttsRequest = (doc, {skip = new Set(), substitute = false} = {}) => 
     const lines = (scene.narration ?? []).filter((n) => !n.assetId && n.text.trim() && !skip.has(n.id));
     if (!lines.length) continue;
     const dialogue = lines.map((line) => {
-      let {voice, speed, delivery} = direction(line, narration);
+      let {voice, speed, delivery, text} = direction(line, doc.brief);
       if (substitute && !VOICE.test(voice)) {
         unsupported.add(`voice:${voice}`);
         voice = 'am_puck';
@@ -54,7 +58,7 @@ export const ttsRequest = (doc, {skip = new Set(), substitute = false} = {}) => 
       const key = `${voice}:${speed}`;
       if (!speakers.has(key)) { speakers.set(key, `v${speakers.size}`); cast[speakers.get(key)] = {voice, speed}; }
       queue.push({sceneId: scene.id, lineId: line.id, index: queue.filter((q) => q.sceneId === scene.id).length});
-      return {who: speakers.get(key), say: line.text};
+      return {who: speakers.get(key), say: text};
     });
     scenes.push({id: scene.id, dialogue});
   }
@@ -73,7 +77,9 @@ export const addNarration = async ({doc, workDir, stageDir, files, synthesize, s
   if (!lines.length) return {doc, warnings: []};
   // `localOnly`: nothing may leave this machine or be charged, whatever services are configured.
   const refused = localOnly && (speaker ?? createSpeaker({env})).providers.some((p) => p.remote);
-  speaker = localOnly ? {providers: []} : speaker ?? createSpeaker({env, cacheDir: path.join(workDir, 'remote'), signal});
+  // A speech program or server on this machine (Piper, for one) is still used.
+  speaker ??= createSpeaker({env, cacheDir: path.join(workDir, 'remote'), signal});
+  if (localOnly && speaker.providers.some((p) => p.remote)) speaker = speaker.localOnly?.() ?? {providers: []};
   const copy = structuredClone(doc);
   const warnings = refused ? [{code: 'VOICE_FALLBACK', message: 'outside voice services were not used: their price was not accepted for this render'}] : [];
   mkdirSync(path.join(stageDir, 'tts'), {recursive: true});
@@ -91,7 +97,7 @@ export const addNarration = async ({doc, workDir, stageDir, files, synthesize, s
   const done = new Set(), services = new Set();
   if (speaker.providers.length) {
     for (const {scene, line} of lines) {
-      const {take, warnings: notes} = await speaker.speak(direction(line, doc.brief.narration ?? {}, doc.brief.language));
+      const {take, warnings: notes} = await speaker.speak(direction(line, doc.brief));
       warnings.push(...notes);
       if (!take) continue;
       attach(scene.id, line.id, take.file, path.basename(take.file), take.seconds, take.rights);
@@ -107,7 +113,7 @@ export const addNarration = async ({doc, workDir, stageDir, files, synthesize, s
   // Lines recorded before are reused; only new or changed ones go to the voice.
   const cache = openLineCache(path.join(workDir, 'lines'));
   const wanted = new Map(lines.filter(({line}) => !done.has(line.id)).map(({line}) => {
-    const asked = direction(line, doc.brief.narration ?? {}, doc.brief.language);
+    const asked = direction(line, doc.brief);
     return [line.id, substitute && !VOICE.test(asked.voice) ? {...asked, voice: 'am_puck'} : asked];
   }));
   for (const {scene, line} of lines) {
@@ -119,7 +125,20 @@ export const addNarration = async ({doc, workDir, stageDir, files, synthesize, s
 
   const request = ttsRequest(doc, {skip: done, substitute});
   if (request.queue.length) {
-    const {dir, narration} = await synthesize({spec: request.spec, project: request.project, workDir, signal});
+    // Reading another language with the English voice would be a silent substitution. A project in another
+    // language is left to the recorder, which says so (or is set to captions only); a single such line in an
+    // English project, or another script marked as English, it could not notice, so those stop here.
+    const asked = request.queue.map((q) => wanted.get(q.lineId));
+    const own = baseLanguage(doc.brief.language);
+    const beyond = asked.filter((w) => (w.language === 'en' ? !builtInReads(w.text, 'en') : w.language !== own));
+    if (beyond.length) {
+      const languages = [...new Set(beyond.map((w) => w.language))].join(', ');
+      const why = warnings.filter((w) => w.code === 'VOICE_FALLBACK' || w.code === 'LANGUAGE_UNSUPPORTED').map((w) => w.message);
+      throw new EngineError('TTS_UNSUPPORTED', [`${beyond.length} line(s) (${languages}) cannot be read by the built-in English voice; configure a voice that speaks them, record them, or use captions only`, ...new Set(why)].join('; '));
+    }
+    const other = asked.find((w) => w.language !== 'en');
+    const project = {...request.project, language: other ? other.language : 'en'};
+    const {dir, narration} = await synthesize({spec: request.spec, project, workDir, signal});
     for (const {sceneId, lineId, index} of request.queue) {
       const take = narration.scenes?.[sceneId]?.[index];
       if (!take || !/^[\w.-]+\.wav$/.test(take.file) || !(take.seconds > 0)) throw new EngineError('TTS_FAILED', `no recording for line "${lineId}"`);
