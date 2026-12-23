@@ -85,14 +85,15 @@ test('bad input is refused with a stable code', () => {
 
 test('a story uses the project cast, by id or name', () => {
   const doc = make({narration: {mode: 'tts'}});
-  doc.cast = [{id: 'asha', name: 'Asha', voiceId: 'v_asha'}, {id: 'bo', name: 'Bo', rig: 'robot-a'}, {id: 'cy', name: 'Cy'}];
+  // Each drawn member names its rig: nobody is given another character's drawing by default.
+  doc.cast = [{id: 'asha', name: 'Asha', voiceId: 'v_asha', rig: 'moss'}, {id: 'bo', name: 'Bo'}, {id: 'cy', name: 'Cy', rig: 'pip'}];
   const {ops, warnings} = buildFromTemplate('character-story', {doc, script: [{text: 'Hi.', who: 'Cy'}, {text: 'Hello.', who: 'asha'}, {text: 'Who?', who: 'zed'}]});
   const scenes = applyOps(doc, ops).timeline.scenes;
   assert.deepEqual(scenes.map((s) => s.speakerId), ['cy', 'asha', 'asha']);
   assert.equal(scenes[1].narration[0].voice, 'v_asha');
   assert.deepEqual([...new Set(scenes.flatMap((s) => s.layers).filter((l) => l.type === 'character').map((l) => l.actorId))], ['asha', 'cy']);
   assert.ok(warnings.some((w) => w.code === 'UNKNOWN_CHARACTER'));
-  assert.ok(!JSON.stringify(ops).includes('pip'));
+  assert.throws(() => applyOps({...doc, cast: doc.cast.map(({rig, ...m}) => m)}, ops), {code: 'VALIDATION_FAILED'});
 });
 
 test('custom templates are validated, overridable and listed', () => {

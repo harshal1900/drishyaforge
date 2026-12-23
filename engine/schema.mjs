@@ -3,6 +3,8 @@
 // Field reference: docs/ARCHITECTURE.md.
 
 import {CAPTION_POSITIONS, FONT_IDS, FONT_WEIGHTS, FRAME_RATES, isColor, RESOLUTION_IDS, TEXT_ALIGNS, TEXT_SIZE} from './style.mjs';
+import {castProblems} from './rig.mjs';
+import {sceneryProblems} from './rig-stage.mjs';
 import {AUDIO_TRACK_KINDS, CAMERA_SHOTS, MOTION_CHANNELS, VISEME_SYLLABLES} from './contracts.mjs';
 
 export const SCHEMA_VERSION = 1;
@@ -294,6 +296,8 @@ export const validateDocument = (doc) => {
       last = w?.end ?? last;
     }
   }
+  // Rigs, cast references and sets, once the basic shape above holds.
+  if (!problems.length) problems.push(...castProblems(doc), ...sceneryProblems(doc));
   return problems;
 };
 

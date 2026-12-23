@@ -181,6 +181,9 @@ const cutRanges = (doc, {sceneId, layerId, ranges}) => {
 export const OPERATIONS = {
   speedRamp,
   updateBrief: (doc, {changes}) => patch(doc.brief, changes),
+  setCast: (doc, {cast}) => { doc.cast = structuredClone(cast); },
+  setCharacters: (doc, {characters}) => { doc.characters = structuredClone(characters); },
+  setSets: (doc, {sets}) => { doc.sets = structuredClone(sets); },
   setStoryboard: (doc, {storyboard}) => { doc.storyboard = structuredClone(storyboard); },
   setResearch: (doc, {research}) => { doc.research = structuredClone(research); },
   addScene: (doc, {scene, index}) => insert(doc.timeline.scenes, {layers: [], narration: [], ...structuredClone(scene)}, index),
