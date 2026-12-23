@@ -2,7 +2,8 @@
 import {EngineError} from '../schema.mjs';
 import {checkRights} from './rights.mjs';
 
-export {checkRights, creditsFor, licenseName, normalizeRights, parseLicense} from './rights.mjs';
+export {checkRights, creditsFor, creditsText, licenseName, normalizeRights, parseLicense, rightsDetail} from './rights.mjs';
+export {assertDeliverable, confirmUse, deliverableReport, obligationsText} from './gate.mjs';
 export {openCatalog} from './catalog.mjs';
 export {openverse} from './openverse.mjs';
 export {isPublicAddress, safeFetch} from './net.mjs';
