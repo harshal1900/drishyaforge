@@ -35,6 +35,8 @@ export const editorialRoutes = ({route, body, P, shape, proposal}) => {
       const {lineId, timings} = await body(ctx, {lineId: 'string', timings: 'string'});
       return ctx.engine.alignLine(id, lineId, timings);
     }),
+    route('POST', `projects/${P}/framing`, async (ctx, id) => shown(ctx, id, await ctx.engine.proposeFraming(id,
+      await body(ctx, {sceneId: 'string', layerId: 'string', 'subjects?': 'array', 'motion?': 'array', 'analyse?': 'boolean', 'smoothing?': 'number'})))),
     route('GET', `projects/${P}/assets/${P}/timemap`, (ctx, id, assetId) => ctx.engine.getSourceTimeMap(id, assetId)),
     route('GET', `projects/${P}/storyboard`, (ctx, id) => ctx.engine.getStoryboard(id)),
     route('POST', `projects/${P}/storyboard`, async (ctx, id) => {

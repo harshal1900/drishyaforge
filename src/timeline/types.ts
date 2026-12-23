@@ -13,6 +13,7 @@ export type Layer = {
   grading?: {contrast?: number; brightness?: number; saturation?: number; temperature?: number}; blend?: {mode?: 'normal' | 'screen' | 'multiply' | 'overlay' | 'lighten' | 'darken'}; enter?: Anim; exit?: Anim;
   colorGrade?: string; scale?: number; rotation?: number; fadeIn?: number; fadeOut?: number; formats?: Partial<Record<Format, {box?: Box; crop?: Box; focus?: {x: number; y: number}; scale?: number; rotation?: number}>>;
   style?: TypeStyle;
+  focusTrack?: {t: number; x: number; y: number}[]; stabilize?: {keys: {t: number; x: number; y: number}[]};
   actorId?: string;
   // Optional hints for drawn layers. The schema allows extra keys and older documents have none of them.
   color?: string; items?: string[]; character?: string; expression?: string; pose?: string; speaks?: boolean; variant?: string; count?: number; point?: {x: number; y: number};

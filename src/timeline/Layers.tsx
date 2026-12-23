@@ -2,6 +2,8 @@
 import {AbsoluteFill, Freeze, Img, OffthreadVideo, useCurrentFrame, useVideoConfig} from 'remotion';
 // @ts-ignore plain JavaScript module shared with Node
 import {isRamped, sourceSeconds} from '../../engine/ramp.mjs';
+// @ts-ignore plain JavaScript module shared with Node
+import {stabiliseTransform, trackAt} from '../../engine/framing.mjs';
 import {Actor} from '../characters/Actor';
 import {family, type Palette} from './brand';
 import {blendMode, gradingStyle, vectorMask} from './effects';
@@ -63,12 +65,21 @@ const Media = ({layer, doc, files, format, rect, t}: {layer: Layer; doc: Doc; fi
   const {fps} = useVideoConfig();
   const asset = doc.assets.find((a) => a.id === layer.assetId);
   if (!asset) throw new Error(`Layer "${layer.id}" has no asset`);
-  const {crop, focus} = reframe(layer, format);
+  const {crop, focus: set} = reframe(layer, format);
+  // The source second on screen, which the focus and stabilisation tracks are keyed by.
+  const second = layer.type !== 'video' ? 0 : layer.freezeAt ?? (layer.in ?? 0) + sourceSeconds(layer, t);
+  // A focus set for this shape by hand wins over the subject track.
+  const focus = (!layer.formats?.[format]?.focus && trackAt(layer.focusTrack, second)) || set;
   const fit = layer.fit ?? (layer.type === 'logo' ? 'contain' : 'cover');
   const source = {width: asset.width || rect.w, height: asset.height || rect.h};
   const g = mediaGeometry(source, rect, {fit, crop, focus});
   const zoom = zoomAt(layer.zoom, t);
   const style: React.CSSProperties = {position: 'absolute', left: g.media.x, top: g.media.y, width: g.media.w, height: g.media.h, maxWidth: 'none'};
+  if (layer.stabilize) {
+    const steady = stabiliseTransform(layer.stabilize.keys, second, g);
+    style.transform = `translate(${steady.x}px, ${steady.y}px) scale(${steady.scale})`;
+    style.transformOrigin = `${steady.origin.x}px ${steady.origin.y}px`;
+  }
   // Sound is played separately (Soundtrack.tsx), so the picture is always muted here.
   const video = (trim: number, rate: number) => <OffthreadVideo src={fileOf(files, asset.id)} trimBefore={Math.round(trim * fps)} playbackRate={rate} muted style={style} />;
   return (

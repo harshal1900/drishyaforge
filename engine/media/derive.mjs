@@ -1,43 +1,52 @@
-// Derived working media from an imported asset: cleaned-up sound, a constant-rate copy, the sound of a clip, or a
-// small editing proxy. Originals are never changed. A derived asset carries the source's rights record and enters
+// Derived working media from an imported asset: cleaned-up sound, a constant-rate copy, the sound of a clip, a copy
+// graded through a LUT, or a small editing proxy. Originals are never changed. A derived asset carries the source's rights record and enters
 // the project like any import, so it gets its own revision; a proxy is only a preview file.
 import {randomBytes} from 'node:crypto';
-import {existsSync, mkdirSync, renameSync, rmSync, statSync} from 'node:fs';
+import {existsSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {cleanupFilter, derivedAudioArgs} from '../audio/filters.mjs';
 import {parseLicense} from '../assets/rights.mjs';
 import {EngineError} from '../schema.mjs';
+import {lutArgs, parseCube, writeCube} from './lut.mjs';
+import {fullFfmpeg} from './system-ffmpeg.mjs';
 import {extractAudioArgs, normalizeArgs, proxyArgs} from './transform.mjs';
 import {sourcePath} from '../render/preflight.mjs';
 
-export const DERIVATIONS = ['cleanup', 'normalize', 'extract-audio', 'proxy'];
+export const DERIVATIONS = ['cleanup', 'normalize', 'extract-audio', 'proxy', 'lut'];
 const bad = (message) => new EngineError('BAD_REQUEST', message);
 let running = false;
 
 export const proxyPath = (projectDir, asset) => path.join(projectDir, 'proxies', `${asset.id}.mp4`);
 
 /** `run(args, {signal})` runs FFmpeg (default: the bundled one); `filters` lists what that FFmpeg has. */
-export const derive = async ({projectDir, asset, type, options = {}, run, filters, signal, maxBytes = 4 * 1024 ** 3, importFile}) => {
+export const derive = async ({projectDir, asset, type, options = {}, run, filters, fullTool, signal, maxBytes = 4 * 1024 ** 3, importFile}) => {
   if (!DERIVATIONS.includes(type)) throw bad(`type must be one of: ${DERIVATIONS.join(', ')}`);
   const video = asset.kind === 'video';
-  if (type === 'normalize' || type === 'proxy') {
+  if (type === 'lut') {
+    if (!['video', 'image'].includes(asset.kind)) throw bad('"lut" needs a video or image asset');
+  } else if (type === 'normalize' || type === 'proxy') {
     if (!video) throw bad(`"${type}" needs a video asset`);
   } else if (!['audio', 'video'].includes(asset.kind) || asset.hasAudio === false) throw bad(`asset "${asset.id}" has no sound`);
-  if (type === 'cleanup' && parseLicense(asset.rights)?.id.includes('ND')) throw new EngineError('RIGHTS_REFUSED', 'this licence does not allow changed versions');
+  if ((type === 'cleanup' || type === 'lut') && parseLicense(asset.rights)?.id.includes('ND')) throw new EngineError('RIGHTS_REFUSED', 'this licence does not allow changed versions');
   const source = sourcePath(projectDir, asset);
   const audio = type === 'cleanup' || type === 'extract-audio';
   // Building the arguments first means a refused request never starts anything.
   const stem = String(asset.name ?? asset.id).replace(/\.[^.]*$/, '').slice(0, 80);
   const folder = path.join(projectDir, 'cache', `derive-${randomBytes(6).toString('hex')}`);
-  const output = path.join(folder, `${stem}-${{cleanup: 'cleaned', normalize: 'normalized', 'extract-audio': 'sound', proxy: 'proxy'}[type]}.${audio ? 'wav' : 'mp4'}`);
-  const args = type === 'cleanup' ? derivedAudioArgs(source, output, cleanupFilter(options, {filters}))
+  const output = path.join(folder, `${stem}-${{cleanup: 'cleaned', normalize: 'normalized', 'extract-audio': 'sound', proxy: 'proxy', lut: 'graded'}[type]}.${audio ? 'wav' : type === 'lut' && !video ? 'png' : 'mp4'}`);
+  // The LUT is parsed here and written out again, and needs a filter the bundled ffmpeg does not have.
+  const cube = type === 'lut' ? writeCube(parseCube(options.cube)) : undefined;
+  const tool = type === 'lut' ? await fullFfmpeg(['lut3d'], {given: fullTool}) : undefined;
+  const cubeFile = path.join(folder, 'look.cube');
+  const args = type === 'lut' ? lutArgs(source, output, cubeFile, {video}) : type === 'cleanup' ? derivedAudioArgs(source, output, cleanupFilter(options, {filters}))
     : type === 'extract-audio' ? extractAudioArgs(source, output)
       : (type === 'proxy' ? proxyArgs : normalizeArgs)(source, output, {height: options.height, fps: options.fps});
   if (running) throw new EngineError('BUSY', 'other media is being prepared; try again shortly');
   running = true;
   try {
     mkdirSync(folder, {recursive: true});
-    await (run ?? (await import('../render/heavy.mjs')).ffmpeg)(args, {signal});
+    if (cube) writeFileSync(cubeFile, cube);
+    await (tool?.run ?? run ?? (await import('../render/heavy.mjs')).ffmpeg)(args, {signal});
     if (!existsSync(output) || !statSync(output).size) throw new EngineError('BAD_MEDIA', 'nothing was written');
     if (statSync(output).size > maxBytes) throw new EngineError('QUOTA_EXCEEDED', 'the derived file is larger than the space allowed');
     if (type === 'proxy') {

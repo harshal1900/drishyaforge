@@ -30,7 +30,7 @@ You never write the document. You send operations; all apply or none do.
 | `setContinuity` | `continuity{cast,wardrobe,sets,terms,chapters}`; replaces the whole value |
 | `addTrack` / `updateTrack` / `removeTrack` | `track{id,kind,assetId,...}` / `trackId, changes` / `trackId`; kinds `voice`, `music`, `ambience`, `sfx` |
 
-A video layer's `ramp` (`[{t,speed}]`, set with `updateLayer`, without `speed`) changes speed smoothly; sound keeps its pitch. A layer also takes `grading{contrast,brightness,saturation,temperature}` (-2 to 2, 0 is unchanged), `blend{mode}` (normal, screen, multiply, overlay, lighten, darken) and `mask` (circle, rounded, rect, ellipse, or `{type: rect|ellipse|polygon|feather, box?, points?, feather?}` in fractions of the layer's box). A LUT is applied to the media with asset derive type `lut`.
+A video layer's `ramp` (`[{t,speed}]`, set with `updateLayer`, without `speed`) changes speed smoothly; sound keeps its pitch. A layer also takes `grading{contrast,brightness,saturation,temperature}` (-2 to 2, 0 is unchanged), `blend{mode}` (normal, screen, multiply, overlay, lighten, darken) and `mask` (circle, rounded, rect, ellipse, or `{type: rect|ellipse|polygon|feather, box?, points?, feather?}` in fractions of the layer's box). A LUT is applied to the media with asset derive type `lut` (`options.cube` is the .cube text). `framing_propose` writes a video layer's `focusTrack` (reframing around a supplied subject box) or `stabilize` (from supplied or measured camera motion). LUTs and measured motion need the person's full ffmpeg (`DRISHYAFORGE_FFMPEG`) and are refused without it.
 
 Field rules for these are in `$DRISHYAFORGE_HOME/docs/REST_API.md`.
 

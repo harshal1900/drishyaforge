@@ -205,6 +205,9 @@ export const TOOLS = [
     ({projectId, timings, align}, {engine}) => engine.proposeMouthCues(projectId, timings, {align}), read),
   tool('line_align', 'Time the words of one narration line from a supplied SRT, VTT or JSON timing text.', {projectId: id, lineId: id, timings: z.string().min(1).max(500000)},
     ({projectId, lineId, timings}, {engine}) => engine.alignLine(projectId, lineId, timings), read),
+  tool('framing_propose', 'Reframe a video layer around a subject (subjects: [{t, box}]) or steady it (motion: [{t, dx, dy}], or analyse: true with a full local ffmpeg). Times are source seconds, boxes and shifts fractions of the frame. Applies nothing.',
+    {projectId: id, sceneId: id, layerId: id, subjects: z.array(z.looseObject({})).max(20000).optional(), motion: z.array(z.looseObject({})).max(100000).optional(), analyse: z.boolean().optional(), smoothing: z.number().min(0).max(10).optional()},
+    ({projectId, ...input}, {engine}) => engine.proposeFraming(projectId, input), read),
   tool('timemap_get', 'Where the stretches of a source clip land on the edited timeline.', {projectId: id, assetId: id},
     ({projectId, assetId}, {engine}) => engine.getSourceTimeMap(projectId, assetId), read),
 

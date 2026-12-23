@@ -40,6 +40,7 @@ df confirmRights <project> <assetId> <input.json>       (a person runs this)
 df rig <project> <rig.json> [replace]    propose adding a character rig
 df mouth <project> <timings.json>        {"<lineId>": [{"text","start","end"}]} or {words,phones}, to mouth cues; "align" runs the local aligner
 df align <project> <lineId> <timings.srt|vtt|json>
+df frame <project> <plan.json>           {sceneId, layerId, subjects|motion|analyse} to reframing or stabilisation
 df timemap <project> <assetId>           where source times land after the edit
 df plan <project> "<request>" [--context file.json]
                                          propose a plan with the offline planner or a configured model
@@ -155,6 +156,7 @@ export const run = async (argv, engine = createEngine()) => {
     mouth: () => engine.proposeMouthCues(a, b === 'align' ? {} : json(b), {align: b === 'align' || rest[0] === 'align'}),
     align: () => engine.alignLine(a, b, readFileSync(rest[0], 'utf8')),
     timemap: () => engine.getSourceTimeMap(a, b),
+    frame: () => engine.proposeFraming(a, json(b)),
     plan: async () => (await import('./brain/index.mjs')).planRequest({project: engine.getProject(a), ...asked([b, ...rest])}),
     route: async () => (await import('./brain/index.mjs')).explainRoute({project: engine.getProject(a), ...asked([b, ...rest])}),
     models: () => models(argv.slice(1)),

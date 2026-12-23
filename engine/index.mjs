@@ -109,7 +109,7 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       const asset = store.get(id).doc.assets.find((a) => a.id === assetId);
       if (!asset) throw new EngineError('NOT_FOUND', 'no such asset');
       const {derive} = await import('./media/derive.mjs');
-      return derive({projectDir: projectDir(id), asset, type, options, signal, maxBytes, run: deps.ffmpeg, filters: deps.filters,
+      return derive({projectDir: projectDir(id), asset, type, options, signal, maxBytes, run: deps.ffmpeg, filters: deps.filters, fullTool: deps.fullFfmpeg,
         importFile: (file, info) => store.importAsset(id, file, {...info, maxBytes, inspect, scan: deps.scan})});
     },
     approve: (id, input) => store.approve(id, input),
@@ -227,6 +227,33 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       const {alignWords} = await import('./audio/word-timings.mjs');
       return {revision, lineId, ...alignWords(line.text, await wordsOf(timings), {seconds: line.seconds})};
     },
+    /**
+     * Reframing from a subject box per moment, or stabilisation from the camera's motion per frame (supplied, or with
+     * `analyse` measured by the person's own ffmpeg). Times are source seconds. There is no local subject detector.
+     */
+    proposeFraming: (id, {sceneId, layerId, subjects, motion, analyse, smoothing} = {}) => onHead(id, async (doc) => {
+      const layer = doc.timeline.scenes.find((s) => s.id === sceneId)?.layers?.find((l) => l.id === layerId);
+      if (!layer) throw new EngineError('NOT_FOUND', 'no such layer');
+      if (layer.type !== 'video') throw new EngineError('UNSUPPORTED', 'framing tracks apply to video layers');
+      if ([subjects, motion, analyse || undefined].filter((v) => v !== undefined).length !== 1) throw new EngineError('BAD_REQUEST', 'give one of: subjects, motion or analyse');
+      const framing = await import('./framing-plan.mjs');
+      const change = (changes, warnings = []) => ({ops: [{op: 'updateLayer', sceneId, layerId, changes}], warnings});
+      if (subjects !== undefined) {
+        if (layer.fit === 'contain') throw new EngineError('UNSUPPORTED', 'a contained clip already shows its whole frame; set fit to cover to reframe it');
+        const held = ['crop', 'focus'].filter((k) => Object.values(layer.formats ?? {}).some((f) => f[k] !== undefined));
+        return change({focusTrack: framing.planFocusTrack(subjects, {smoothing})}, held.includes('focus') ? ['shapes with a focus set by hand keep it'] : []);
+      }
+      let measured = motion;
+      if (analyse) {
+        if (localVoiceOnly) throw new EngineError('NOT_AVAILABLE', 'local motion analysis is not offered to remote callers; supply the motion');
+        const asset = assetOf(doc, layer.assetId);
+        const {sourcePath} = await import('./render/preflight.mjs');
+        const {analyseMotion} = await import('./media/motion.mjs');
+        measured = await analyseMotion({file: sourcePath(projectDir(id), asset), fps: asset.fps, width: asset.width, height: asset.height, given: deps.fullFfmpeg});
+      }
+      const {keys, warnings} = framing.planStabilisation(measured, {smoothing});
+      return change({stabilize: {keys}}, warnings);
+    }),
     getSourceTimeMap(id, assetId) {
       const {revision, doc} = store.get(id);
       assetOf(doc, assetId);

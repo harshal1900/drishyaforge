@@ -63,6 +63,7 @@ export const CAPABILITIES = [
   row('rig.import', {cli: ['rig'], rest: ['POST projects/:id/rigs'], mcp: ['rig_propose']}),
   row('rig.mouth-cues', {cli: ['mouth'], rest: ['POST projects/:id/mouth-cues'], mcp: ['mouth_cues_propose']}),
   row('timing.align', {cli: ['align'], rest: ['POST projects/:id/align'], mcp: ['line_align']}),
+  row('layer.framing', {cli: ['frame'], rest: ['POST projects/:id/framing'], mcp: ['framing_propose']}),
   row('timing.source-map', {cli: ['timemap'], rest: ['GET projects/:id/assets/:id/timemap'], mcp: ['timemap_get']}),
   row('template.register', {why: {cli: 'put a JSON file in the workspace templates folder', rest: 'engine.registerTemplate, for an embedding application: the registry is shared by the whole process', mcp: 'same'}}),
   row('render.start', {cli: ['render'], rest: ['POST projects/:id/jobs'], mcp: ['render_start']}),

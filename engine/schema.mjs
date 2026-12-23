@@ -236,6 +236,18 @@ export const validateDocument = (doc) => {
       optionalNum(l.duration, `${p}.duration`, 0.05, 3600);
       optionalNum(l.in, `${p}.in`, 0, 86400);
       optionalNum(l.speed, `${p}.speed`, 0.25, 4);
+      // Analysis tracks, keyed by source seconds. A track the renderer would not show is refused.
+      const track = (keys, path, lo, hi) => need(Array.isArray(keys) && keys.length >= 1 && keys.length <= 2000
+        && keys.every((k, i) => Number.isFinite(k?.t) && (!i || k.t > keys[i - 1].t) && [k.x, k.y].every((v) => Number.isFinite(v) && v >= lo && v <= hi) && Object.keys(k).every((n) => ['t', 'x', 'y'].includes(n))),
+        path, `needs 1 to 2000 keys {t, x, y} with increasing t and x, y from ${lo} to ${hi}`);
+      if (l.focusTrack !== undefined) {
+        need((l.type === 'video') && l.fit !== 'contain', `${p}.focusTrack`, 'a focus track frames a video layer that covers its box');
+        track(l.focusTrack, `${p}.focusTrack`, 0, 1);
+      }
+      if (l.stabilize !== undefined) {
+        need(l.type === 'video' && isObject(l.stabilize) && Object.keys(l.stabilize).join() === 'keys', `${p}.stabilize`, 'a video layer takes {keys}');
+        track(l.stabilize?.keys, `${p}.stabilize.keys`, -0.1, 0.1);
+      }
       if (l.ramp !== undefined) {
         const keys = Array.isArray(l.ramp) ? l.ramp : [];
         need(l.type === 'video' && keys.length >= 1 && keys.length <= 32, `${p}.ramp`, 'a video layer takes 1 to 32 speed keys');
