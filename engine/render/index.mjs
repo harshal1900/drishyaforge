@@ -4,6 +4,7 @@ import {existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, statSync, utimes
 import path from 'node:path';
 import {creditsText} from '../assets/rights.mjs';
 import {chapterManifest} from '../chapters.mjs';
+import {layoutNarration} from '../narration-layout.mjs';
 import {outputSettings, PREVIEW_SCALE, renderScale} from '../output.mjs';
 import {cuesFor, sceneFrames, sliceScene, totalFrames} from '../../src/timeline/plan.ts';
 import {EngineError} from '../schema.mjs';
@@ -81,12 +82,10 @@ export const render = async (options, deps = {}) => {
     if (doc.brief.narration?.mode === 'tts') {
       onProgress({step: 'narration', fraction: 0.02});
       ({doc: timed, warnings} = await step(() => addNarration({doc, workDir: path.join(cacheDir, 'tts'), stageDir, files, synthesize: d.synthesize, signal: control.signal, localOnly: options.localVoiceOnly})));
-      for (const scene of timed.timeline.scenes) {
-        let next = 0;
-        for (const line of scene.narration ?? []) next = (line.at ?? next) + (line.seconds ?? 0);
-        if (next > scene.duration + 0.05) warnings.push({code: 'NARRATION_OVERRUN', sceneId: scene.id, message: `narration needs ${next.toFixed(1)} s but the scene lasts ${scene.duration} s`});
-      }
     }
+    const laid = layoutNarration(timed);
+    timed = laid.doc;
+    warnings = [...warnings, ...laid.warnings];
 
     onProgress({step: 'bundle', fraction: 0.05});
     renderer = await step(() => d.createRenderer({publicDir: stageDir, bundleDir: path.join(workDir, 'bundle'), signal: control.signal, concurrency, timeoutInMilliseconds: 120_000}));

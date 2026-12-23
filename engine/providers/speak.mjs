@@ -17,13 +17,15 @@ export const createSpeaker = ({env = process.env, cacheDir, ledgerDir, chain, bi
   const providers = chain ?? voiceChain(env, {fetch, sleep, timeoutMs: limits.timeoutMs});
   const dead = new Set();
 
-  const keyOf = (provider, {text, voice, delivery, speed}) => createHash('sha256').update(JSON.stringify([provider.id, provider.origin, provider.model, voice, delivery, speed, text])).digest('hex').slice(0, 32);
+  // English and an unversioned service add nothing, so takes recorded before these were in the key are still found.
+  const keyOf = (provider, {text, voice, delivery, speed, language = 'en'}) => createHash('sha256').update(JSON.stringify([provider.id, provider.origin, provider.model, voice, delivery, speed, text,
+    ...(language === 'en' && !provider.version ? [] : [language, provider.version ?? null])])).digest('hex').slice(0, 32);
 
   /** What the chain would try first for a line, without sending anything. */
-  const plan = ({delivery = 'conversational', speed = 1, voice: name, text}) => {
+  const plan = ({delivery = 'conversational', speed = 1, voice: name, text, language}) => {
     const able = providers.filter((p) => p.deliveries.includes(delivery));
     return [...able, ...providers.filter((p) => !able.includes(p))].filter((p) => !dead.has(p.id)).map((provider) => ({
-      provider, voice: provider.voiceFor(name), text,
+      provider, voice: provider.voiceFor(name), text, language,
       delivery: provider.deliveries.includes(delivery) ? delivery : 'conversational',
       speed: Math.min(provider.speed.max, Math.max(provider.speed.min, speed)),
     }));

@@ -4,13 +4,14 @@
 import {constants, copyFileSync, mkdirSync} from 'node:fs';
 import path from 'node:path';
 import {createSpeaker} from '../providers/speak.mjs';
+import {openLineCache} from './line-cache.mjs';
 import {EngineError} from '../schema.mjs';
 
 const VOICE = /^[a-z]{2}_[a-z]{2,20}$/;
 
 /** What one line asks for, with the project's narration settings filled in. */
-const direction = (line, narration) => ({
-  text: line.text, voice: line.voice ?? narration.voice ?? 'am_puck', speed: line.speed ?? narration.speed ?? 1,
+const direction = (line, narration, language = 'en') => ({
+  language, text: line.text, voice: line.voice ?? narration.voice ?? 'am_puck', speed: line.speed ?? narration.speed ?? 1,
   delivery: line.delivery ?? narration.delivery ?? 'conversational',
 });
 const spokenLines = (doc) => doc.timeline.scenes.flatMap((scene) => (scene.narration ?? [])
@@ -24,7 +25,7 @@ export const narrationEstimate = (doc, {speaker = createSpeaker()} = {}) => {
   const byProvider = {};
   let total = 0, unpriced = false;
   for (const {line} of spokenLines(doc)) {
-    const {provider, usd} = speaker.estimate(direction(line, doc.brief.narration ?? {}));
+    const {provider, usd} = speaker.estimate(direction(line, doc.brief.narration ?? {}, doc.brief.language));
     byProvider[provider] = (byProvider[provider] ?? 0) + 1;
     if (usd === null) unpriced = true; else total += usd;
   }
@@ -90,7 +91,7 @@ export const addNarration = async ({doc, workDir, stageDir, files, synthesize, s
   const done = new Set(), services = new Set();
   if (speaker.providers.length) {
     for (const {scene, line} of lines) {
-      const {take, warnings: notes} = await speaker.speak(direction(line, doc.brief.narration ?? {}));
+      const {take, warnings: notes} = await speaker.speak(direction(line, doc.brief.narration ?? {}, doc.brief.language));
       warnings.push(...notes);
       if (!take) continue;
       attach(scene.id, line.id, take.file, path.basename(take.file), take.seconds, take.rights);
@@ -100,14 +101,30 @@ export const addNarration = async ({doc, workDir, stageDir, files, synthesize, s
     if (done.size) warnings.push({code: 'AI_VOICE', message: `narration was synthesised by ${[...services].join(', ')} (an AI-generated voice; label it where required)`});
   }
 
-  const request = ttsRequest(doc, {skip: done, substitute: localOnly || speaker.providers.length > 0});
+  const substitute = localOnly || speaker.providers.length > 0;
+  const whole = ttsRequest(doc, {skip: done, substitute});
+  if (whole.queue.length) warnings.push(...whole.warnings);
+  // Lines recorded before are reused; only new or changed ones go to the voice.
+  const cache = openLineCache(path.join(workDir, 'lines'));
+  const wanted = new Map(lines.filter(({line}) => !done.has(line.id)).map(({line}) => {
+    const asked = direction(line, doc.brief.narration ?? {}, doc.brief.language);
+    return [line.id, substitute && !VOICE.test(asked.voice) ? {...asked, voice: 'am_puck'} : asked];
+  }));
+  for (const {scene, line} of lines) {
+    const take = wanted.has(line.id) && cache.get(wanted.get(line.id));
+    if (!take) continue;
+    attach(scene.id, line.id, take.file, take.name, take.seconds);
+    done.add(line.id);
+  }
+
+  const request = ttsRequest(doc, {skip: done, substitute});
   if (request.queue.length) {
     const {dir, narration} = await synthesize({spec: request.spec, project: request.project, workDir, signal});
-    warnings.push(...request.warnings);
     for (const {sceneId, lineId, index} of request.queue) {
       const take = narration.scenes?.[sceneId]?.[index];
       if (!take || !/^[\w.-]+\.wav$/.test(take.file) || !(take.seconds > 0)) throw new EngineError('TTS_FAILED', `no recording for line "${lineId}"`);
-      attach(sceneId, lineId, path.join(dir, take.file), take.file, take.seconds);
+      const kept = cache.put(wanted.get(lineId), path.join(dir, take.file), take);
+      attach(sceneId, lineId, kept.file, kept.name, kept.seconds);
     }
   }
   // One notice per distinct problem, not one per line.
