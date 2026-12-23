@@ -26,6 +26,11 @@ Examples are in `integrations/mcp/`, all untested. Use absolute paths and set:
 | `template_list`, `plan_request` | Templates and a proposed plan (nothing is applied); `plan_request` takes optional editor `context` |
 | `edit_propose`, `edit_apply` | Operations; applying needs the `baseRevision` you read |
 | `render_start`, `job_status`, `job_list`, `job_cancel` | Renders as jobs |
+| `storyboard_get`, `storyboard_propose`, `research_check`, `broll_plan` | Storyboard from the person's script, claims against supplied sources, missing pictures |
+| `revision_propose`, `variant_propose`, `footage_review`, `footage_analyse` | Follow-up edits (may use a configured model), advertisement variants, local checks |
+| `slides_read`, `slides_propose`, `capture_plan`, `capture_propose` | Presentations and tutorial captures; nothing is run |
+| `assets_plan`, `sound_find`, `deliverable_report` | Held material and what blocks an export; nothing is downloaded |
+| `rig_propose`, `mouth_cues_propose`, `line_align`, `timemap_get` | Character rigs, approximate mouth cues, word and source timing |
 | `export_list` | Finished files and whether they match the current revision |
 | `revision_list`, `revision_restore` | History |
 | `provider_status` | Configured outside services, limits and spending; no keys |
@@ -33,6 +38,8 @@ Examples are in `integrations/mcp/`, all untested. Use absolute paths and set:
 | `media_estimate`, `media_generate`, `media_job` | Price first, then voice, music, sound effect, picture or video. A charged request needs `consent` and `maxUsd`; video is polled with `media_job` |
 
 Outside services are off until the person configures them ([PROVIDERS.md](PROVIDERS.md)). An agent passes `consent` and `maxUsd` only for what the person agreed to; the configured per-request and total limits apply whatever the agent passes.
+
+The planning tools only propose; save their `ops` with `edit_apply` at the `baseRevision` they return. There is no tool to approve a storyboard, confirm rights, declare permission for a file or delete from the asset catalogue: those are the person's, at the terminal or through the REST API.
 
 There is **no approve tool**. A person approves a preview in their own terminal or in an application built on the [REST API](REST_API.md); until then a final render returns `APPROVAL_REQUIRED`. The server never publishes or uploads.
 
@@ -76,7 +83,7 @@ Remote mode (`DF_MCP_MODE=remote`) is an OAuth protected resource. It does not i
 
 Optional: `DF_MCP_TENANT_CLAIM` (default `sub`), `DF_MCP_HOST`, `DF_MCP_PORT`, `DF_MCP_ALLOWED_ORIGINS`, `DF_MCP_MAX_BODY_KB`, `DF_MCP_RATE_PER_MINUTE`, `DF_MCP_TENANT_CONCURRENCY`, `DF_MCP_CONCURRENCY`, `DF_MCP_MAX_ACTIVE_JOBS`.
 
-Scopes are `df:read`, `df:write` and `df:render`. Remote clients get an allowlist of tools (`mcp/remote-tools.mjs`): nothing that reads a server path, uses the operator's keys or model budget, or approves. Nothing has been deployed or tried with a real identity provider or MCP client.
+Scopes are `df:read`, `df:write` and `df:render`. Remote clients get an allowlist of tools (`mcp/remote-tools.mjs`): nothing that reads a server path, uses the operator's keys or model budget, or approves. So `slides_read` and `revision_propose` are local only; a remote client sends an outline or slide data to `slides_propose`. Nothing has been deployed or tried with a real identity provider or MCP client.
 
 Remote clients move files with `upload_url_create` (one use, `PUT`) and `download_url_create` (`GET`), links that expire in 5 minutes by default and 15 at most, served at `/uploads/` and `/files/` on the same origin as `DF_MCP_RESOURCE_URL`. `DF_MCP_LINK_SECRET` (32+ characters) keeps links valid across restarts; `DF_MCP_MAX_UPLOAD_MB` defaults to 512. Each call is logged to stderr as a redacted JSON line. See `docs/THREAT_MODEL.md`.
 

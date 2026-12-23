@@ -55,6 +55,25 @@ All paths start with `/api/v1`. `:p` is a project id, `:j` a job id.
 | `GET /projects/:p/assets/:assetId/waveform?buckets=n` | | sound peaks ([Waveforms](#waveforms)) |
 | `POST /projects/:p/assets/:assetId/derive` | `{type, options?}` | `cleanup`, `normalize`, `extract-audio` make a new asset; `proxy` a preview copy, served by `content?proxy=1` |
 | `GET /projects/:p/layout?format=f&time=t&revision=n` | | each layer's on-screen box ([Layer boxes](#layer-boxes-for-direct-manipulation)) |
+| `GET /projects/:p/storyboard` | | `{revision, storyboard, cues, approval: {state, hash}}` |
+| `POST /projects/:p/storyboard` | `{script?, topic?, assetIds?, replace?, genre?, style?, formats?, targetSeconds?, narration?}` | a proposal from the person's script; saves nothing |
+| `POST /projects/:p/storyboard/approvals` | `{hash, by?, confirm}` | the person's approval of the storyboard with that hash |
+| `POST /projects/:p/research` | `{sources?, claims?, script?}` | claims, citations, problems |
+| `POST /projects/:p/broll` | `{intent?, perMoment?}` | moments without a picture, candidates, requests, `ops` |
+| `POST /projects/:p/revise` | `{request, target?, context?, consent?}` | a targeted proposal; a model is asked only with `consent` and never in hosted mode |
+| `POST /projects/:p/variants` | `{variant, script?, assetIds?, template?, voice?, bpm?, replace?}` | a proposal |
+| `POST /projects/:p/review` | `{jobId?, sceneIds?, round?}` | local findings; nothing is sent or applied |
+| `GET /projects/:p/assets/:assetId/footage` | | recorded facts and words of a clip |
+| `POST /projects/:p/slides` | one of `{outline}`, `{slides}`, `{file: {name, data}}` (base64, within the 4 MB body), plus `images?` | a proposal |
+| `POST /capture`, `POST /projects/:p/capture` | `{episode, url?, scenarios?, terminal?, allowRemote?}`; `{manifest, assets?, captions?}` | capture settings (nothing is run); a proposal |
+| `POST /projects/:p/asset-plan` | `{needs: [{id, query, kind}], intent?}` | held material per need |
+| `POST /projects/:p/sound` | `{mood, type?, minSeconds?}` | held music or ambience |
+| `GET /projects/:p/deliverable?use=&modify=` | | what is cleared for that use and what blocks the rest |
+| `POST /projects/:p/assets/:assetId/confirmations` | `{use, accepts, note, permission?, by?, confirm}` | the person's recorded statement, not proof |
+| `POST /projects/:p/rigs` | `{rig, replace?}` (the rig file's text) | a proposal |
+| `POST /projects/:p/mouth-cues` | `{timings: {lineId: words or timing text}}` | a proposal of approximate mouth cues |
+| `POST /projects/:p/align` | `{lineId, timings}` | the line's words with times |
+| `GET /projects/:p/assets/:assetId/timemap` | | where source times land after the edit |
 | `GET /projects/:p/jobs` | | render jobs |
 | `POST /projects/:p/jobs` | `{formats, quality, revision, confirm?, mediaConsent?, maxMediaUsd?}` | job; `final` needs `confirm: true` and an approved preview. The two media fields matter only where customer credits are required ([providers](PROVIDERS.md)) |
 | `GET /providers` (local only), `GET /projects/:p/providers` | | configured outside services, limits, amount spent; no keys |

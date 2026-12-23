@@ -1,0 +1,90 @@
+// Editorial planning and intake over HTTP. Planners only propose; a change is saved through the edits route.
+// Storyboard approval here is the signed-in person's, like the render approval.
+import {mkdtemp, rm, writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {editorContext} from '../engine/brain/editor.mjs';
+import {fail, readJsonBody, uploadName} from './http.mjs';
+
+const LIMIT = 20000;
+const text = (value, name, max = LIMIT) => { if (value !== undefined && value.length > max) fail('BAD_REQUEST', `"${name}" is limited to ${max} characters`); };
+
+export const editorialRoutes = ({route, body, P, shape, proposal}) => {
+  /** A planner's answer with what its operations would change, in the form every other proposal takes. */
+  const shown = (ctx, id, result) => (result.ops?.length ? {...result, ...proposal(ctx, id, result.ops), baseRevision: result.baseRevision} : result);
+
+  return [
+    route('POST', `projects/${P}/asset-plan`, async (ctx, id) => {
+      const {needs, intent} = await body(ctx, {needs: 'array', 'intent?': 'object'});
+      return ctx.engine.planAssets(id, needs, {intent});
+    }),
+    route('POST', `projects/${P}/sound`, async (ctx, id) => ctx.engine.findSound(id, await body(ctx, {mood: 'string', 'type?': 'string', 'minSeconds?': 'number'}))),
+    route('GET', `projects/${P}/deliverable`, (ctx, id) => ctx.engine.deliverableReport(id, {use: ctx.url.searchParams.get('use') ?? undefined, modify: ctx.url.searchParams.get('modify') !== '0'})),
+    route('POST', `projects/${P}/assets/${P}/confirmations`, async (ctx, id, assetId) => {
+      const input = await body(ctx, {use: 'string', accepts: 'array', note: 'string', 'permission?': 'string', 'by?': 'string', confirm: 'boolean'});
+      text(input.note, 'note', 500);
+      text(input.permission, 'permission', 500);
+      return ctx.engine.confirmAssetRights(id, assetId, {...input, by: ctx.hosted ? String(ctx.user.userId) : input.by});
+    }),
+    route('POST', `projects/${P}/rigs`, async (ctx, id) => {
+      const {rig, replace} = await body(ctx, {rig: 'string', 'replace?': 'boolean'});
+      return shown(ctx, id, await ctx.engine.importRig(id, rig, {replace}));
+    }),
+    route('POST', `projects/${P}/mouth-cues`, async (ctx, id) => shown(ctx, id, await ctx.engine.proposeMouthCues(id, (await body(ctx, {timings: 'object'})).timings))),
+    route('POST', `projects/${P}/align`, async (ctx, id) => {
+      const {lineId, timings} = await body(ctx, {lineId: 'string', timings: 'string'});
+      return ctx.engine.alignLine(id, lineId, timings);
+    }),
+    route('GET', `projects/${P}/assets/${P}/timemap`, (ctx, id, assetId) => ctx.engine.getSourceTimeMap(id, assetId)),
+    route('GET', `projects/${P}/storyboard`, (ctx, id) => ctx.engine.getStoryboard(id)),
+    route('POST', `projects/${P}/storyboard`, async (ctx, id) => {
+      const input = await body(ctx, {'script?': 'string', 'topic?': 'string', 'assetIds?': 'array', 'replace?': 'boolean', 'genre?': 'string', 'style?': 'string', 'formats?': 'array', 'targetSeconds?': 'number', 'narration?': 'string'});
+      text(input.script, 'script');
+      return shown(ctx, id, await ctx.engine.planStoryboard(id, input));
+    }),
+    route('POST', `projects/${P}/storyboard/approvals`, async (ctx, id) => {
+      const {hash, by, confirm} = await body(ctx, {hash: 'string', 'by?': 'string', confirm: 'boolean'});
+      return ctx.engine.approveStoryboard(id, {hash, confirm, by: ctx.hosted ? String(ctx.user.userId) : by});
+    }),
+    route('POST', `projects/${P}/research`, async (ctx, id) => {
+      const input = await body(ctx, {'sources?': 'array', 'claims?': 'array', 'script?': 'string'});
+      text(input.script, 'script');
+      return shown(ctx, id, await ctx.engine.checkResearch(id, input));
+    }),
+    route('POST', `projects/${P}/broll`, async (ctx, id) => shown(ctx, id, await ctx.engine.planBroll(id, await body(ctx, {'intent?': 'object', 'perMoment?': 'integer'})))),
+    route('POST', `projects/${P}/revise`, async (ctx, id) => {
+      const {request, target, context, consent} = await body(ctx, {request: 'string', 'target?': 'object', 'context?': 'object', 'consent?': 'boolean'});
+      if (!request.trim() || request.length > 4000) fail('BAD_REQUEST', 'describe the change in 1 to 4000 characters');
+      // A model is asked only with consent, and never at a hosted operator's unmetered expense.
+      const offline = ctx.hosted || consent !== true;
+      const result = await ctx.engine.proposeRevision(id, {request: request.trim(), target, context: editorContext(context), ...(offline ? {provider: 'offline'} : {})});
+      return shown(ctx, id, result);
+    }),
+    route('POST', `projects/${P}/variants`, async (ctx, id) => {
+      const input = await body(ctx, {variant: 'string', 'script?': 'string', 'assetIds?': 'array', 'template?': 'string', 'voice?': 'string', 'bpm?': 'number', 'replace?': 'boolean'});
+      text(input.script, 'script');
+      return shown(ctx, id, await ctx.engine.planVariant(id, input));
+    }),
+    route('POST', `projects/${P}/review`, async (ctx, id) => ctx.engine.reviewRender(id, await body(ctx, {'jobId?': 'string', 'sceneIds?': 'array', 'round?': 'integer'}))),
+    route('GET', `projects/${P}/assets/${P}/footage`, (ctx, id, assetId) => ctx.engine.analyseFootage(id, assetId)),
+    route('POST', `projects/${P}/slides`, async (ctx, id) => {
+      // A presentation arrives as bytes in the body (base64), never as a path on this server.
+      const {outline, slides, file, images} = await body(ctx, {'outline?': 'string', 'slides?': 'array', 'file?': 'object', 'images?': 'array'});
+      if (!file) return shown(ctx, id, await ctx.engine.planSlides(id, {outline, slides, images}));
+      if (outline !== undefined || slides) fail('BAD_REQUEST', 'give one of: a file, an outline or slides');
+      shape(file, {name: 'string', data: 'string'});
+      const extension = file.name.toLowerCase().match(/\.(pptx|pdf|txt|md)$/)?.[0];
+      if (!extension) fail('BAD_SOURCE', 'send a .pptx, .pdf, .txt or .md file');
+      const folder = await mkdtemp(path.join(tmpdir(), 'df-slides-'));
+      try {
+        const target = path.join(folder, extension === '.pptx' ? 'deck.pptx' : uploadName(file.name));
+        await writeFile(target, Buffer.from(file.data, 'base64'), {flag: 'wx', mode: 0o600});
+        return shown(ctx, id, await ctx.engine.planSlides(id, {file: target, images}));
+      } finally {
+        await rm(folder, {recursive: true, force: true});
+      }
+    }),
+    route('POST', 'capture', async (ctx) => ctx.engine.planCapture(await readJsonBody(ctx.req))),
+    route('POST', `projects/${P}/capture`, async (ctx, id) => shown(ctx, id, await ctx.engine.planFromCapture(id, await body(ctx, {manifest: 'object', 'assets?': 'object', 'captions?': 'array'})))),
+  ];
+};

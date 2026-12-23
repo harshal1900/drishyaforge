@@ -9,6 +9,9 @@ export const scopeFor = (tool) => (['render_start', 'job_cancel', 'job_retry'].i
 export const REMOTE_TOOLS = [
   'capabilities', 'project_create', 'project_list', 'project_get', 'project_duplicate', 'asset_rights_check',
   'template_list', 'template_propose', 'transcript_propose', 'cuts_propose', 'edit_propose', 'edit_apply',
+  'storyboard_get', 'storyboard_propose', 'research_check', 'broll_plan', 'variant_propose', 'footage_review', 'footage_analyse',
+  'slides_propose', 'capture_plan', 'capture_propose',
+  'assets_plan', 'sound_find', 'deliverable_report', 'rig_propose', 'mouth_cues_propose', 'line_align', 'timemap_get',
   'render_start', 'job_status', 'job_list', 'job_cancel', 'job_retry', 'export_list', 'layout_get', 'waveform_get', 'revision_list', 'revision_restore',
 ];
 /** Why the others are left out; the parity registry and docs use the same words. */
@@ -19,6 +22,8 @@ export const LOCAL_ONLY = {
   media_search: 'same', media_add: 'same', media_estimate: 'same', media_generate: 'same', media_job: 'same',
   asset_derive: 'long media processing on the server; needs a worker queue and per-tenant quota',
   plan_request: 'may spend the operator\'s model budget; needs a per-tenant planner',
+  revision_propose: 'same',
+  slides_read: 'reads a path on the server; remote clients send an outline to slides_propose',
 };
 
 const HIDDEN_KEYS = new Set(['file', 'dir', 'pid', 'projectDir', 'importRoots']);

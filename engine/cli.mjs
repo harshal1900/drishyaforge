@@ -19,6 +19,28 @@ df transcript <project> <assetId> <file.srt|vtt|json>
 df cuts <project> <assetId>              propose jump cuts from the transcript
 df template <project> <templateId> [script.txt] [assetId...]
 df templates
+df storyboard <project>                  storyboard, cue list and whether it is approved
+df storyboardPlan <project> <script.txt|input.json>
+df storyboardApprove <project> <hash> <your name>   (a person runs this)
+df research <project> [input.json]       check claims against supplied sources
+df broll <project>                       where held material fits, and what is missing
+df revise <project> "<request>"          a follow-up as a proposal
+df variant <project> <input.json>        {"variant": "music-led|voice-led|caption-led", ...}
+df review <project> [jobId]              local checks of the current revision
+df footage <project> <assetId>
+df slides <project> <file.pptx|pdf|txt|md> [assetId...]
+df capture <input.json>                  plan a tutorial capture; nothing is run
+df captureScenes <project> <input.json>  {"manifest": ..., "assets": ...}
+df assets <project> <needs.json>         [{"id", "query", "kind"}] from held material
+df sound <project> <music|ambience> "<mood>"
+df catalog ["<words>"] | catalog --remove <key> | catalog --purge   (a person removes)
+df deliverable <project> [noncommercial|commercial]
+df clearedImport <project> <file> <declaration.json>    (a person runs this)
+df confirmRights <project> <assetId> <input.json>       (a person runs this)
+df rig <project> <rig.json> [replace]    propose adding a character rig
+df mouth <project> <timings.json>        {"<lineId>": [{"text","start","end"}]} to mouth cues
+df align <project> <lineId> <timings.srt|vtt|json>
+df timemap <project> <assetId>           where source times land after the edit
 df plan <project> "<request>" [--context file.json]
                                          propose a plan with the offline planner or a configured model
 df route <project> "<request>" [--context file.json]
@@ -38,6 +60,11 @@ const asked = (words) => {
   const flag = words.indexOf('--context');
   const context = flag < 0 ? undefined : json(words.splice(flag, 2)[1]);
   return {request: words.join(' '), context};
+};
+
+/** A decision only a person may take: an agent's piped, non-interactive shell is refused. */
+const person = (what) => {
+  if (!process.stdin.isTTY) throw Object.assign(new Error(`${what} must be typed by a person in a terminal`), {code: 'HUMAN_REQUIRED'});
 };
 
 const models = async (args) => {
@@ -74,8 +101,7 @@ export const run = async (argv, engine = createEngine()) => {
     apply: () => engine.applyEdit(a, opsFrom(b), {baseRevision: rest[0] ? Number(rest[0]) : undefined, author}),
     restore: () => engine.restoreRevision(a, Number(b), {author}),
     approve: () => {
-      // Approval is a human act: an agent's piped, non-interactive shell is refused.
-      if (!process.stdin.isTTY) throw Object.assign(new Error('approval must be typed by a person in a terminal'), {code: 'HUMAN_REQUIRED'});
+      person('approval');
       const {revision, hash} = engine.getProject(a);
       if (!engine.listJobs(a).some((j) => j.state === 'done' && j.quality === b && j.hash === hash)) throw Object.assign(new Error(`render a ${b} of this revision and watch it first`), {code: 'NOTHING_TO_APPROVE'});
       return engine.approve(a, {revision, kind: b, by: rest.join(' ')});
@@ -94,6 +120,41 @@ export const run = async (argv, engine = createEngine()) => {
       const {buildFromTemplate} = await import('./templates/index.mjs');
       return buildFromTemplate(b, {doc: engine.getProject(a).doc, script: rest[0] ? readFileSync(rest[0], 'utf8') : undefined, assetIds: rest.slice(1)});
     },
+    storyboard: () => engine.getStoryboard(a),
+    storyboardPlan: () => engine.planStoryboard(a, b.endsWith('.json') ? json(b) : {script: readFileSync(b, 'utf8')}),
+    storyboardApprove: () => {
+      person('approval');
+      return engine.approveStoryboard(a, {hash: b, by: rest.join(' '), confirm: true});
+    },
+    research: () => engine.checkResearch(a, json(b)),
+    broll: () => engine.planBroll(a),
+    revise: () => engine.proposeRevision(a, {request: [b, ...rest].join(' ')}),
+    variant: () => engine.planVariant(a, json(b)),
+    review: () => engine.reviewRender(a, {jobId: b}),
+    footage: () => engine.analyseFootage(a, b),
+    slides: () => engine.planSlides(a, {file: b, images: rest.length ? rest : undefined}),
+    capture: () => engine.planCapture(json(a)),
+    captureScenes: () => engine.planFromCapture(a, json(b)),
+    assets: () => engine.planAssets(a, json(b)),
+    sound: () => engine.findSound(a, {type: b, mood: rest.join(' ')}),
+    catalog: () => {
+      if (a !== '--remove' && a !== '--purge') return engine.searchCatalog([a, b, ...rest].filter(Boolean).join(' '));
+      person('removing from the catalogue');
+      return a === '--purge' ? engine.purgeCatalog() : engine.removeCatalogItem(b);
+    },
+    deliverable: () => engine.deliverableReport(a, {use: b}),
+    clearedImport: () => {
+      person('a rights declaration');
+      return engine.importCleared(a, b, json(rest[0]));
+    },
+    confirmRights: () => {
+      person('a rights confirmation');
+      return engine.confirmAssetRights(a, b, {...json(rest[0]), confirm: true});
+    },
+    rig: () => engine.importRig(a, readFileSync(b, 'utf8'), {replace: rest[0] === 'replace'}),
+    mouth: () => engine.proposeMouthCues(a, json(b)),
+    align: () => engine.alignLine(a, b, readFileSync(rest[0], 'utf8')),
+    timemap: () => engine.getSourceTimeMap(a, b),
     plan: async () => (await import('./brain/index.mjs')).planRequest({project: engine.getProject(a), ...asked([b, ...rest])}),
     route: async () => (await import('./brain/index.mjs')).explainRoute({project: engine.getProject(a), ...asked([b, ...rest])}),
     models: () => models(argv.slice(1)),

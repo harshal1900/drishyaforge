@@ -8,6 +8,7 @@ import {editorContext} from '../engine/brain/editor.mjs';
 import {canvasSize, outputSettings} from '../engine/output.mjs';
 import {emptyDocument, EngineError, FORMATS, validateDocument} from '../engine/schema.mjs';
 import {captionCues, toSrt, toTranscriptText, toVtt} from '../engine/timing.mjs';
+import {editorialRoutes} from './editorial.mjs';
 import {confined, fail, MIME, readJsonBody, sendFile, sendJson, sendText, streamToFile, uploadName} from './http.mjs';
 import {providerRoutes} from './providers.mjs';
 
@@ -141,6 +142,7 @@ const route = (method, pattern, handler) => ({method, pattern: new RegExp(`^/api
 
 export const ROUTES = [
   ...providerRoutes({route, body, P}),
+  ...editorialRoutes({route, body, P, shape, proposal}),
   route('GET', 'session', (ctx) => ({mode: ctx.mode, user: {userId: ctx.user.userId, role: ctx.user.role}, canWrite: ctx.canWrite, csrf: ctx.csrf})),
   route('GET', 'capabilities', async (ctx) => {
     const audio = await ctx.modules.audio();
