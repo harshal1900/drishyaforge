@@ -1,5 +1,5 @@
 // Every change to a project is a list of these small operations, so a proposal can be shown before it is
-// applied, and a person, an agent and the web studio edit in exactly the same way. Source files are never touched.
+// applied, and a person, an agent and an application edit in exactly the same way. Source files are never touched.
 import {assertValid, EngineError} from './schema.mjs';
 import {sourceRange} from './timing.mjs';
 
@@ -25,44 +25,78 @@ const patch = (target, changes) => {
     if (value === null) delete target[key]; else target[key] = value;
   }
 };
-const freshId = (doc, base) => {
-  const used = new Set(doc.timeline.scenes.flatMap((s) => [s.id, ...(s.layers ?? []).map((l) => l.id), ...(s.narration ?? []).map((n) => n.id)]));
-  for (let n = 2; ; n++) if (!used.has(`${base}-${n}`)) return `${base}-${n}`;
+/** Returns ids that are free in the document, remembering the ones already handed out. */
+const idMaker = (doc) => {
+  const used = new Set([...doc.timeline.scenes.flatMap((s) => [s.id, ...(s.layers ?? []).map((l) => l.id), ...(s.narration ?? []).map((n) => n.id)]), ...doc.audio.music.map((t) => t.id), ...doc.audio.sfx.map((t) => t.id)]);
+  return (base) => {
+    for (let n = 2; ; n++) {
+      const id = `${base.slice(0, 58)}-${n}`;
+      if (!used.has(id)) { used.add(id); return id; }
+    }
+  };
 };
+const freshId = (doc, base) => idMaker(doc)(base);
 
-/** Cuts a scene at `at` seconds into two, carrying each layer's source position across the cut. */
+/**
+ * The layers of a scene as they appear between `lo` and `hi` seconds, timed from `lo`, with each clip's source
+ * position carried forward. An animation or sound fade belonging to a removed end goes with it.
+ */
+const sliceLayers = (layers, sceneSeconds, lo, hi) => (layers ?? []).flatMap((layer) => {
+  const start = layer.at ?? 0;
+  const length = layer.duration ?? sceneSeconds - start;
+  const from = Math.max(start, lo), to = Math.min(start + length, hi);
+  if (to - from < 0.05) return [];
+  const out = structuredClone(layer);
+  out.at = round(from - lo);
+  if (layer.duration !== undefined) out.duration = round(to - from);
+  if (from > start) {
+    if (layer.type === 'video' && layer.freezeAt === undefined) out.in = round((layer.in ?? 0) + (from - start) * (layer.speed ?? 1));
+    if (layer.zoom) out.zoom = layer.zoom.map((k) => ({...k, t: round(k.t - (from - start))}));
+    delete out.enter;
+    delete out.fadeIn;
+  }
+  if (to < start + length) {
+    delete out.exit;
+    delete out.fadeOut;
+  }
+  return [out];
+});
+
+/** Cuts a scene at `at` seconds into two. */
 const split = (doc, sceneId, at, newId) => {
   const {index, scene} = sceneAt(doc, sceneId);
   if (!(at > 0.1 && at < scene.duration - 0.1)) fail(`split point must be inside scene "${sceneId}"`);
+  const whole = scene.duration;
   const second = structuredClone(scene);
   second.id = newId ?? freshId(doc, scene.id);
   delete second.transitionIn;
   scene.duration = round(at);
-  second.duration = round(second.duration - at);
-  const half = (layers, isSecond) => (layers ?? []).flatMap((layer) => {
-    const start = layer.at ?? 0;
-    const length = layer.duration ?? scene.duration + second.duration - start;
-    const [lo, hi] = isSecond ? [at, at + second.duration] : [0, at];
-    const from = Math.max(start, lo), to = Math.min(start + length, hi);
-    if (to - from < 0.05) return [];
-    const out = structuredClone(layer);
-    out.at = round(from - lo);
-    if (layer.duration !== undefined) out.duration = round(to - from);
-    if (isSecond) {
-      out.id = `${layer.id}-${second.id}`.slice(0, 64);
-      if (layer.type === 'video' && layer.freezeAt === undefined) out.in = round((layer.in ?? 0) + (from - start) * (layer.speed ?? 1));
-      delete out.enter;
-    } else delete out.exit;
-    return [out];
-  });
-  const layers = scene.layers;
-  scene.layers = half(layers, false);
-  second.layers = half(layers, true);
+  second.duration = round(whole - at);
+  second.layers = sliceLayers(scene.layers, whole, at, whole).map((l) => ({...l, id: `${l.id}-${second.id}`.slice(0, 64)}));
+  scene.layers = sliceLayers(scene.layers, whole, 0, at);
   const lines = (scene.narration ?? []).map((n) => ({...n}));
   scene.narration = lines.filter((n) => (n.at ?? 0) < at);
   second.narration = lines.filter((n) => (n.at ?? 0) >= at).map((n) => ({...n, at: round(n.at - at)}));
   doc.timeline.scenes.splice(index + 1, 0, second);
   return second;
+};
+
+/** Keeps only `from` to `to` seconds of a scene. Ids stay, and a narration line stays if it starts in that range. */
+const trim = (doc, {sceneId, from = 0, to}) => {
+  const {scene} = sceneAt(doc, sceneId);
+  const whole = scene.duration;
+  const end = to ?? whole;
+  if (!(Number.isFinite(from) && Number.isFinite(end) && from >= 0 && end <= whole + 0.001 && end - from >= 0.1)) fail(`trim needs 0 <= from < to <= ${whole}`);
+  let next = 0; // line start times follow the same rule as captions
+  const lines = (scene.narration ?? []).map((n, i, all) => {
+    const start = n.at ?? next;
+    const limit = all[i + 1]?.at ?? whole;
+    next = Math.min(limit, start + (n.seconds ?? Math.max(1, n.text.length / 15))) + (n.pauseAfter ?? 0);
+    return {line: n, start};
+  }).filter(({start}) => start >= from - 0.001 && start < end);
+  scene.narration = lines.map(({line, start}) => (from > 0 ? {...line, at: round(Math.max(0, start - from))} : line));
+  scene.layers = sliceLayers(scene.layers, whole, from, end);
+  scene.duration = round(end - from);
 };
 
 /**
@@ -119,6 +153,26 @@ export const OPERATIONS = {
     patch(sceneAt(doc, sceneId).scene, changes);
   },
   splitScene: (doc, {sceneId, at, newId}) => split(doc, sceneId, at, newId),
+  trimScene: trim,
+  duplicateScene: (doc, {sceneId, newId, index}) => {
+    const {index: at, scene} = sceneAt(doc, sceneId);
+    const id = idMaker(doc);
+    const copy = structuredClone(scene);
+    copy.id = newId ?? id(scene.id);
+    copy.layers = (copy.layers ?? []).map((l) => ({...l, id: id(l.id)}));
+    copy.narration = (copy.narration ?? []).map((n) => ({...n, id: id(n.id)}));
+    insert(doc.timeline.scenes, copy, index ?? at + 1);
+  },
+  duplicateLayer: (doc, {sceneId, layerId, newId, toSceneId}) => {
+    const {layers = []} = sceneAt(doc, sceneId).scene;
+    const at = itemAt(layers, layerId, 'layer');
+    const copy = {...structuredClone(layers[at]), id: newId ?? freshId(doc, layerId)};
+    if (toSceneId === undefined || toSceneId === sceneId) return void layers.splice(at + 1, 0, copy);
+    const target = sceneAt(doc, toSceneId).scene;
+    // In a shorter scene the copy starts inside it.
+    if ((copy.at ?? 0) >= target.duration) copy.at = 0;
+    (target.layers ??= []).push(copy);
+  },
   cutSourceRanges: cutRanges,
   addLayer: (doc, {sceneId, layer, index}) => insert((sceneAt(doc, sceneId).scene.layers ??= []), structuredClone(layer), index),
   updateLayer: (doc, {sceneId, layerId, changes}) => {
@@ -135,6 +189,10 @@ export const OPERATIONS = {
     insert(layers, layer, index);
   },
   setNarration: (doc, {sceneId, lines}) => { sceneAt(doc, sceneId).scene.narration = structuredClone(lines ?? []); },
+  updateNarration: (doc, {sceneId, lineId, changes}) => {
+    const {narration = []} = sceneAt(doc, sceneId).scene;
+    patch(narration[itemAt(narration, lineId, 'narration line')], changes);
+  },
   addAudio: (doc, {track, item}) => {
     if (!['music', 'sfx'].includes(track)) fail('track must be music or sfx');
     doc.audio[track].push(structuredClone(item));
@@ -151,6 +209,14 @@ export const OPERATIONS = {
   setTranscript: (doc, {assetId, segments, source = 'manual'}) => {
     if (!doc.assets.some((a) => a.id === assetId)) fail(`no asset "${assetId}"`);
     doc.transcripts[assetId] = {source, segments: structuredClone(segments)};
+  },
+  updateTranscriptSegment: (doc, {assetId, index, changes}) => {
+    const segment = Object.hasOwn(doc.transcripts, assetId) ? doc.transcripts[assetId].segments[index] : undefined;
+    if (!segment) fail(`no transcript segment ${index} for asset "${assetId}"`);
+    if (Object.keys(changes ?? {}).some((k) => !['text', 'start', 'end'].includes(k))) fail('a segment change may hold text, start and end');
+    patch(segment, changes);
+    // Word timings describe the old text or times, and captions would keep reading them.
+    delete segment.words;
   },
   addAsset: (doc, {asset}) => {
     if (doc.assets.some((a) => a.id === asset.id)) fail(`asset "${asset.id}" already exists`);

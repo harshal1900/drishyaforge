@@ -3,6 +3,7 @@ import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {creditsText} from '../engine/assets/rights.mjs';
+import {editorContext} from '../engine/brain/editor.mjs';
 import {emptyDocument, EngineError, FORMATS, validateDocument} from '../engine/schema.mjs';
 import {captionCues, toSrt, toTranscriptText, toVtt} from '../engine/timing.mjs';
 import {confined, fail, MIME, readJsonBody, sendFile, sendJson, sendText, streamToFile} from './http.mjs';
@@ -188,7 +189,8 @@ export const ROUTES = [
     return view(ctx, id);
   }),
   route('POST', `projects/${P}/plan`, async (ctx, id) => {
-    const {request, consent} = await body(ctx, {request: 'string', 'consent?': 'boolean'});
+    const {request, consent, context} = await body(ctx, {request: 'string', 'consent?': 'boolean', 'context?': 'object'});
+    const editor = editorContext(context);
     if (!request.trim() || request.length > 4000) fail('BAD_REQUEST', 'describe the change in 1 to 4000 characters');
     const status = await plannerStatus(ctx);
     if (!status.available) fail('UNAVAILABLE', 'no planner is installed in this build; edit the storyboard directly');
@@ -199,8 +201,8 @@ export const ROUTES = [
     let plan;
     try {
       // A hosted service plans through its tenant wrapper, which meters and caps model use.
-      plan = ctx.plan ? await ctx.plan(id, request.trim(), {consent: consent === true})
-        : await (await ctx.modules.brain()).planRequest({project, request: request.trim()});
+      plan = ctx.plan ? await ctx.plan(id, request.trim(), {consent: consent === true, context: editor})
+        : await (await ctx.modules.brain()).planRequest({project, request: request.trim(), context: editor});
     } catch (error) {
       if (error instanceof EngineError) throw error;
       console.error(`planner failed: ${error.message}`);

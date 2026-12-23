@@ -1,5 +1,5 @@
 // One small typed tool per engine operation. No engine logic lives here, and there is deliberately no tool that
-// approves anything: approval is a person's act (engine/cli.mjs in their terminal, or the web studio).
+// approves anything: approval is a person's act (engine/cli.mjs in their terminal, or an application built on the API).
 import {setTimeout as delay} from 'node:timers/promises';
 import {z} from 'zod';
 import {emptyDocument, EngineError, FORMATS, ID, validateDocument} from '../engine/schema.mjs';
@@ -20,6 +20,12 @@ const rights = z.strictObject({
   license: line.optional(), version: line.optional(), creator: line.optional(), source: line.optional(), sourceUrl: line.optional(),
   attribution: line.optional(), evidence: line.optional(),
 }).describe('Only what the person told you or a source actually states. Never infer or invent a licence.');
+
+const editorContext = z.strictObject({
+  selection: z.strictObject({sceneId: id.optional(), layerId: id.optional(), assetId: id.optional(), narrationId: id.optional()}).optional(),
+  playheadSeconds: z.number().min(0).optional(),
+  history: z.array(z.string().max(500)).max(20).optional(),
+}).describe('What the person has selected, where the playhead is and their earlier requests, when known');
 
 const cancelled = (signal) => { if (signal?.aborted) throw new EngineError('CANCELLED', 'the request was cancelled'); };
 
@@ -128,11 +134,11 @@ export const TOOLS = [
       return {baseRevision: project.revision, ...proposeCutOps(project.doc, assetId)};
     }, read),
   tool('plan_request', 'Turn a plain request into proposed operations. Applies nothing; show the plan, then use edit_apply. May use a model the person configured.',
-    {projectId: id, request: z.string().min(1).max(4000)},
-    async ({projectId, request}, {engine, load, signal}) => {
+    {projectId: id, request: z.string().min(1).max(4000), context: editorContext.optional()},
+    async ({projectId, request, context}, {engine, load, signal}) => {
       const {planRequest} = await need(load, 'planner', 'planRequest');
       const project = engine.getProject(projectId);
-      const plan = await planRequest({project, request});
+      const plan = await planRequest({project, request, context});
       cancelled(signal);
       return {baseRevision: project.revision, ...plan};
     }, {...read, openWorldHint: true}),

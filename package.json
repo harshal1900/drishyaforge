@@ -8,6 +8,7 @@
     ".": "./engine/index.mjs",
     "./api": "./api/server.mjs",
     "./brain": "./engine/brain/index.mjs",
+    "./assets": "./engine/assets/index.mjs",
     "./jobs": "./engine/jobs.mjs",
     "./schema": "./engine/schema.mjs",
     "./store": "./engine/store.mjs",

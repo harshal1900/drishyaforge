@@ -6,7 +6,7 @@ import {GRADES, layerAnim, zoomAt} from './motion';
 import {Drawn} from './Text';
 import type {Box, Doc, Format, Layer} from './types';
 
-type Props = {layer: Layer; doc: Doc; files: Record<string, string>; format: Format; colors: Palette; slot: number; captions: boolean; speaking: boolean; sceneFrame: number};
+type Props = {layer: Layer; doc: Doc; files: Record<string, string>; format: Format; colors: Palette; slot: number; captions: boolean | number; speaking: boolean; sceneFrame: number};
 
 const fileOf = (files: Record<string, string>, id: string) => {
   if (!files[id]) throw new Error(`No staged file for asset "${id}"`);
@@ -30,7 +30,7 @@ export const LayerView = ({layer, doc, files, format, colors, slot, captions, sp
     <div style={{
       position: 'absolute', left: rect.x, top: rect.y, width: rect.w, height: rect.h,
       opacity: (layer.opacity ?? 1) * anim.opacity,
-      transform: `translate(${anim.dx * rect.w}px, ${anim.dy * rect.h}px) scale(${anim.scale})`,
+      transform: `translate(${anim.dx * rect.w}px, ${anim.dy * rect.h}px) scale(${anim.scale * (layer.scale ?? 1)}) rotate(${layer.rotation ?? 0}deg)`,
       clipPath: masking ? `inset(0 ${(1 - anim.reveal) * 100}% 0 0)` : clip,
     }}>
       {media

@@ -18,7 +18,8 @@ df transcript <project> <assetId> <file.srt|vtt|json>
 df cuts <project> <assetId>              propose jump cuts from the transcript
 df template <project> <templateId> [script.txt] [assetId...]
 df templates
-df plan <project> "<request>"            propose a plan with the offline planner or a configured model`;
+df plan <project> "<request>" [--context file.json]
+                                         propose a plan with the offline planner or a configured model`;
 
 const json = (file) => (file ? JSON.parse(readFileSync(file, 'utf8')) : undefined);
 
@@ -64,7 +65,10 @@ export const run = async (argv, engine = createEngine()) => {
     },
     plan: async () => {
       const {planRequest} = await import('./brain/index.mjs');
-      return planRequest({project: engine.getProject(a), request: [b, ...rest].join(' ')});
+      const words = [b, ...rest];
+      const flag = words.indexOf('--context');
+      const context = flag < 0 ? undefined : json(words.splice(flag, 2)[1]);
+      return planRequest({project: engine.getProject(a), request: words.join(' '), context});
     },
   };
   if (!Object.hasOwn(commands, command)) return HELP;

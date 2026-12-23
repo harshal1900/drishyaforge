@@ -1,6 +1,6 @@
-// The contract for optional image and video generation. No provider is included, and none runs until code
+// The contract for optional image, video, voice and music generation. No provider is included, and none runs until code
 // registers one and a person enables it. Jobs are asynchronous; cost is shown and approved before submitting.
-//   adapter: {id, local, paid?, capabilities: {image?: {aspects[]}, video?: {aspects[], maxSeconds}},
+//   adapter: {id, local, paid?, capabilities: {image?: {aspects[]}, video?: {aspects[], maxSeconds}, voice?: {maxSeconds}, music?: {maxSeconds}},
 //             estimate(request) -> {amount, currency}, submit(request) -> {jobId}, status(jobId) -> {state, progress?, files?},
 //             cancel(jobId), rights(jobId) -> rights record}
 import {EngineError} from '../schema.mjs';
@@ -35,7 +35,7 @@ export const negotiate = (id, request) => {
   if (!can) return {ok: false, unsupported: [`no ${request?.kind} generation`]};
   const unsupported = [];
   if (request.aspect && !can.aspects?.includes(request.aspect)) unsupported.push(`aspect ${request.aspect}`);
-  if (request.kind === 'video' && !(request.seconds <= can.maxSeconds)) unsupported.push(`a length of ${request.seconds} s`);
+  if ((request.kind === 'video' || can.maxSeconds !== undefined) && !(request.seconds <= can.maxSeconds)) unsupported.push(`a length of ${request.seconds} s`);
   return {ok: !unsupported.length, unsupported};
 };
 

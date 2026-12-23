@@ -9,6 +9,9 @@ export {isPublicAddress, safeFetch} from './net.mjs';
 export {cancelGeneration, enableGenerator, generationRights, generationStatus, listGenerators, negotiate, registerGenerator, removeGenerator, submitGeneration} from './generate.mjs';
 
 /**
+ * A stock provider is {id, search(query, {kind, intent, limit, allowNetwork, signal}) -> [{kind, rights, ...}]}
+ * (openverse.mjs is one). Generated images, video, voice and music use the adapter contract in generate.mjs.
+ *
  * Local catalog first. Online providers are asked only with allowNetwork: true. Results whose rights do not
  * allow `intent` are returned separately with the reasons.
  */

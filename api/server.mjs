@@ -104,7 +104,7 @@ export const createApiServer = (config, {engine, modules = defaultModules(), uiD
       if (!['GET', 'HEAD'].includes(req.method)) {
         const origin = `${hosted ? 'https' : 'http'}://${hostHeader}`;
         const site = req.headers['sec-fetch-site'];
-        if (req.headers.origin !== origin || (site && site !== 'same-origin') || !equal(req.headers['x-df-csrf'] ?? '', csrf)) fail('FORBIDDEN', 'this request did not come from the studio page');
+        if (req.headers.origin !== origin || (site && site !== 'same-origin') || !equal(req.headers['x-df-csrf'] ?? '', csrf)) fail('FORBIDDEN', 'this request did not come from the page of this application');
         if (!canWrite) fail('FORBIDDEN', 'your role cannot change projects');
       }
       // The tenant comes only from the authenticated identity.

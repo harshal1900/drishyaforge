@@ -39,7 +39,7 @@ export const sliceScene = (doc: Doc, sceneId: string) => {
     assets: doc.assets.filter((a) => ids.includes(a.id)).map(({id, kind, file, sha256, width, height}) => ({id, kind, file, sha256, width, height})),
     timeline: {fps: doc.timeline.fps, scenes: [{
       ...scene,
-      layers: (scene.layers ?? []).map(({volume, muted, ...layer}) => layer),
+      layers: (scene.layers ?? []).map(({volume, muted, fadeIn, fadeOut, ...layer}) => layer),
       narration: (scene.narration ?? []).map(({id, text, at, seconds}) => ({id, text, at, seconds})),
     }]},
     audio: {},

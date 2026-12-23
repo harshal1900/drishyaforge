@@ -39,7 +39,7 @@ export const checkOps = (doc, ops, {transcripts = false} = {}) => {
     const {op, ...args} = operation;
     if (!CLIENT_OPERATIONS.includes(op)) reject(`operation "${String(op).slice(0, 40)}" is not allowed`);
     // Transcripts are a record of what a person said; a model that never saw them may not rewrite them.
-    if (op === 'setTranscript' && !transcripts) reject('setTranscript needs transcript consent');
+    if ((op === 'setTranscript' || op === 'updateTranscriptSegment') && !transcripts) reject(`${op} needs transcript consent`);
     walk(args, op, assets, 0);
   }
   if (ops.length) applyOps(doc, ops);

@@ -192,6 +192,8 @@ test('the planner is unavailable when absent, needs consent when remote, and nev
   const plan = await web.call('POST', `/api/v1/projects/${id}/plan`, {request: 'add a title', consent: true});
   assert.equal(plan.json.changes.length, 1);
   assert.equal(engine.getProject(id).revision, 1);
+  const bad = await web.call('POST', `/api/v1/projects/${id}/plan`, {request: 'add a title', consent: true, context: {selection: {sceneId: '../x'}}});
+  assert.equal(bad.json.error.code, 'BAD_REQUEST');
 });
 
 test('hosted mode takes the tenant from sign-in only and limits roles', async (t) => {

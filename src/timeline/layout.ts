@@ -16,19 +16,24 @@ export const safeArea = (format: Format): Box => {
   return {x: e.left, y: e.top, w: 1 - e.left - e.right, h: 1 - e.top - e.bottom};
 };
 
-export const captionSize = (format: Format) => ({landscape: 46, portrait: 46, vertical: 52, square: 42})[format];
+/** `scale` is brief.captions.size, kept within what the strip can hold. */
+export const captionScale = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? clamp(value, 0.5, 2) : 1);
+export const captionSize = (format: Format, scale = 1) => Math.round(({landscape: 46, portrait: 46, vertical: 52, square: 42})[format] * scale);
 const CAPTION_LINES = 2;
 /** The strip at the bottom of the safe area that belongs to captions. */
-export const captionBand = (format: Format, size: Size): Box => {
+export const captionBand = (format: Format, size: Size, scale = 1): Box => {
   const safe = safeArea(format);
-  const h = (CAPTION_LINES * captionSize(format) * 1.3 + 32) / size.height;
+  const h = (CAPTION_LINES * captionSize(format, scale) * 1.3 + 32) / size.height;
   return {x: safe.x, y: safe.y + safe.h - h, w: safe.w, h};
 };
 
-/** Where key graphics may be. With captions on, their strip is excluded, so the two can never overlap. */
-export const contentArea = (format: Format, size: Size, captions: boolean): Box => {
+/**
+ * Where key graphics may be. With captions on, their strip is excluded, so the two do not overlap unless a layer
+ * is scaled or rotated by hand. `captions` is false, true, or the caption size scale.
+ */
+export const contentArea = (format: Format, size: Size, captions: boolean | number): Box => {
   const safe = safeArea(format);
-  return captions ? {...safe, h: captionBand(format, size).y - 0.012 - safe.y} : safe;
+  return captions ? {...safe, h: captionBand(format, size, captions === true ? 1 : captions).y - 0.012 - safe.y} : safe;
 };
 
 /** Moves a box inside an area, shrinking it only when it is larger than the area. */
@@ -71,7 +76,7 @@ export const reframe = (layer: Layer, format: Format) => {
 };
 
 /** The final box of a layer: responsive default, then kept inside the safe edges and clear of captions if it matters. */
-export const layerBox = (layer: Layer, format: Format, size: Size, captions: boolean): Box => {
+export const layerBox = (layer: Layer, format: Format, size: Size, captions: boolean | number): Box => {
   const box = reframe(layer, format).box ?? DEFAULTS[layer.type]?.[isTall(format) ? 'tall' : 'wide'] ?? WHOLE;
   return isKeyGraphic(layer) ? fitInto(box, contentArea(format, size, captions)) : box;
 };
@@ -113,7 +118,7 @@ export const fitText = (text: string, rect: {w: number; h: number}, max: number,
   return min;
 };
 
-export const captionChars = (format: Format, size: Size) => Math.floor((captionBand(format, size).w * size.width - 60) / (captionSize(format) * CHAR));
+export const captionChars = (format: Format, size: Size, scale = 1) => Math.floor((captionBand(format, size, scale).w * size.width - 60) / (captionSize(format, scale) * CHAR));
 
 /** Splits long cues so each fits two lines, sharing the time by length. */
 export const wrapCues = (cues: Cue[], perLine: number): Cue[] => cues.flatMap((cue) => {

@@ -1,4 +1,4 @@
-// The versioned project document shared by the CLI, MCP server, web studio and AI planner.
+// The versioned project document shared by the CLI, MCP server, REST API and AI planner.
 // A document is plain JSON: brief, assets, a scene-based timeline, audio tracks and transcripts.
 // Field reference: docs/ARCHITECTURE.md.
 
@@ -64,6 +64,7 @@ export const validateDocument = (doc) => {
   need(brief.formats?.length, 'brief.formats', 'choose at least one format');
   oneOf(brief.narration?.mode, NARRATION_MODES, 'brief.narration.mode');
   optional(brief.narration?.delivery, DELIVERIES, 'brief.narration.delivery');
+  optionalNum(brief.captions?.size, 'brief.captions.size', 0.5, 2);
 
   const assets = new Map();
   for (const [i, a] of list(doc.assets, 'assets').entries()) {
@@ -98,6 +99,10 @@ export const validateDocument = (doc) => {
       optionalNum(l.speed, `${p}.speed`, 0.25, 4);
       optionalNum(l.volume, `${p}.volume`, 0, 2);
       optionalNum(l.opacity, `${p}.opacity`, 0, 1);
+      optionalNum(l.scale, `${p}.scale`, 0.1, 4);
+      optionalNum(l.rotation, `${p}.rotation`, -360, 360);
+      optionalNum(l.fadeIn, `${p}.fadeIn`, 0, 30);
+      optionalNum(l.fadeOut, `${p}.fadeOut`, 0, 30);
       for (const key of ['box', 'crop']) if (l[key] !== undefined) need(inUnit(l[key]), `${p}.${key}`, 'x, y, w, h must lie within 0 to 1');
       for (const [f, o] of Object.entries(l.formats ?? {})) {
         oneOf(f, FORMATS, `${p}.formats`);
@@ -111,6 +116,8 @@ export const validateDocument = (doc) => {
       need(typeof n?.text === 'string' && n.text.length <= 2000, `${p}.text`, 'needs text of at most 2000 characters');
       optional(n?.delivery, DELIVERIES, `${p}.delivery`);
       optionalNum(n?.at, `${p}.at`, 0, s.duration);
+      optionalNum(n?.volume, `${p}.volume`, 0, 2);
+      need(n?.muted === undefined || typeof n.muted === 'boolean', `${p}.muted`, 'must be true or false');
       if (n?.assetId) assetOf(n.assetId, ['audio'], `${p}.assetId`);
     }
   }
@@ -120,6 +127,7 @@ export const validateDocument = (doc) => {
     assetOf(t?.assetId, ['audio'], `${p}.assetId`);
     optionalNum(t?.start, `${p}.start`, 0, 86400);
     optionalNum(t?.gainDb, `${p}.gainDb`, -60, 12);
+    need(t?.muted === undefined || typeof t.muted === 'boolean', `${p}.muted`, 'must be true or false');
   }
   for (const [assetId, t] of Object.entries(doc.transcripts ?? {})) {
     let last = 0;

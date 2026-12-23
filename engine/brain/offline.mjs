@@ -1,10 +1,11 @@
 // Deterministic planner: no model, no network. It handles storyboards from a script and common edit requests,
 // and asks a short question rather than guess. It only uses the person's own words for on-screen text.
 import {applyOps} from '../ops.mjs';
-import {sourceRange, totalSeconds} from '../timing.mjs';
+import {sceneTimes, totalSeconds} from '../timing.mjs';
 
 const round = (t) => Math.round(t * 100) / 100;
 const NUMBER_WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+const SPOKEN_SECONDS = {...Object.fromEntries(NUMBER_WORDS.map((w, i) => [w, i + 1])), fifteen: 15, twenty: 20, thirty: 30, sixty: 60};
 const ORDINALS = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'];
 const WORDS_PER_SECOND = 2.5;
 const CALL_TO_ACTION = /\b(visit|order|book|buy|shop|sign up|subscribe|follow|call|try|get|join|download|reserve|learn more)\b/i;
@@ -95,7 +96,7 @@ const scenesIn = (doc, clause) => {
   for (const m of text.matchAll(/\bscenes?\s+(\d+(?:\s*(?:&|and|,)\s*\d+)*)/g)) for (const n of m[1].match(/\d+/g)) found.add(Number(n) - 1);
   for (const [i, o] of ORDINALS.entries()) if (new RegExp(`\\b${o} scene\\b`).test(text)) found.add(i);
   if (/\blast scene\b|\bthe (ending|outro)\b/.test(text)) found.add(count - 1);
-  if (/\bthe (intro|opening|hook)\b/.test(text)) found.add(0);
+  if (/\bthe (intro|introduction|opening|hook)\b/.test(text)) found.add(0);
   for (const [i, s] of doc.timeline.scenes.entries()) if (new RegExp(`\\bscene\\s+${s.id.toLowerCase()}\\b`).test(text) && !/^\d+$/.test(s.id)) found.add(i);
   const all = [...found];
   return {indexes: all.filter((i) => i >= 0 && i < count), missing: all.filter((i) => i < 0 || i >= count)};
@@ -173,7 +174,7 @@ const styleRule = (doc, clause, targets, notes) => {
   const chosen = targets.length ? targets.map((i) => doc.timeline.scenes[i]) : doc.timeline.scenes;
   const ops = targets.length ? [] : [{op: 'updateBrief', changes: {style}}];
   if (style === 'cinematic') for (const s of chosen) {
-    if (doc.timeline.scenes.indexOf(s) > 0 && (s.transitionIn?.type ?? 'cut') === 'cut') ops.push({op: 'updateScene', sceneId: s.id, changes: {transitionIn: {type: 'fade', seconds: 0.6}}});
+    if ((targets.length || doc.timeline.scenes.indexOf(s) > 0) && (s.transitionIn?.type ?? 'cut') === 'cut') ops.push({op: 'updateScene', sceneId: s.id, changes: {transitionIn: {type: 'fade', seconds: 0.6}}});
     for (const l of s.layers ?? []) {
       if (l.type !== 'video' && l.type !== 'image') continue;
       const changes = {};
@@ -182,13 +183,17 @@ const styleRule = (doc, clause, targets, notes) => {
       if (Object.keys(changes).length) ops.push({op: 'updateLayer', sceneId: s.id, layerId: l.id, changes});
     }
   }
+  if (!ops.length && targets.length) return {question: 'That scene already has the grading and transition I can apply. What else should change?'};
   if (style === 'cinematic') notes.push('This changes grading, transitions and motion only; it does not generate new footage.');
   return {ops};
 };
 
-const formatRule = (doc, clause) => {
+const formatRule = (doc, clause, targets, notes) => {
   const named = ['landscape', 'portrait', 'vertical', 'square'].filter((f) => new RegExp(`\\b${f}\\b`, 'i').test(clause));
+  if (!named.length) named.push('vertical'); // a reel, a short or a TikTok
   const formats = /\b(add|also|as well|too)\b/i.test(clause) ? [...new Set([...doc.brief.formats, ...named])] : named;
+  if (formats.includes('vertical') && /\b(reel|shorts|tiktok)\b/i.test(clause) && totalSeconds(doc) > 90) notes.push(`The video is ${Math.round(totalSeconds(doc))}s long; short-form apps favour much shorter ones.`);
+  if (formats.join() === doc.brief.formats.join()) { notes.push(`The format is already ${formats.join(' and ')}.`); return {ops: []}; }
   return {ops: [{op: 'updateBrief', changes: {formats}}]};
 };
 
@@ -215,17 +220,20 @@ const moveRule = (doc, clause, targets) => {
   return {ops: [{op: 'moveScene', sceneId: doc.timeline.scenes[from].id, index: Math.max(0, position)}]};
 };
 
-const splitRule = (doc, clause, targets) => {
-  const scene = doc.timeline.scenes[targets[0]];
+const splitRule = (doc, clause, targets, notes, quoted, context) => {
+  const here = /\b(here|playhead)\b/i.test(clause) && context.playheadSeconds !== undefined ? sceneTimes(doc).find((t) => context.playheadSeconds > t.start && context.playheadSeconds < t.end) : undefined;
+  const scene = here?.scene ?? doc.timeline.scenes[targets[0]];
   if (!scene) return {question: 'Which scene should be split?'};
-  const at = Number(clause.match(/\bat\s+(\d+(?:\.\d+)?)/i)?.[1] ?? scene.duration / 2);
+  const at = here ? round(context.playheadSeconds - here.start) : Number(clause.match(/\bat\s+(\d+(?:\.\d+)?)/i)?.[1] ?? scene.duration / 2);
   return {ops: [{op: 'splitScene', sceneId: scene.id, at}]};
 };
 
-const textRule = (doc, clause, targets, notes, quoted) => {
-  const scene = doc.timeline.scenes[targets[0]];
+const textRule = (doc, clause, targets, notes, quoted, context) => {
+  const chosen = selectedLayer(doc, context);
+  const picked = chosen && typeof chosen.layer.text === 'string' && SELECTED.test(clause) ? chosen : undefined;
+  const scene = picked?.scene ?? doc.timeline.scenes[targets[0]];
   if (!scene || !quoted) return {question: 'Which scene, and what exact text (in quotes)?'};
-  const layer = (scene.layers ?? []).find((l) => typeof l.text === 'string');
+  const layer = picked?.layer ?? (scene.layers ?? []).find((l) => typeof l.text === 'string');
   const ops = [layer ? {op: 'updateLayer', sceneId: scene.id, layerId: layer.id, changes: {text: quoted}} : {op: 'addLayer', sceneId: scene.id, layer: {id: freshIds(doc)('l'), type: 'title', text: quoted}}];
   if (/\btitle\b/i.test(clause)) ops.push({op: 'updateScene', sceneId: scene.id, changes: {title: quoted}});
   return {ops};
@@ -245,28 +253,215 @@ const transitionRule = (doc, clause, targets) => {
   return {ops: chosen.map((i) => ({op: 'updateScene', sceneId: doc.timeline.scenes[i].id, changes: {transitionIn: {type, seconds: type === 'cut' ? 0 : 0.5}}}))};
 };
 
-const musicRule = (doc, clause, targets, notes) => {
+/** Imported audio that is neither a voice take nor already on a sound track. */
+const freeAudio = (doc) => {
+  const taken = new Set([...doc.timeline.scenes.flatMap((s) => (s.narration ?? []).map((n) => n.assetId)), ...doc.audio.music.map((t) => t.assetId), ...doc.audio.sfx.map((t) => t.assetId)]);
+  return doc.assets.filter((a) => a.kind === 'audio' && !taken.has(a.id));
+};
+const newMusic = (doc, assetId) => ({op: 'addAudio', track: 'music', item: {id: freshIds(doc)('m'), assetId, start: 0, gainDb: -18, fadeIn: 1, fadeOut: 2, loop: true}});
+
+const musicRule = (doc, clause, targets, notes, quoted, context) => {
   const tracks = doc.audio.music;
-  const remove = /\b(remove|delete|no|without|drop|mute)\b/i.test(clause);
+  const replace = /\b(replace|swap|change|different|another|new)\b/i.test(clause);
+  const unmute = /\bunmute\b/i.test(clause);
+  const mute = !unmute && /\bmute\b/i.test(clause);
+  const remove = /\b(remove|delete|no|without|drop)\b/i.test(clause);
   const quieter = /\b(quieter|lower|softer|reduce|down)\b/i.test(clause);
   const louder = /\b(louder|raise|increase|up)\b/i.test(clause);
-  if (remove || quieter || louder) {
+  if (mute || unmute || remove || quieter || louder) {
     if (!tracks.length) { notes.push('There is no music track to change.'); return {ops: []}; }
     return {ops: tracks.map((t) => (remove ? {op: 'removeAudio', track: 'music', id: t.id}
-      : {op: 'updateAudio', track: 'music', id: t.id, changes: {gainDb: Math.max(-60, Math.min(12, (t.gainDb ?? 0) + (quieter ? -6 : 3)))}}))};
+      : {op: 'updateAudio', track: 'music', id: t.id, changes: mute || unmute ? {muted: mute} : {gainDb: Math.max(-60, Math.min(12, (t.gainDb ?? 0) + (quieter ? -6 : 3)))}}))};
   }
-  if (!/\b(add|use|put|want|with)\b/i.test(clause)) return {question: 'Should the music be added, removed, quieter or louder?'};
-  const spoken = new Set(doc.timeline.scenes.flatMap((s) => (s.narration ?? []).map((n) => n.assetId)));
-  const free = doc.assets.filter((a) => a.kind === 'audio' && !spoken.has(a.id) && !tracks.some((t) => t.assetId === a.id));
-  if (free.length !== 1) return {question: free.length ? 'Which imported audio file is the music?' : 'Import a music file you have the rights to, then ask again.'};
-  return {ops: [{op: 'addAudio', track: 'music', item: {id: freshIds(doc)('m'), assetId: free[0].id, start: 0, gainDb: -18, fadeIn: 1, fadeOut: 2, loop: true}}]};
+  if (!replace && !/\b(add|use|put|want|with)\b/i.test(clause)) return {question: 'Should the music be added, replaced, removed, quieter or louder?'};
+  const free = freeAudio(doc);
+  const picked = free.find((a) => a.id === context.selection?.assetId);
+  if (!picked && free.length !== 1) return {question: free.length ? 'Which imported audio file is the music? Select it and ask again.' : 'Import a music file you have the rights to, select it, then ask again.'};
+  const assetId = (picked ?? free[0]).id;
+  // Replacing keeps the level, fades and timing of the track that is there.
+  if (replace && tracks.length) return {ops: tracks.map((t) => ({op: 'updateAudio', track: 'music', id: t.id, changes: {assetId}}))};
+  return {ops: [newMusic(doc, assetId)]};
+};
+
+// ---- edits that follow the editor's selection ----
+
+const SELECTED = /\b(selected|selection|this|it|current)\b/i;
+
+/** The selected layer with its scene, if the selection still exists. */
+const selectedLayer = (doc, context) => {
+  for (const scene of doc.timeline.scenes) {
+    const layer = (scene.layers ?? []).find((l) => l.id === context.selection?.layerId);
+    if (layer) return {scene, layer};
+  }
+  return undefined;
+};
+
+/** Scene position of the selection, else (for "this scene") of the playhead. */
+const sceneInView = (doc, clause, context) => {
+  const {sceneId, layerId, narrationId} = context.selection ?? {};
+  const scenes = doc.timeline.scenes;
+  const chosen = scenes.findIndex((s) => s.id === sceneId || (s.layers ?? []).some((l) => l.id === layerId) || (s.narration ?? []).some((n) => n.id === narrationId));
+  if (chosen >= 0) return chosen;
+  if (context.playheadSeconds === undefined || !/\b(here|playhead|this (scene|clip|shot|part))\b/i.test(clause)) return -1;
+  return sceneTimes(doc).findIndex((t) => context.playheadSeconds >= t.start && context.playheadSeconds < t.end);
+};
+
+/** "remove the first five seconds", for the whole video or for a named or selected scene. */
+const trimRule = (doc, clause, targets, notes) => {
+  const match = clause.match(/\b(first|last|opening|final)\s+(\d+(?:\.\d+)?|[a-z]+)\s*-?\s*(?:seconds?|secs?|s)\b/i);
+  const n = match && (Number(match[2]) || SPOKEN_SECONDS[match[2].toLowerCase()]);
+  if (!n) return {question: 'How many seconds, and from the start or the end?'};
+  const front = /first|opening/i.test(match[1]);
+  const ofScene = /\b(of|from|in)\b[^.]*\b(scene|clip|shot)\b/i.test(clause);
+  if (ofScene && targets.length !== 1) return {question: 'From which scene?'};
+  if (ofScene) {
+    const scene = doc.timeline.scenes[targets[0]];
+    if (n > scene.duration - 0.1) return {question: `That scene is only ${scene.duration}s long. Should I remove the whole scene?`};
+    return {ops: [{op: 'trimScene', sceneId: scene.id, ...(front ? {from: n} : {to: round(scene.duration - n)})}]};
+  }
+  const total = totalSeconds(doc);
+  if (!(n < total - 0.1)) return {question: `The video is ${total}s long. How much should be removed?`};
+  const [lo, hi] = front ? [0, n] : [round(total - n), total];
+  const ops = sceneTimes(doc).flatMap(({scene, start, end}) => {
+    if (end <= lo + 0.001 || start >= hi - 0.001) return [];
+    const left = round(front ? end - hi : lo - start);
+    if (left < 0.1) return [{op: 'removeScene', sceneId: scene.id}];
+    return [{op: 'trimScene', sceneId: scene.id, ...(front ? {from: round(hi - start)} : {to: left})}];
+  });
+  // Music and effects are placed on the edited timeline, so they move with the cut.
+  if (front) for (const track of ['music', 'sfx']) for (const item of doc.audio[track]) {
+    const at = item.start ?? 0;
+    if (!at) continue;
+    if (at >= n) ops.push({op: 'updateAudio', track, id: item.id, changes: {start: round(at - n)}});
+    else if (track === 'sfx') ops.push({op: 'removeAudio', track, id: item.id});
+    else ops.push({op: 'updateAudio', track, id: item.id, changes: {start: 0}});
+  }
+  notes.push('Picture, narration and captions in the removed part go with it. Check the new start and end.');
+  return {ops};
+};
+
+const resizeRule = (doc, clause, targets, notes, quoted, context) => {
+  const factor = /\b(smaller|decrease|shrink|reduce)\b/i.test(clause) ? 0.8 : 1.25;
+  const chosen = selectedLayer(doc, context);
+  const captions = /\b(captions?|subtitles?)\b/i.test(clause);
+  const all = /\b(captions|subtitles|all)\b/i.test(clause) && !/\bselected\b/i.test(clause);
+  const textual = chosen && typeof chosen.layer.text === 'string';
+  if (chosen && !all && (!captions || textual)) {
+    const scale = round(Math.min(4, Math.max(0.1, (chosen.layer.scale ?? 1) * factor)));
+    return {ops: [{op: 'updateLayer', sceneId: chosen.scene.id, layerId: chosen.layer.id, changes: {scale}}]};
+  }
+  if (captions && (all || context.selection?.narrationId)) {
+    const size = round(Math.min(2, Math.max(0.5, (doc.brief.captions?.size ?? 1) * factor)));
+    notes.push('Caption size is one setting, so it applies to every caption.');
+    if (size === (doc.brief.captions?.size ?? 1)) { notes.push('Captions are already at that limit.'); return {ops: []}; }
+    return {ops: [{op: 'updateBrief', changes: {captions: {...doc.brief.captions, size}}}]};
+  }
+  return {question: captions ? 'Which caption? Select it, or say "make the captions bigger" to resize them all.' : 'What should change size? Select it first.'};
+};
+
+const logoRule = (doc, clause, targets, notes, quoted, context) => {
+  const scenes = doc.timeline.scenes;
+  if (/\b(remove|delete|drop|hide|no)\b/i.test(clause)) {
+    const ops = scenes.flatMap((s) => (s.layers ?? []).filter((l) => l.type === 'logo').map((l) => ({op: 'removeLayer', sceneId: s.id, layerId: l.id})));
+    if (!ops.length) notes.push('There is no logo layer to remove.');
+    return {ops};
+  }
+  if (!scenes.length) return {question: 'There are no scenes yet. Create a storyboard first.'};
+  const images = doc.assets.filter((a) => a.kind === 'image');
+  const named = images.filter((a) => /logo/i.test(a.name ?? ''));
+  const asset = images.find((a) => a.id === context.selection?.assetId) ?? images.find((a) => a.id === doc.brief.brand?.logoAssetId) ?? (named.length === 1 ? named[0] : undefined);
+  if (!asset) return {question: images.length ? 'Which imported picture is the logo? Select it and ask again.' : 'Import your logo as a picture, then ask again.'};
+  const id = freshIds(doc);
+  const where = /\b(end|ending|outro)\b/i.test(clause) ? scenes.length : /\b(start|beginning|intro|introduction|opening)\b/i.test(clause) ? 0 : null;
+  if (where !== null) {
+    return {ops: [{op: 'addScene', index: where, scene: {
+      id: id('s'), title: 'Logo', role: where ? 'cta' : 'hook', duration: 3, ...(where ? {transitionIn: {type: 'fade', seconds: 0.4}} : {}),
+      layers: [{id: id('l'), type: 'logo', assetId: asset.id, box: {x: 0.3, y: 0.3, w: 0.4, h: 0.3}, enter: {type: 'fade'}}],
+    }}]};
+  }
+  if (!targets.length) return {question: 'Where should the logo go: at the start, at the end, or on which scene?'};
+  return {ops: targets.map((i) => ({op: 'addLayer', sceneId: scenes[i].id, layer: {id: id('l'), type: 'logo', assetId: asset.id}}))};
+};
+
+/** "replace the selected scene": needs something to put there, either quoted text or a selected picture or clip. */
+const replaceRule = (doc, clause, targets, notes, quoted, context) => {
+  const chosen = selectedLayer(doc, context);
+  const line = doc.timeline.scenes.flatMap((s) => (s.narration ?? []).map((n) => ({scene: s, n}))).find((x) => x.n.id === context.selection?.narrationId);
+  if (quoted && line && /\b(caption|line|narration|sentence)\b/i.test(clause)) {
+    if (line.n.assetId) notes.push('This line has a recorded take, which still says the old words.');
+    return {ops: [{op: 'updateNarration', sceneId: line.scene.id, lineId: line.n.id, changes: {text: quoted}}]};
+  }
+  if (quoted) return textRule(doc, clause, targets, notes, quoted, context);
+  const scene = chosen?.scene ?? doc.timeline.scenes[targets[0]];
+  if (!scene) return {question: 'Which scene? Select it, and select the picture or clip to put there.'};
+  const asset = doc.assets.find((a) => a.id === context.selection?.assetId && (a.kind === 'video' || a.kind === 'image'));
+  const isMedia = (l) => l.type === 'video' || l.type === 'image';
+  const layer = chosen && isMedia(chosen.layer) ? chosen.layer : (scene.layers ?? []).find(isMedia);
+  if (!asset || asset.id === layer?.assetId) return {question: 'Replace it with what? Select an imported picture or clip, or give the new text in quotes.'};
+  if (!layer) return {ops: [{op: 'addLayer', sceneId: scene.id, index: 0, layer: {id: freshIds(doc)('l'), type: asset.kind, assetId: asset.id}}]};
+  // Source positions belonged to the old file.
+  const ops = [{op: 'updateLayer', sceneId: scene.id, layerId: layer.id, changes: {type: asset.kind, assetId: asset.id, in: null, speed: null, freezeAt: null, crop: null, focus: null}}];
+  if (asset.kind === 'video' && asset.duration && asset.duration < scene.duration) {
+    const next = applyOps(doc, ops);
+    ops.push(...resize(next, next.timeline.scenes.find((s) => s.id === scene.id), scene.duration, notes));
+  }
+  notes.push('Narration and on-screen text are unchanged; check that they still fit the new footage.');
+  return {ops};
+};
+
+const DELIVERY_WORDS = [[/excit|energetic|enthusias|lively|upbeat/i, 'excited'], [/calm|quiet|gentle/i, 'quiet'], [/whisper/i, 'whisper'], [/serious/i, 'serious'], [/\bsad/i, 'sad'], [/emphatic/i, 'emphatic'], [/conversational|natural|normal/i, 'conversational']];
+
+const toneRule = (doc, clause, targets, notes, quoted, context) => {
+  const delivery = DELIVERY_WORDS.find(([p]) => p.test(clause))?.[1];
+  if (doc.brief.narration.mode === 'original') return {question: 'The narration is your own recording, which I cannot change. Would you like to record a new take?'};
+  const lines = doc.timeline.scenes.flatMap((s, i) => (s.narration ?? []).map((n) => ({s, i, n})))
+    .filter(({i, n}) => (context.selection?.narrationId ? n.id === context.selection.narrationId : !targets.length || targets.includes(i)));
+  const whole = !context.selection?.narrationId && !targets.length;
+  const ops = whole ? [{op: 'updateBrief', changes: {narration: {...doc.brief.narration, delivery}}}] : [];
+  ops.push(...lines.filter(({n}) => whole ? n.delivery !== undefined : true).map(({s, n}) => ({op: 'updateNarration', sceneId: s.id, lineId: n.id, changes: {delivery}})));
+  if (lines.some(({n}) => n.assetId)) notes.push('Recorded takes keep sounding as recorded; record them again to change the performance.');
+  if (delivery !== 'conversational') notes.push(`"${delivery}" is saved as direction. The built-in local voice cannot perform it, so it needs your own recording or another voice.`);
+  return {ops};
+};
+
+const duplicateRule = (doc, clause, targets, notes, quoted, context) => {
+  const chosen = selectedLayer(doc, context);
+  if (chosen && !/\bscene\b/i.test(clause)) return {ops: [{op: 'duplicateLayer', sceneId: chosen.scene.id, layerId: chosen.layer.id}]};
+  return targets.length ? {ops: targets.map((i) => ({op: 'duplicateScene', sceneId: doc.timeline.scenes[i].id}))} : {question: 'What should be duplicated? Select a scene or layer.'};
+};
+
+const muteRule = (doc, clause, targets, notes, quoted, context) => {
+  const muted = !/\bunmute\b/i.test(clause);
+  const line = context.selection?.narrationId;
+  const chosen = selectedLayer(doc, context);
+  const scenes = chosen ? [chosen.scene] : targets.map((i) => doc.timeline.scenes[i]);
+  if (line) {
+    const scene = doc.timeline.scenes.find((s) => (s.narration ?? []).some((n) => n.id === line));
+    if (scene) return {ops: [{op: 'updateNarration', sceneId: scene.id, lineId: line, changes: {muted}}]};
+  }
+  const ops = scenes.flatMap((s) => (s.layers ?? []).filter((l) => l.type === 'video' && (!chosen || l.id === chosen.layer.id)).map((l) => ({op: 'updateLayer', sceneId: s.id, layerId: l.id, changes: {muted}})));
+  return ops.length ? {ops} : {question: 'Which clip? Select it first.'};
+};
+
+const removeSelectedRule = (doc, clause, targets, notes, quoted, context) => {
+  const chosen = selectedLayer(doc, context);
+  if (chosen) return {ops: [{op: 'removeLayer', sceneId: chosen.scene.id, layerId: chosen.layer.id}]};
+  return {question: 'What should be removed? Select a layer, or say which scene.'};
 };
 
 // First match wins, so the more specific rules come first.
 const RULES = [
+  [/\b(remove|cut|trim|delete|drop)\b.*\b(first|last|opening|final)\s+[\w.]+\s*-?\s*(seconds?|secs?|s)\b/i, trimRule],
+  [/^(?!.*\b(music|soundtrack|voice|narration|volume)\b)(?=.*\b(bigger|larger|enlarge|smaller|shrink|size)\b)/i, resizeRule],
+  [/\b(duplicate|clone)\b/i, duplicateRule],
+  [/\b(remove|delete)\s+(the\s+)?(selected|this)(\s+(layer|clip|text|title|caption|logo|image|picture|video|item|one))?\W*$/i, removeSelectedRule],
+  [/\b(replace|swap)\b(?!.*\b(music|soundtrack)\b)/i, replaceRule],
+  [/^(?!.*\b(music|soundtrack)\b)(?!(?!.*\bselected\b).*\b(voice ?over|narration)\b).*\b(un)?mute\b/i, muteRule],
+  [/\blogo\b/i, logoRule],
   [/\b(captions?|subtitles?)\b/i, captionsRule],
   [/\b(my|my own|own|original)\s+(real\s+|recorded\s+)?(voice|audio|sound)\b/i, keepVoiceRule],
   [/\b(voice|narration|speech|speak|talk)\b.*\b(slower|faster)\b|\b(slower|faster)\b.*\b(voice|narration|speech)\b/i, speedRule],
+  [/^(?=.*\b(voice ?over|voice|narration|narrator)\b)(?=.*(excit|energetic|enthusias|lively|upbeat|calm|quiet\b|gentle|whisper|serious|\bsad|emphatic|conversational|natural))/i, toneRule],
   [/\b(remove|no|without|mute|turn off)\b.*\b(voice ?over|narration|generated voice|ai voice)\b/i, (doc) => ({ops: [{op: 'updateBrief', changes: {narration: {...doc.brief.narration, mode: 'none'}}}]})],
   [/\b(music|soundtrack)\b/i, musicRule],
   [/\btransitions?\b/i, transitionRule],
@@ -275,14 +470,25 @@ const RULES = [
   [/\b(remove|delete|drop|cut)\b.*\b(scenes?|intro|opening|outro|ending)\b/i, removeRule],
   [/\bmove\b/i, moveRule],
   [/\bsplit\b/i, splitRule],
-  [/\b(landscape|portrait|vertical|square)\b/i, formatRule],
+  [/\b(landscape|portrait|vertical|square|reel|shorts|tiktok)\b/i, formatRule],
   [/\b(cinematic|filmic|movie|warm(er)?|restrained|subtle|calm(er)?|energetic|punchy|lively|creator style)\b/i, styleRule],
   [/\b(shorter|longer|shorten|lengthen|trim|tighten|extend|faster|slower)\b|\d\s*-?\s*(seconds?|secs?|s)\b/i, durationRule],
 ];
 
-export const planOffline = (doc, request) => {
+const AGAIN = /^\W*(?:(?:do|make) (?:that|it|the same) again|same again|again|once more)\W*$/i;
+/** "make this vertical" asks for a shape, even before there is anything to shape. */
+const SHAPE_ONLY = /^\W*(?:please\s+)?(?:make|turn|convert)\s+(?:this|it)\b[^:\n]{0,40}\b(?:landscape|portrait|vertical|square)\b[^:\n]{0,30}$/i;
+
+/** `context`: a clean editor context (editor.mjs): selection, playheadSeconds, history. */
+export const planOffline = (doc, request, context = {}) => {
   if (!request.trim()) return {ops: [], questions: ['What would you like to make or change?'], explanation: ''};
-  if (wantsStoryboard(doc, request)) return checked(doc, storyboard(doc, request));
+  if (AGAIN.test(request)) {
+    const previous = context.history?.filter((h) => !AGAIN.test(h)).at(-1);
+    if (!previous) return {ops: [], questions: ['What should I do again?'], explanation: ''};
+    const plan = planOffline(doc, previous, {...context, history: undefined});
+    return {...plan, explanation: [`Repeating: "${previous.slice(0, 120)}".`, plan.explanation].filter(Boolean).join(' ')};
+  }
+  if (!SHAPE_ONLY.test(request) && wantsStoryboard(doc, request)) return checked(doc, storyboard(doc, request));
 
   // Quoted text is kept whole so that words inside it are never read as commands.
   const quotes = [];
@@ -301,9 +507,14 @@ export const planOffline = (doc, request) => {
     const negated = /\b(don'?t|do not|never)\b/i.test(clause);
     const rule = negated && !/\b(my|original)\b.*\b(voice|audio)\b/i.test(clause) ? undefined : RULES.find(([pattern]) => pattern.test(clause))?.[1];
     if (!rule) { unknown.push(clause.replace(/⟨(\d+)⟩/g, (_, i) => `"${quotes[i]}"`)); continue; }
+    // "this" or "the selected scene" means what the editor shows, unless the whole video is meant.
+    const deictic = /\b(selected|current|here|playhead|this)\b/i.test(clause) && !/\b(video|ad|reel|everything|whole|all)\b/i.test(clause);
+    const inView = !indexes.length && deictic ? sceneInView(current, clause, context) : -1;
+    if (inView >= 0) remembered = [inView];
+    else if (!indexes.length && /\b(selected scene|this scene)\b/i.test(clause)) { questions.push('No scene is selected. Which one do you mean?'); continue; }
     // A short follow-on such as "and shorter" refers to the scene named just before it.
-    const targets = indexes.length ? indexes : words(clause).length <= 3 || /\b(it|that|them)\b/i.test(clause) ? remembered.filter((i) => i < current.timeline.scenes.length) : [];
-    const result = rule(current, clause, targets, notes, quoted);
+    const targets = indexes.length ? indexes : inView >= 0 ? [inView] : words(clause).length <= 3 || /\b(it|that|them)\b/i.test(clause) ? remembered.filter((i) => i < current.timeline.scenes.length) : [];
+    const result = rule(current, clause, targets, notes, quoted, context);
     if (result.question) { questions.push(result.question); continue; }
     if (!result.ops.length) continue;
     try { current = applyOps(current, result.ops); ops.push(...result.ops); } catch (error) { questions.push(`I could not do "${clause.slice(0, 80)}": ${error.message}`); }

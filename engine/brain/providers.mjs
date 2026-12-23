@@ -1,6 +1,7 @@
 // Model providers. The interface is small on purpose:
-//   {id, model(task), remote, consent, maxPrice?, complete({messages, task, maxOutputTokens, signal})
+//   {id, model(task), remote, consent, maxPrice?, complete({messages, task, maxOutputTokens, signal, model?, extraBody?})
 //      -> {text, usage: {inputTokens, outputTokens, costUsd?}}}
+// `model` and `extraBody` are set by the router (router.mjs), which picks a model per request.
 // The HTTP adapter speaks the OpenAI-style chat completions protocol used by OpenRouter, several direct
 // APIs and local model servers. Nothing is enabled unless a model and, for remote calls, consent are configured.
 import {EngineError} from '../schema.mjs';
@@ -30,13 +31,13 @@ export const httpProvider = ({id, baseUrl, credential, model, models = {}, remot
   return {
     id, remote: remote && !local, consent, maxPrice,
     model: (task) => models[task] || model,
-    async complete({messages, task, maxOutputTokens, signal}) {
+    async complete({messages, task, maxOutputTokens, signal, model: chosen, extraBody: extra = {}}) {
       let response, body;
       try {
         response = await fetchImpl(url.href, {
           method: 'POST', signal, redirect: 'error', // a redirect must not carry the key or the data elsewhere
           headers: {'content-type': 'application/json', ...(credential ? {authorization: `Bearer ${credential}`} : {})},
-          body: JSON.stringify({model: models[task] || model, messages, max_tokens: maxOutputTokens, temperature: 0.2, response_format: {type: 'json_object'}, ...extraBody}),
+          body: JSON.stringify({model: chosen ?? (models[task] || model), messages, max_tokens: maxOutputTokens, temperature: 0.2, response_format: {type: 'json_object'}, ...extraBody, ...extra}),
         });
         body = await response.text();
       } catch (error) {

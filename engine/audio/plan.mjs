@@ -30,11 +30,11 @@ export const planMix = (doc) => {
       const length = line.seconds ?? assets.get(line.assetId)?.duration ?? Math.max(1, line.text.length / 15);
       next = Math.min(end, at + length) + (line.pauseAfter ?? 0);
       // A line with no recording in a captions-only or original-voice project makes no sound.
-      if (!line.assetId && !speaks) continue;
+      if ((!line.assetId && !speaks) || line.muted || line.volume === 0) continue;
       if (!line.seconds && !assets.get(line.assetId)?.duration) warnings.push(`line "${line.id}" has no measured length yet; its timing is an estimate`);
       const span = [round(at), round(Math.min(end, at + length))];
       narrated.push(span);
-      tracks.push({kind: 'narration', id: line.id, assetId: line.assetId ?? null, start: span[0], end: span[1], in: 0, gainDb: 0, fadeIn: 0, fadeOut: 0, loop: false, duck: false});
+      tracks.push({kind: 'narration', id: line.id, assetId: line.assetId ?? null, start: span[0], end: span[1], in: 0, gainDb: round(20 * Math.log10(line.volume ?? 1)), fadeIn: 0, fadeOut: 0, loop: false, duck: false});
     }
   }
 
@@ -55,7 +55,7 @@ export const planMix = (doc) => {
       }
       tracks.push({
         kind: 'source', id: layer.id, assetId: asset.id, start: round(from), end: round(to), in: layer.in ?? 0, speed: layer.speed ?? 1,
-        gainDb: round(20 * Math.log10(layer.volume ?? 1)), fadeIn: 0.02, fadeOut: 0.02, loop: false,
+        gainDb: round(20 * Math.log10(layer.volume ?? 1)), fadeIn: layer.fadeIn ?? 0.02, fadeOut: layer.fadeOut ?? 0.02, loop: false,
         // An inserted clip's own sound gives way to narration; footage that is the speech does not.
         duck: !hasTranscript && doc.brief.narration?.mode !== 'original',
       });
@@ -64,6 +64,7 @@ export const planMix = (doc) => {
 
   for (const kind of ['music', 'sfx']) {
     for (const item of doc.audio[kind] ?? []) {
+      if (item.muted) continue;
       const start = item.start ?? 0;
       const length = assets.get(item.assetId)?.duration;
       const loop = !!item.loop;

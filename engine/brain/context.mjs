@@ -19,9 +19,9 @@ export const buildContext = (doc, {transcripts = false} = {}) => scrub({
   assets: doc.assets.map((a) => pick(a, ['id', 'kind', 'width', 'height', 'duration', 'hasAudio'])),
   scenes: doc.timeline.scenes.map((s) => ({
     ...pick(s, ['id', 'title', 'role', 'duration', 'transitionIn']),
-    layers: (s.layers ?? []).map((l) => pick(l, ['id', 'type', 'assetId', 'text', 'highlight', 'at', 'duration', 'in', 'speed', 'muted', 'volume', 'fit', 'colorGrade', 'opacity'])),
-    narration: (s.narration ?? []).map((n) => pick(n, ['id', 'text', 'at', 'seconds', 'delivery', 'speed', 'assetId'])),
+    layers: (s.layers ?? []).map((l) => pick(l, ['id', 'type', 'assetId', 'text', 'highlight', 'at', 'duration', 'in', 'speed', 'muted', 'volume', 'fit', 'colorGrade', 'opacity', 'box', 'scale', 'rotation', 'fadeIn', 'fadeOut'])),
+    narration: (s.narration ?? []).map((n) => pick(n, ['id', 'text', 'at', 'seconds', 'delivery', 'speed', 'assetId', 'muted', 'volume'])),
   })),
-  audio: Object.fromEntries(['music', 'sfx'].map((k) => [k, doc.audio[k].map((t) => pick(t, ['id', 'assetId', 'start', 'gainDb', 'fadeIn', 'fadeOut', 'loop']))])),
+  audio: Object.fromEntries(['music', 'sfx'].map((k) => [k, doc.audio[k].map((t) => pick(t, ['id', 'assetId', 'start', 'gainDb', 'fadeIn', 'fadeOut', 'loop', 'muted']))])),
   ...(transcripts ? {transcripts: Object.fromEntries(Object.entries(doc.transcripts ?? {}).map(([id, t]) => [id, t.segments.map((w) => pick(w, ['start', 'end', 'text']))]))} : {}),
 });

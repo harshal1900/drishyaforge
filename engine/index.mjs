@@ -1,4 +1,4 @@
-// The one programmatic API. CLI, MCP server and web studio call this and hold no engine logic of their own.
+// The one programmatic API. CLI, MCP server and REST API call this and hold no engine logic of their own.
 import path from 'node:path';
 import {cancelJob, createJob, listJobs, readJob, startWorker} from './jobs.mjs';
 import {openStore} from './store.mjs';

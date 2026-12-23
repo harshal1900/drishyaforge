@@ -23,9 +23,15 @@ export const narrationTimes = (doc: Doc) => (sceneTimes(doc) as Timed[]).flatMap
 export const isAudible = (doc: Doc, layer: Layer) =>
   layer.type === 'video' && !layer.muted && layer.volume !== 0 && layer.freezeAt === undefined && doc.assets.find((a) => a.id === layer.assetId)?.hasAudio !== false;
 
+export const isSilent = (line: NarrationLine) => !!line.muted || line.volume === 0;
+
+/** A clip's own fade, `t` seconds into a slot of `length` seconds. */
+export const fadeGain = (t: number, length: number, fadeIn = 0, fadeOut = 0) =>
+  (fadeIn ? ramp(t, 0, fadeIn) : 1) * (fadeOut ? 1 - ramp(t, length - fadeOut, length) : 1);
+
 /** Stretches of the edited timeline where someone speaks, merged and in order. */
 export const speechIntervals = (doc: Doc): [number, number][] => {
-  const found: [number, number][] = narrationTimes(doc).filter((n) => n.line.assetId).map((n) => [n.start, n.end]);
+  const found: [number, number][] = narrationTimes(doc).filter((n) => n.line.assetId && !isSilent(n.line)).map((n) => [n.start, n.end]);
   const layers = new Map(doc.timeline.scenes.flatMap((s) => (s.layers ?? []).map((l) => [l.id, l] as const)));
   for (const asset of doc.assets.filter((a) => a.kind === 'video')) {
     const transcript = doc.transcripts?.[asset.id];
@@ -63,7 +69,7 @@ export const itemEnd = (item: AudioItem, assetSeconds: number | undefined, total
 /** Gain of a music or effect item at absolute time `t`. A loop does not restart the fades or the ducking. */
 export const itemGain = (t: number, item: AudioItem, end: number) => {
   const start = item.start ?? 0;
-  if (t < start || t > end) return 0;
+  if (item.muted || t < start || t > end) return 0;
   const fadeIn = item.fadeIn ? ramp(t, start, start + item.fadeIn) : 1;
   const fadeOut = item.fadeOut ? 1 - ramp(t, end - item.fadeOut, end) : 1;
   return dbToGain(item.gainDb ?? 0) * fadeIn * fadeOut;
