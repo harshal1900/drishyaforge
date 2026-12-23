@@ -4,6 +4,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {z} from 'zod';
 import {emptyDocument, EngineError, FORMATS, ID, validateDocument} from '../engine/schema.mjs';
 import {FINISHED} from '../engine/jobs.mjs';
+import {canvasSize, outputSettings} from '../engine/output.mjs';
 import {ws} from '../scripts/lib/workspace.mjs';
 import {resolveImport} from './files.mjs';
 import {MODULES, need} from './modules.mjs';
@@ -196,6 +197,36 @@ export const TOOLS = [
     ({projectId, limit}, {engine}) => ({jobs: engine.listJobs(projectId).slice(0, limit)}), read),
   tool('job_cancel', 'Stop a queued or running render.', {projectId: id, jobId: id},
     ({projectId, jobId}, {engine}) => engine.cancelJob(projectId, jobId), {idempotentHint: true}),
+  tool('job_retry', 'Queue a failed, cancelled or stopped render again with the same revision and formats. A final render still needs the approval.', {projectId: id, jobId: id},
+    async ({projectId, jobId}, {engine, load, signal}) => {
+      await need(load, 'render');
+      cancelled(signal);
+      const job = engine.getJob(projectId, jobId);
+      if (job.state === 'done' || (!FINISHED.includes(job.state) && !job.stale)) throw new EngineError('BAD_REQUEST', 'only a failed, cancelled or stopped render can be retried');
+      if (job.stale) engine.cancelJob(projectId, jobId);
+      return engine.requestRender(projectId, {formats: job.formats, quality: job.quality, revision: job.revision});
+    }),
+  tool('layout_get', 'Where each layer sits on screen at a moment, computed without rendering.',
+    {projectId: id, format: z.enum(FORMATS), time: z.number().min(0).default(0), revision: revision.optional()},
+    async ({projectId, format, time, revision: n}, {engine}) => {
+      const {layerFrames} = await import('../src/timeline/boxes.ts');
+      const project = engine.getProject(projectId, n);
+      return {revision: project.revision, format, output: outputSettings(project.doc, format), ...layerFrames(project.doc, {format, time, size: canvasSize(format, project.doc)})};
+    }, read),
+  tool('waveform_get', 'Loudness peaks of the sound in an asset, to find speech and silence.', {projectId: id, assetId: id, buckets: z.int().min(10).max(4000).optional()},
+    async ({projectId, assetId, buckets}, {engine, load, signal}) => {
+      await need(load, 'media');
+      const asset = engine.getProject(projectId).doc.assets.find((a) => a.id === assetId);
+      if (!asset) throw new EngineError('NOT_FOUND', 'no such asset');
+      const {waveform} = await import('../engine/media/waveform.mjs');
+      return waveform({projectDir: engine.projectDir(projectId), asset, buckets, signal});
+    }, read),
+  tool('asset_derive', 'Make a new working copy of an asset with local media tools; the types are listed by capabilities or the error. The original is kept.',
+    {projectId: id, assetId: id, type: z.string().min(1).max(40), options: z.looseObject({}).optional()},
+    async ({projectId, assetId, type, options}, {engine, load, signal}) => {
+      await need(load, 'media');
+      return engine.deriveAsset(projectId, assetId, {type, options}, {signal});
+    }),
   tool('export_list', 'List finished render files with their paths. Nothing is uploaded or published.', {projectId: id, limit: z.int().min(1).max(100).default(20)},
     ({projectId, limit}, context) => ({exports: exportsOf(context, projectId, limit)}), read),
 

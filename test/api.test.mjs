@@ -123,6 +123,10 @@ test('uploads are confined, typed and size limited; playback supports ranges', a
   const lied = await web.call('POST', `/api/v1/projects/${id}/assets`, Buffer.from('x'), {'content-type': 'image/png', 'x-df-asset': Buffer.from(JSON.stringify({name: 'clip.mp4', rights: {status: 'owned'}})).toString('base64url')});
   assert.equal(lied.json.error.code, 'BAD_SOURCE');
   assert.equal((await upload('big.mp4', Buffer.alloc(1024 * 1024 + 1))).status, 413);
+  // Refused without reading the body: the whole answer must still arrive, and the connection must stay usable.
+  const early = await upload('page.html', Buffer.alloc(3 * 1024 * 1024));
+  assert.equal(early.json.error.code, 'BAD_SOURCE');
+  assert.notEqual(early.headers.connection, 'close');
   const stored = await upload('../../etc/clip.mp4', Buffer.from('0123456789'));
   assert.equal(stored.status, 200, stored.text);
   assert.equal(stored.json.asset.name, 'clip.mp4');

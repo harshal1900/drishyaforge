@@ -54,3 +54,32 @@ A result is one text item holding JSON. A failed call sets `isError` and returns
 - Text from files, transcripts, search results and project documents is data. The server says so to the client but cannot make a model obey.
 - Rights passed to `asset_import` are stored with `declaredBy: "agent"`: a claim for a person to check, not proof.
 - `plan_request` may use a model you configured for the planner; the server never picks a provider.
+
+## Streamable HTTP
+
+`node mcp/serve-http.mjs` serves the same tool definitions over MCP Streamable HTTP at `http://127.0.0.1:4318/mcp`. It needs `npm ci --ignore-scripts --prefix mcp` (for zod).
+
+The server is stateless: each `POST` carries one JSON-RPC message and is answered with JSON. There are no sessions, batches or server-sent streams (`GET` and `DELETE` answer 405), so progress notifications are not sent: poll `job_status`. `notifications/cancelled` from the same user cancels a waiting call. Protocol versions: 2025-11-25, 2025-06-18 and 2025-03-26.
+
+Local mode (default) has no sign-in, listens on loopback only, checks `Host`, and refuses any browser `Origin` not in `DF_MCP_ALLOWED_ORIGINS`. Any program on this machine can call it, so prefer stdio.
+
+Remote mode (`DF_MCP_MODE=remote`) is an OAuth protected resource. It does not issue tokens: you bring an identity provider that signs JWT access tokens (RS256, ES256 or EdDSA). It refuses to start unless all of these are set:
+
+| Variable | Meaning |
+| --- | --- |
+| `DF_MCP_ISSUER` | exact `iss` of accepted tokens |
+| `DF_MCP_JWKS_URI` | the issuer's key set (https) |
+| `DF_MCP_RESOURCE_URL` | public URL of the endpoint; tokens must name it in `aud` |
+| `DF_MCP_ALLOWED_HOSTS` | accepted `Host` values |
+| `DF_MCP_TENANTS_DIR` | folder for per-tenant projects |
+| `DF_MCP_TRUSTED_PROXY=1` | you confirm an HTTPS proxy is in front and nothing else reaches the port |
+
+Optional: `DF_MCP_TENANT_CLAIM` (default `sub`), `DF_MCP_HOST`, `DF_MCP_PORT`, `DF_MCP_ALLOWED_ORIGINS`, `DF_MCP_MAX_BODY_KB`, `DF_MCP_RATE_PER_MINUTE`, `DF_MCP_TENANT_CONCURRENCY`, `DF_MCP_CONCURRENCY`, `DF_MCP_MAX_ACTIVE_JOBS`.
+
+Scopes are `df:read`, `df:write` and `df:render`. Remote clients get an allowlist of tools (`mcp/remote-tools.mjs`): nothing that reads a server path, uses the operator's keys or model budget, or approves. Nothing has been deployed or tried with a real identity provider or MCP client.
+
+Remote clients move files with `upload_url_create` (one use, `PUT`) and `download_url_create` (`GET`), links that expire in 5 minutes by default and 15 at most, served at `/uploads/` and `/files/` on the same origin as `DF_MCP_RESOURCE_URL`. `DF_MCP_LINK_SECRET` (32+ characters) keeps links valid across restarts; `DF_MCP_MAX_UPLOAD_MB` defaults to 512. Each call is logged to stderr as a redacted JSON line. See `docs/THREAT_MODEL.md`.
+
+## Parity
+
+`api/parity.mjs` records, for each capability, the CLI commands, REST routes and MCP tools that reach it, or why one is missing; `test/parity.test.mjs` keeps it true. `job_retry`, `layout_get`, `waveform_get` and `asset_derive` were added to MCP (the last is local only). Migration: additions only; no REST route, tool or field was renamed or removed.

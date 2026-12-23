@@ -8,7 +8,7 @@ import {editorContext} from '../engine/brain/editor.mjs';
 import {canvasSize, outputSettings} from '../engine/output.mjs';
 import {emptyDocument, EngineError, FORMATS, validateDocument} from '../engine/schema.mjs';
 import {captionCues, toSrt, toTranscriptText, toVtt} from '../engine/timing.mjs';
-import {confined, fail, MIME, readJsonBody, sendFile, sendJson, sendText, streamToFile} from './http.mjs';
+import {confined, fail, MIME, readJsonBody, sendFile, sendJson, sendText, streamToFile, uploadName} from './http.mjs';
 import {providerRoutes} from './providers.mjs';
 
 const RIGHTS = ['owned', 'licensed', 'public-domain', 'unverified'];
@@ -102,14 +102,12 @@ const assetInfo = (req) => {
   const rights = shape(info.rights, {status: 'string', 'license?': 'string', 'source?': 'string', 'author?': 'string', 'consent?': 'boolean'});
   if (!RIGHTS.includes(rights.status)) fail('BAD_REQUEST', `rights.status must be one of: ${RIGHTS.join(', ')}`);
   for (const value of Object.values(rights)) if (typeof value === 'string' && value.length > 500) fail('BAD_REQUEST', 'rights text is too long');
-  const extension = path.extname(info.name).toLowerCase();
-  if (!Object.hasOwn(MIME, extension)) fail('BAD_SOURCE', `this file type is not accepted: ${extension || 'no extension'}`);
-  // Only the base name survives, so a name can never steer where the upload is written.
-  const stem = info.name.slice(0, -extension.length).split(/[\\/]/).at(-1).replace(/[^\p{L}\p{N} ._-]+/gu, '_').replace(/^\.+/, '').slice(0, 80) || 'upload';
+  const name = uploadName(info.name);
+  const extension = path.extname(name);
   // A browser may say nothing about the type; if it names one, it has to fit the extension. The bytes are checked at import.
   const declared = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
   if (declared && declared !== 'application/octet-stream' && declared !== MIME[extension].split(';')[0]) fail('BAD_SOURCE', `the content type ${declared.slice(0, 80)} does not fit a ${extension} file`);
-  return {name: stem + extension, rights};
+  return {name, rights};
 };
 
 const credits = async (modules, doc) => {

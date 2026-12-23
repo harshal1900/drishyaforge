@@ -9,7 +9,7 @@ import {pathToFileURL} from 'node:url';
 import {createEngine} from '../engine/index.mjs';
 import {EngineError} from '../engine/schema.mjs';
 import {handleApi} from './api.mjs';
-import {fail, SECURITY_HEADERS, sendJson} from './http.mjs';
+import {drain, fail, SECURITY_HEADERS, sendJson} from './http.mjs';
 import {defaultModules} from './modules.mjs';
 
 const STATIC = {'/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/app.css': ['app.css', 'text/css; charset=utf-8']};
@@ -137,8 +137,8 @@ export const createApiServer = (config, {engine, modules = defaultModules(), uiD
       const known = error instanceof EngineError;
       if (!known) console.error(error);
       if (res.headersSent) return res.destroy();
-      // Drain what was not read, so the client receives the answer instead of a reset.
-      if (!req.complete) { res.setHeader('Connection', 'close'); req.resume(); }
+      // Take in what was not read before answering, so the client receives the answer instead of a reset.
+      if (!(await drain(req))) { res.setHeader('Connection', 'close'); req.resume(); }
       const code = known ? error.code : 'INTERNAL';
       const status = known ? STATUS[code] ?? 400 : 500;
       sendJson(res, status, {error: {code, message: known ? scrub(error.message) : 'something went wrong on the server', ...(error.details ? {details: error.details.slice(0, 20)} : {})}});

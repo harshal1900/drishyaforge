@@ -26,6 +26,14 @@ export const MIME = {
 
 export const fail = (code, message) => { throw new EngineError(code, message); };
 
+/** The file name an upload is stored under: only the base name survives, and only an accepted extension. */
+export const uploadName = (name) => {
+  const extension = path.extname(name).toLowerCase();
+  if (!Object.hasOwn(MIME, extension)) fail('BAD_SOURCE', `this file type is not accepted: ${extension || 'no extension'}`);
+  const stem = name.slice(0, -extension.length).split(/[\\/]/).at(-1).replace(/[^\p{L}\p{N} ._-]+/gu, '_').replace(/^\.+/, '').slice(0, 80) || 'upload';
+  return stem + extension;
+};
+
 export const sendJson = (res, status, value) => {
   const body = JSON.stringify(value);
   res.writeHead(status, {'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(body), 'Cache-Control': 'no-store'});
@@ -58,6 +66,22 @@ export const readJsonBody = async (req, maxBytes = 1024 * 1024) => {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) fail('BAD_REQUEST', 'the body must be a JSON object');
   return value;
 };
+
+/**
+ * Reads and discards what is left of a refused request, so the client can read the answer. Closing a socket that
+ * still has unread bytes sends a reset, which on Windows loses the response (ECONNRESET). Bounded in bytes and time;
+ * resolves false when the client should be cut off instead.
+ */
+export const drain = (req, maxBytes = 8 * 1024 ** 2, ms = 5000) => new Promise((resolve) => {
+  if (req.complete || req.destroyed) return resolve(req.complete);
+  if (Number(req.headers['content-length']) > maxBytes) return resolve(false);
+  let size = 0;
+  const done = (value) => { clearTimeout(timer); req.removeAllListeners('data'); resolve(value); };
+  const timer = setTimeout(done, ms, false);
+  req.on('data', (chunk) => { if ((size += chunk.length) > maxBytes) done(false); });
+  req.once('end', () => done(true)).once('error', () => done(false)).once('aborted', () => done(false));
+  req.resume();
+});
 
 /** Streams an upload to `file`, stopping as soon as it passes the limit. */
 export const streamToFile = async (req, file, maxBytes) => {
