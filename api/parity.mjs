@@ -60,6 +60,7 @@ export const CAPABILITIES = [
   row('asset.cleared-import', {cli: ['clearedImport'], why: {rest: 'the declaration is about a file the person holds on this machine; REST uploads carry their own rights', mcp: 'only a person declares permission'}}),
   row('asset.rights-confirm', {cli: ['confirmRights'], rest: ['POST projects/:id/assets/:id/confirmations'], why: {mcp: 'only a person confirms rights'}}),
   row('catalog.manage', {cli: ['catalog'], why: {rest: 'the person manages the catalogue at the terminal', mcp: 'same'}}),
+  row('voice.consent', {cli: ['voiceConsent'], rest: ['GET projects/:id/voice-consents', 'POST projects/:id/voice-consents'], why: {mcp: 'only a person records consent'}}),
   row('catalog.search', {cli: [], rest: ['GET catalog'], why: {cli: 'listed under catalog.manage', mcp: 'listed under asset.search'}}),
   row('catalog.use', {cli: ['catalogAdd'], rest: ['POST projects/:id/catalog'], mcp: ['catalog_add']}),
   row('asset.quarantine', {cli: ['quarantine'], rest: ['GET projects/:id/quarantine'], why: {mcp: 'refused files are for the person to look at'}}),

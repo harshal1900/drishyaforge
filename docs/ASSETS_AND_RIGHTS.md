@@ -11,6 +11,8 @@ Code: `engine/assets/`. Order of preference: your own files, then the local cata
 | `evidence {url or note, checkedAt, method}` | what shows the licence, and when it was looked at |
 | `attribution`, `modifications[]`, `limitations[]` | credit line, changes made, conditions |
 | `hash`, `type`, `width`, `height`, `duration` | which file it is |
+| `expiresAt` | when the licence ends; after it the item is refused |
+| `voiceType` | `synthetic`, `cloned` or `user` (a real person's own voice), for speech |
 
 A record is a claim with evidence, not proof, and this is not legal advice.
 
@@ -23,6 +25,16 @@ A record is a claim with evidence, not proof, and this is not legal advice.
 ## Catalog and search
 
 `openCatalog(dir)` keeps `catalog.json`, deduplicated by content hash or provider item id. `searchAssets(query, {catalog, providers, intent, allowNetwork})` searches the catalog first and returns refused items separately with reasons.
+
+Every import into a project is also kept in the catalogue with a copy of the file, once per content. `df catalog` searches and (for a person) removes or purges expired items; `df catalogAdd`, `POST projects/:id/catalog` and `catalog_add` import one again with its recorded rights. Hosted tenants have no shared catalogue.
+
+## Final rights report
+
+`df deliverable`, `GET projects/:id/deliverable` and `deliverable_report` judge every asset, character rig and narration voice the video uses, with credits and obligations. A final render refuses what is blocked and writes `rights-report.json`, `obligations.txt` and `credits.txt`. Lines recorded during a render are judged then.
+
+A rig needs a `rights` record, or a `license` of own work or CC0; otherwise a person confirms it as `rig:<id>`. A service voice without stated terms is confirmed as `voice:<provider>:<voice>`.
+
+A voice marked `cloned` or `user` (in an asset's rights, or listed in `DRISHYAFORGE_PERSONAL_VOICES`) needs a consent that a person records with `df voiceConsent` or `POST projects/:id/voice-consents`; no agent tool can, and a confirmation does not replace it. The mark is a declaration: nothing detects a cloned voice.
 
 ## Online discovery: Openverse
 
@@ -45,6 +57,8 @@ Not used: scraping streaming pages, or anything behind sign-in. A SoundCloud or 
 An upload must have an accepted extension, a declared content type that is absent, generic or matching, and bytes whose signature fits the extension. An installation can add its own malware or moderation check as `createEngine({deps: {scan}})`; `scan(file, {projectId, name, kind, origin})` answers `{allowed, reason?}`, and anything but a clear yes refuses the file. **No scanner ships, and by default nothing is scanned.**
 
 `DRISHYAFORGE_SCAN=clamav` checks imports with a `clamscan` you already have (on `PATH`, or `DRISHYAFORGE_CLAMSCAN`); without one they are not scanned. `strict` refuses every import that `clamscan` has not reported clean, including when it is absent or fails, and files over 2 GB. The provider status reports which of these is in force. A `deps.scan` of your own replaces it. Nothing is installed or updated, and this has not been run against a real ClamAV.
+
+Fonts are parsed at import (restricted embedding is refused), and a `.json` sprite atlas must fit an image already in the project. A refused file is kept in the project's `quarantine/` folder (at most 20 files, 512 MB), listed by `df quarantine`. Uploads for remote or hosted clients are refused unless a scanner clears them, whatever `DRISHYAFORGE_SCAN` says.
 
 ## SVG
 

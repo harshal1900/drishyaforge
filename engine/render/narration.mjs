@@ -74,7 +74,7 @@ export const ttsRequest = (doc, {skip = new Set(), substitute = false} = {}) => 
 
 export const addNarration = async ({doc, workDir, stageDir, files, synthesize, signal, speaker, localOnly = false, env = process.env}) => {
   const lines = spokenLines(doc);
-  if (!lines.length) return {doc, warnings: []};
+  if (!lines.length) return {doc, warnings: [], voices: []};
   // `localOnly`: nothing may leave this machine or be charged, whatever services are configured.
   const refused = localOnly && (speaker ?? createSpeaker({env})).providers.some((p) => p.remote);
   // A speech program or server on this machine (Piper, for one) is still used.
@@ -84,6 +84,9 @@ export const addNarration = async ({doc, workDir, stageDir, files, synthesize, s
   const warnings = refused ? [{code: 'VOICE_FALLBACK', message: 'outside voice services were not used: their price was not accepted for this render'}] : [];
   mkdirSync(path.join(stageDir, 'tts'), {recursive: true});
   let count = 0;
+  // Who spoke each line, for the rights report and the credits. No record means the built-in local voice.
+  const voices = [];
+  const builtIn = (lineId, voice) => voices.push({lineId, provider: 'kokoro', model: 'kokoro', voice});
   const attach = (sceneId, lineId, source, name, seconds, rights) => {
     const id = `tts-line-${count++}`;
     const staged = `tts/${name}`;
@@ -103,6 +106,7 @@ export const addNarration = async ({doc, workDir, stageDir, files, synthesize, s
       attach(scene.id, line.id, take.file, path.basename(take.file), take.seconds, take.rights);
       done.add(line.id);
       services.add(take.provider);
+      voices.push({lineId: line.id, provider: take.provider, model: take.rights?.model, voice: take.rights?.voice, rights: take.rights});
     }
     if (done.size) warnings.push({code: 'AI_VOICE', message: `narration was synthesised by ${[...services].join(', ')} (an AI-generated voice; label it where required)`});
   }
@@ -120,6 +124,7 @@ export const addNarration = async ({doc, workDir, stageDir, files, synthesize, s
     const take = wanted.has(line.id) && cache.get(wanted.get(line.id));
     if (!take) continue;
     attach(scene.id, line.id, take.file, take.name, take.seconds);
+    builtIn(line.id, wanted.get(line.id).voice);
     done.add(line.id);
   }
 
@@ -144,8 +149,9 @@ export const addNarration = async ({doc, workDir, stageDir, files, synthesize, s
       if (!take || !/^[\w.-]+\.wav$/.test(take.file) || !(take.seconds > 0)) throw new EngineError('TTS_FAILED', `no recording for line "${lineId}"`);
       const kept = cache.put(wanted.get(lineId), path.join(dir, take.file), take);
       attach(sceneId, lineId, kept.file, kept.name, kept.seconds);
+      builtIn(lineId, wanted.get(lineId).voice);
     }
   }
   // One notice per distinct problem, not one per line.
-  return {doc: copy, warnings: [...new Map(warnings.map((w) => [`${w.code} ${w.message}`, w])).values()]};
+  return {doc: copy, voices, warnings: [...new Map(warnings.map((w) => [`${w.code} ${w.message}`, w])).values()]};
 };

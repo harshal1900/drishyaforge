@@ -203,7 +203,7 @@ export const TOOLS = [
   tool('sound_find', 'Music or ambience for a mood from held material whose licence allows adapting it. Downloads nothing.',
     {projectId: id, type: z.enum(['music', 'ambience']).default('music'), mood: z.string().min(1).max(200), minSeconds: z.number().min(0).max(3600).optional()},
     ({projectId, ...wanted}, {engine}) => engine.findSound(projectId, wanted), read),
-  tool('deliverable_report', 'Which assets the video uses are cleared for a use and what blocks the rest. Only the person can confirm a condition. Not legal advice.',
+  tool('deliverable_report', 'The final rights report: which assets, character rigs and voices the video uses, whether each is cleared for a use, credits, and what blocks the rest. Only the person can confirm a condition or record a voice consent. Not legal advice.',
     {projectId: id, use: z.enum(['noncommercial', 'commercial']).default('commercial')},
     ({projectId, use}, {engine}) => engine.deliverableReport(projectId, {use}), read),
   tool('rig_propose', 'Check the text of a character rig file and propose adding it. Applies nothing; use edit_apply.',

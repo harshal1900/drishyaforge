@@ -3,6 +3,7 @@
 import {createHash} from 'node:crypto';
 import {existsSync, readFileSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
+import {isPersonalVoice} from '../assets/voice.mjs';
 import {EngineError} from '../schema.mjs';
 import {ledgerDirFromEnv, limitsFromEnv, openLedger, requireConsent, spend} from './budget.mjs';
 import {readWav, save} from './files.mjs';
@@ -37,12 +38,15 @@ export const createSpeaker = (options = {}) => {
     }));
   };
 
+  // Which voice spoke, and whether it is a real person's, belong to the take's record.
+  const voiced = (rights, provider, voice) => ({...rights, voice, ...(isPersonalVoice(env, provider.id, voice) ? {voiceType: 'cloned'} : {})});
+
   const record = async (provider, take) => {
     const known = path.join(cacheDir, `${keyOf(provider, take)}.json`);
     if (existsSync(known)) {
       const saved = JSON.parse(readFileSync(known, 'utf8'));
       const file = path.join(cacheDir, saved.file);
-      if (existsSync(file)) return {...saved, file, seconds: readWav(readFileSync(file)).seconds, reused: true};
+      if (existsSync(file)) return {...saved, rights: voiced(saved.rights, provider, take.voice), file, seconds: readWav(readFileSync(file)).seconds, reused: true};
     }
     if (provider.remote) requireConsent(env, 'the narration text');
     const {text, voice, delivery, speed, language} = take;
@@ -53,7 +57,7 @@ export const createSpeaker = (options = {}) => {
     const terms = TERMS[provider.id];
     const rights = generatedRights({provider: provider.id, model: provider.model, input: text, type: 'audio', terms: termsFrom(env[terms?.env]), termsUrl: terms?.url, now: now()});
     writeFileSync(known, JSON.stringify({file: path.basename(file), provider: provider.id, rights}, null, 2) + '\n');
-    return {file, seconds: sound.seconds, provider: provider.id, rights, reused: false};
+    return {file, seconds: sound.seconds, provider: provider.id, rights: voiced(rights, provider, voice), reused: false};
   };
 
   return {

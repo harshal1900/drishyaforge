@@ -81,6 +81,16 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
   };
   const confirmationsFile = (id) => path.join(projectDir(id), 'rights-confirmations.json');
   const confirmationsOf = (id) => (existsSync(confirmationsFile(id)) ? JSON.parse(readFileSync(confirmationsFile(id), 'utf8')) : []);
+  const consentsFile = (id) => path.join(projectDir(id), 'voice-consents.json');
+  const consentsOf = (id) => (existsSync(consentsFile(id)) ? JSON.parse(readFileSync(consentsFile(id), 'utf8')) : []);
+  /** What a confirmation is about: an asset, a rig ("rig:<id>") or a narration voice ("voice:<provider>:<voice>"). */
+  const judged = async (doc, assetId) => {
+    if (String(assetId).startsWith('voice:')) return {};
+    if (!String(assetId).startsWith('rig:')) return assetOf(doc, assetId);
+    const rig = (doc.characters ?? []).find((r) => `rig:${r.id}` === assetId);
+    if (!rig) throw new EngineError('NOT_FOUND', 'no such rig');
+    return {sha256: (await import('./assets/gate.mjs')).rigHash(rig)};
+  };
   /** Word times per line: a list of {text, start, end}, or the text of an SRT, VTT or JSON timing file. */
   const wordsOf = async (value) => (await import('./audio/word-timings.mjs')).parseTimings(typeof value === 'string' ? value : JSON.stringify(value));
 
@@ -208,7 +218,7 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
     /** What a person accepts about one asset for one use. It is their statement, kept beside the project, not proof. */
     async confirmAssetRights(id, assetId, {use, accepts, by, note, permission, confirm} = {}) {
       if (confirm !== true) throw new EngineError('BAD_REQUEST', 'a person must confirm');
-      const asset = assetOf(store.get(id).doc, assetId);
+      const asset = await judged(store.get(id).doc, assetId);
       const {confirmUse} = await import('./assets/gate.mjs');
       const made = confirmUse({assetId, sha256: asset.sha256, use, accepts, by, note, permission});
       writeJson(confirmationsFile(id), [...confirmationsOf(id), made]);
@@ -217,7 +227,22 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
     async deliverableReport(id, {use, modify} = {}) {
       const {revision, doc} = store.get(id);
       const {deliverableReport} = await import('./assets/gate.mjs');
-      return {revision, ...deliverableReport(doc, {use, modify, confirmations: confirmationsOf(id)})};
+      // Lines a render will record are judged then, when the voice that speaks them is known.
+      const pendingNarration = doc.brief.narration?.mode === 'tts'
+        ? doc.timeline.scenes.flatMap((s) => s.narration ?? []).filter((n) => !n.assetId && n.text.trim()).length : 0;
+      return {revision, pendingNarration, ...deliverableReport(doc, {use, modify, confirmations: confirmationsOf(id), consents: consentsOf(id)})};
+    },
+    listVoiceConsents: (id) => consentsOf(id),
+    /** A person's record that someone agreed to their voice being used, or its withdrawal. Never offered to agents. */
+    async recordVoiceConsent(id, {confirm, voice, ...declared} = {}) {
+      if (confirm !== true) throw new EngineError('BAD_REQUEST', 'a person must confirm');
+      const {doc} = store.get(id);
+      const {makeConsent, voiceKey} = await import('./assets/voice.mjs');
+      // An asset id names that recording, or the service voice that made it.
+      const asset = doc.assets.find((a) => a.id === voice);
+      const made = makeConsent({...declared, voice: asset ? voiceKey(asset.rights, asset.sha256) : voice});
+      writeJson(consentsFile(id), [...consentsOf(id), made]);
+      return made;
     },
 
     // Rigs, mouth cues and timing.

@@ -35,6 +35,7 @@ df assets <project> <needs.json>         [{"id", "query", "kind"}] from held mat
 df sound <project> <music|ambience> "<mood>"
 df catalog ["<words>"] | catalog --remove <key> | catalog --purge   (a person removes)
 df catalogAdd <project> <key>            import a catalogued file with its recorded rights
+df voiceConsent <project> [<declaration.json>]   (a person records: voice, speaker, by, note, uses; or revoke: true)
 df quarantine <project> [--purge]        files refused at import (a person purges)
 df deliverable <project> [noncommercial|commercial]
 df clearedImport <project> <file> <declaration.json>    (a person runs this)
@@ -150,6 +151,11 @@ export const run = async (argv, engine = createEngine()) => {
       if (b !== '--purge') return engine.listQuarantine(a);
       person('emptying the quarantine');
       return engine.purgeQuarantine(a);
+    },
+    voiceConsent: () => {
+      if (!b) return engine.listVoiceConsents(a);
+      person('a voice consent');
+      return engine.recordVoiceConsent(a, {...json(b), confirm: true});
     },
     clearedImport: () => {
       person('a rights declaration');

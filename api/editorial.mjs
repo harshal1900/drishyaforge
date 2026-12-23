@@ -33,6 +33,13 @@ export const editorialRoutes = ({route, body, P, shape, proposal}) => {
       text(input.permission, 'permission', 500);
       return ctx.engine.confirmAssetRights(id, assetId, {...input, by: ctx.hosted ? String(ctx.user.userId) : input.by});
     }),
+    route('GET', `projects/${P}/voice-consents`, (ctx, id) => ctx.engine.listVoiceConsents(id)),
+    route('POST', `projects/${P}/voice-consents`, async (ctx, id) => {
+      const input = await body(ctx, {voice: 'string', 'speaker?': 'string', 'note?': 'string', 'uses?': 'array', 'expiresAt?': 'string', 'revoke?': 'boolean', 'by?': 'string', confirm: 'boolean'});
+      text(input.note, 'note', 500);
+      text(input.speaker, 'speaker', 200);
+      return ctx.engine.recordVoiceConsent(id, {...input, by: ctx.hosted ? String(ctx.user.userId) : input.by});
+    }),
     route('POST', `projects/${P}/rigs`, async (ctx, id) => {
       const {rig, replace} = await body(ctx, {rig: 'string', 'replace?': 'boolean'});
       return shown(ctx, id, await ctx.engine.importRig(id, rig, {replace}));

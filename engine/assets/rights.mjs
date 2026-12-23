@@ -2,6 +2,7 @@
 // does not prove them. Anything unknown or ambiguous is refused rather than guessed. See docs/ASSETS_AND_RIGHTS.md.
 
 import {usedAssetIds} from '../render/preflight.mjs';
+import {resolveActor} from '../rig.mjs';
 
 const CC = /^CC-(BY|BY-SA|BY-ND|BY-NC|BY-NC-SA|BY-NC-ND)$/;
 const VERSIONS = ['1.0', '2.0', '2.5', '3.0', '4.0'];
@@ -95,8 +96,30 @@ export const checkRights = (rights, intent) => {
   return {ok: !problems.length, problems: problems.map((p) => p.message), obligations: problems.length ? [] : obligations};
 };
 
+/** The data rigs that character layers really draw. The built-in example characters are the engine's own. */
+export const usedRigs = (doc) => {
+  const rigs = new Map();
+  for (const scene of doc.timeline?.scenes ?? []) {
+    for (const layer of scene.layers ?? []) {
+      if (layer.type !== 'character') continue;
+      const who = resolveActor(doc, layer.actorId ?? layer.character);
+      if (who.kind === 'rig') rigs.set(who.rig.id, who.rig);
+    }
+  }
+  return [...rigs.values()];
+};
+
+/** As rightsDetail, for a rig. Without a rights record, only a "license" of own work or CC0 needs nothing more. */
+export const rigDetail = (rig, intent) => {
+  if (rig.rights) return rightsDetail(rig.rights, intent);
+  const license = parseLicense({license: /^own work$/i.test(rig.license ?? '') ? 'OWNED' : String(rig.license ?? '').replace(/^CC0 1\.0$/i, 'CC0')});
+  if (license && ['OWNED', 'CC0'].includes(license.id)) return {license, problems: [], obligations: []};
+  return {license: null, obligations: [], problems: [{code: 'unknown', message: rig.license
+    ? `the rig states "${String(rig.license).slice(0, 80)}", which is not a rights record; record "rights" on the rig` : 'the licence of the rig has not been recorded'}]};
+};
+
 /** {items, text, unverified, obligations}: credit lines for the export, and used assets whose rights cannot be stated. */
-export const creditsFor = (doc) => {
+export const creditsFor = (doc, voices = []) => {
   const items = [], unverified = [], obligations = [];
   const used = usedAssetIds(doc);
   for (const asset of doc.assets.filter((a) => used.has(a.id))) {
@@ -112,6 +135,21 @@ export const creditsFor = (doc) => {
     const credit = rights.attribution ?? `"${title}" by ${rights.creator ?? 'unknown creator'}, ${licenseName(license)}`;
     items.push({assetId: asset.id, license: licenseName(license), sourcePage: rights.sourcePage ?? null, required: license.id.startsWith('CC-') || !!rights.terms?.attributionRequired,
       text: `${credit}${rights.sourcePage ? ` (${rights.sourcePage})` : ''}.${changes}`});
+  }
+  for (const rig of usedRigs(doc)) {
+    const id = `rig:${rig.id}`;
+    const {license, problems, obligations: owed} = rigDetail(rig, {commercial: false, modify: false, redistribute: false});
+    if (!license || problems.some((p) => p.code === 'unknown')) { unverified.push(id); continue; }
+    if (owed.length) obligations.push({assetId: id, obligations: owed});
+    if (license.id === 'OWNED' || !rig.rights) continue;
+    const credit = rig.rights.attribution ?? `Character "${rig.name ?? rig.id}" by ${rig.rights.creator ?? 'unknown creator'}, ${licenseName(license)}`;
+    items.push({assetId: id, license: licenseName(license), sourcePage: rig.rights.sourcePage ?? null, required: license.id.startsWith('CC-') || !!rig.rights.terms?.attributionRequired,
+      text: `${credit}${rig.rights.sourcePage ? ` (${rig.rights.sourcePage})` : ''}.`});
+  }
+  const spoken = new Map(voices.map((v) => [`voice:${v.provider}:${v.voice}`, v]));
+  for (const [id, v] of spoken) {
+    items.push({assetId: id, license: null, sourcePage: v.rights?.sourcePage ?? null, required: false,
+      text: `Narration voice: AI-generated (${v.provider}${v.model && v.model !== v.provider ? ` ${v.model}` : ''}, voice ${v.voice}).`});
   }
   return {items, text: items.map((i) => i.text).join('\n'), unverified, obligations};
 };
