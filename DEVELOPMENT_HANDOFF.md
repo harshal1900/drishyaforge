@@ -66,3 +66,9 @@ No renders, TTS, transcriptions, image/audio generation, model downloads, provid
 4. Commit meaningful milestones with `harshal1900` identity, no co-author trailers, then `git push origin main` (normal, non-force) after verifying guard and lightweight checks.
 5. Update matrix rows with source files, connected entry points, checks run, runtime NOT RUN and remaining conditions. Do not relabel red/orange audit statuses to claim completion.
 6. Preserve private Studio, acceptance clone, `gh-pages`, caches, credentials and personal folders. Clean only verified redundant worktrees with no unique changes after successful push.
+
+## Milestone log, 2026-12-23 (third round, after 9a58c25)
+
+Six workers run in the reused worktrees: core/continuity/approvals (`editorial`), editing/lip-sync (`render`), audio (`audio`), assets/rights (`assets`), performance (`characters`), packaging/cloud/docs (`interop`). Lead added `setContinuity` and track operations (`08cd34c`, `98daf71`).
+
+- `b16ed12` audio merged: connected voice registry, transcription/alignment, tracks, beats. 29 targeted tests and tsc pass.
