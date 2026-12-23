@@ -79,3 +79,7 @@ Optional: `DF_MCP_TENANT_CLAIM` (default `sub`), `DF_MCP_HOST`, `DF_MCP_PORT`, `
 Scopes are `df:read`, `df:write` and `df:render`. Remote clients get an allowlist of tools (`mcp/remote-tools.mjs`): nothing that reads a server path, uses the operator's keys or model budget, or approves. Nothing has been deployed or tried with a real identity provider or MCP client.
 
 Remote clients move files with `upload_url_create` (one use, `PUT`) and `download_url_create` (`GET`), links that expire in 5 minutes by default and 15 at most, served at `/uploads/` and `/files/` on the same origin as `DF_MCP_RESOURCE_URL`. `DF_MCP_LINK_SECRET` (32+ characters) keeps links valid across restarts; `DF_MCP_MAX_UPLOAD_MB` defaults to 512. Each call is logged to stderr as a redacted JSON line. See `docs/THREAT_MODEL.md`.
+
+## Parity
+
+`api/parity.mjs` records, for each capability, the CLI commands, REST routes and MCP tools that reach it, or why one is missing; `test/parity.test.mjs` keeps it true. `job_retry`, `layout_get`, `waveform_get` and `asset_derive` were added to MCP (the last is local only). Migration: additions only; no REST route, tool or field was renamed or removed.

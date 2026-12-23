@@ -4,12 +4,12 @@ import path from 'node:path';
 import {EngineError} from '../engine/schema.mjs';
 
 export const SCOPES = ['df:read', 'df:write', 'df:render'];
-export const scopeFor = (tool) => (['render_start', 'job_cancel'].includes(tool.name) ? 'df:render' : tool.annotations?.readOnlyHint ? 'df:read' : 'df:write');
+export const scopeFor = (tool) => (['render_start', 'job_cancel', 'job_retry'].includes(tool.name) ? 'df:render' : tool.annotations?.readOnlyHint ? 'df:read' : 'df:write');
 
 export const REMOTE_TOOLS = [
   'capabilities', 'project_create', 'project_list', 'project_get', 'project_duplicate', 'asset_rights_check',
   'template_list', 'template_propose', 'transcript_propose', 'cuts_propose', 'edit_propose', 'edit_apply',
-  'render_start', 'job_status', 'job_list', 'job_cancel', 'export_list', 'revision_list', 'revision_restore',
+  'render_start', 'job_status', 'job_list', 'job_cancel', 'job_retry', 'export_list', 'layout_get', 'waveform_get', 'revision_list', 'revision_restore',
 ];
 /** Why the others are left out; the parity registry and docs use the same words. */
 export const LOCAL_ONLY = {
@@ -17,6 +17,7 @@ export const LOCAL_ONLY = {
   asset_search: 'uses the operator\'s shared catalogue and network',
   provider_status: 'outside providers use the operator\'s keys and budget; needs a per-tenant billing hook',
   media_search: 'same', media_add: 'same', media_estimate: 'same', media_generate: 'same', media_job: 'same',
+  asset_derive: 'long media processing on the server; needs a worker queue and per-tenant quota',
   plan_request: 'may spend the operator\'s model budget; needs a per-tenant planner',
 };
 
@@ -51,7 +52,7 @@ export const remoteTools = (tools, {maxActiveJobs = 2, extra = []} = {}) => [
       return {...tool, run: async (args, context) => ({exports: (await tool.run(args, context)).exports
         .map(({files, ...rest}) => ({...rest, files: files.map(({path: _, ...file}) => file)}))})};
     }
-    if (tool.name === 'render_start') {
+    if (tool.name === 'render_start' || tool.name === 'job_retry') {
       return {...tool, run: (args, context) => {
         if (activeJobs(context.engine).length >= maxActiveJobs) throw new EngineError('BUSY', 'wait for a running render to finish, or cancel it');
         return tool.run(args, context);
