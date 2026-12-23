@@ -45,3 +45,12 @@ Ask, for example: "Use DrishyaForge to make a 20 second vertical video from `not
 ## Output and recovery
 
 Exports are in `<workspace>/projects/<id>/exports/<jobId>/`. Sources are copied into the project and never altered. To resume, list projects and jobs; to undo, restore a revision. The optional [publishing add-on](../publishing/README.md) is mock only and does not take project exports.
+
+## The package
+
+The package is `private` and not published to any registry. Two ways to use it elsewhere:
+
+- **A checkout (supported for everything):** `npm install --ignore-scripts /absolute/path/to/drishyaforge` links the folder.
+- **A tarball:** `npm pack` makes one from the `files` list in `package.json` (source, profiles and docs only; no tests, media, models or your work). The JavaScript API, REST client, REST server and CLI load from it. Rendering, layout inspection and mouth cues do not: they import TypeScript, which Node refuses to load from inside `node_modules`. Use a checkout for those.
+
+It adds the commands `drishyaforge` (CLI), `drishyaforge-api` (REST) and `drishyaforge-mcp` (MCP over stdio). The MCP server's own dependencies are separate: `npm ci --ignore-scripts --prefix <package folder>/mcp`. Installed under `node_modules`, the commands keep work in `./drishyaforge-workspace` unless `DRISHYAFORGE_WORKSPACE` says otherwise.

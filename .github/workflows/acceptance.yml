@@ -1,0 +1,131 @@
+# Manual acceptance. It never runs on push or pull request, and nothing heavy happens unless a person ticks it.
+name: Cloud acceptance (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: What to check
+        required: true
+        type: choice
+        default: checks
+        options:
+          - checks
+          - fixture
+          - solar-system
+          - slow-seed
+      format:
+        description: Output format for the render
+        required: true
+        type: choice
+        default: landscape
+        options:
+          - landscape
+          - portrait
+          - vertical
+          - square
+      run_media:
+        description: Install the renderer and render the scenario (about 1.5 GB, long)
+        required: false
+        type: boolean
+        default: false
+      include_voice:
+        description: Also install the local voice (needed by solar-system and slow-seed; see docs/VA-001.md)
+        required: false
+        type: boolean
+        default: false
+      upload_artifacts:
+        description: Upload packages, diagnostics and any rendered output (anyone who can read the repository can download them)
+        required: false
+        type: boolean
+        default: true
+      retention_days:
+        description: Days to keep the artifacts
+        required: true
+        type: choice
+        default: '7'
+        options: ['1', '7', '14']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: acceptance-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DRISHYAFORGE_HOME: ${{ github.workspace }}
+  DRISHYAFORGE_WORKSPACE: ${{ github.workspace }}/workspace
+  ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+  SCENARIO: ${{ inputs.scenario }}
+  FORMAT: ${{ inputs.format }}
+
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.npm
+          key: df-acceptance-${{ runner.os }}-${{ hashFiles('package-lock.json', 'mcp/package-lock.json', 'tts/package-lock.json') }}
+          restore-keys: df-acceptance-${{ runner.os }}-
+
+      - name: Record the commit under test
+        run: git rev-parse HEAD | tee df-commit.txt
+
+      - name: Refuse a scenario that needs the voice without it
+        if: inputs.run_media && !inputs.include_voice && (inputs.scenario == 'solar-system' || inputs.scenario == 'slow-seed')
+        run: |
+          echo "This scenario reads narration aloud: tick include_voice, or choose the fixture scenario." >&2
+          exit 1
+
+      - name: Validate plugin packages and cloud config
+        run: node integrations/tooling/validate-packages.mjs
+
+      - name: Build deterministic distribution archives
+        run: node integrations/tooling/package-plugins.mjs
+
+      - name: Lightweight Node setup (no weights, no rendering)
+        run: bash integrations/cloud/scripts/df-cloud-setup.sh --install
+
+      - name: Environment diagnostic
+        if: always()
+        run: bash integrations/cloud/scripts/df-cloud-doctor.sh 2>&1 | tee df-cloud-doctor.log
+
+      - name: Install the renderer (opt-in)
+        if: inputs.run_media && inputs.scenario != 'checks'
+        timeout-minutes: 20
+        env:
+          INCLUDE_VOICE: ${{ inputs.include_voice }}
+        run: |
+          if [ "$INCLUDE_VOICE" = true ]; then npm run setup; else npm run setup -- --no-voice; fi
+
+      - name: Render the scenario (opt-in)
+        if: inputs.run_media && inputs.scenario != 'checks'
+        timeout-minutes: 45
+        run: |
+          case "$SCENARIO" in
+            fixture) node scripts/acceptance-fixture.mjs acceptance; episode=episodes/acceptance ;;
+            solar-system|slow-seed) episode="examples/$SCENARIO" ;;
+            *) echo "unknown scenario" >&2; exit 2 ;;
+          esac
+          npm run video -- "$episode" "$FORMAT"
+
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.upload_artifacts
+        with:
+          name: drishyaforge-acceptance-${{ inputs.scenario }}-${{ inputs.format }}
+          path: |
+            df-commit.txt
+            df-cloud-doctor.log
+            integrations/dist/
+            workspace/outputs/
+          if-no-files-found: warn
+          retention-days: ${{ fromJSON(inputs.retention_days) }}

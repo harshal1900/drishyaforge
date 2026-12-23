@@ -1,6 +1,6 @@
 # Acceptance guide (to be run later)
 
-**None of these acceptance steps has been run on the current code.** The 2026-12-23 work was development only: type checks, syntax checks and, later, some pure or mocked unit tests (brain, router, editing, API, timeline, templates, docs, outside services, render consent). No render, narration, browser session or provider call, and no run of the whole suite. Treat every item as NOT RUN until you record a result.
+**None of these acceptance steps has been run on the current code.** Development so far is type checks and unit tests with stand-ins. No render, narration, browser session or provider call has happened. Treat every item as NOT RUN until you record a result. Acceptance is its own phase and starts only when the owner says so.
 
 Use a fresh clone, never your working folder. Node 22.18 or newer.
 
@@ -37,7 +37,7 @@ npm audit --prefix mcp
 npm audit --prefix tts
 ```
 
-Most of the new tests under `test/` have never run, so expect to find mistakes in the tests as well as in the code. Record each failure; do not weaken an assertion to pass.
+Expect mistakes in the tests as well as in the code once real media is involved. Record each failure; do not weaken an assertion to pass.
 
 The voice add-on finding has its own steps: [VA-001.md](VA-001.md).
 
@@ -72,7 +72,50 @@ Journey to check over the API ([REST_API.md](REST_API.md)), then repeat with `np
 6. Edit one scene: the approval must no longer apply, and only that scene should be redrawn.
 7. Download video, captions, poster, credits and manifest.
 
-## 5. Creative scenarios
+## 5. Deferred plan, in order
+
+Before any of them: record the commit (`git rev-parse HEAD`), system, Node version and `npm run doctor -- --json`; agree the format, the inputs and a spending limit (zero unless stated). A person watches and listens to every result.
+
+### 5.1 First: "The Second Draft of Morning"
+
+An original 3-minute cinematic 2D story: two consistent adults and a narrator. Specification: [examples/second-draft/spec.json](../examples/second-draft/spec.json), landscape, local voices (`bm_george`, `af_bella`, `am_adam`; needs the voice add-on, so close [VA-001](VA-001.md) first or record narration yourself).
+
+```bash
+node scripts/spec-ops.mjs examples/second-draft/spec.json > ../second-draft-ops.json
+npm run df -- create "Second Draft"          # note the project id
+npm run df -- apply <id> ../second-draft-ops.json 1
+npm run df -- render <id> preview landscape
+npm run df -- jobs <id>                      # until done
+npm run df -- approve <id> preview "<your name>"   # you, only after watching
+npm run df -- render <id> final landscape
+```
+
+Evidence to keep: the job manifest and `qa.json`, `ffprobe` output, loudness (about -16 LUFS, peak at most -1 dBTP), captions, and a frame from each scene.
+
+| Review | Must be true | Result |
+| --- | --- | --- |
+| People | The same faces, clothes, sizes and places across every shot | NOT RUN |
+| Voices | Three distinct voices; delivery fits the emotion, or the limitation is noted | NOT RUN |
+| Mouths | Mouth movement follows the speaking character; say whether it is approximate or aligned | NOT RUN |
+| Story | A clear emotional arc; actions match the words | NOT RUN |
+| Sound | Real ambience and action sounds, rights recorded; speech always intelligible | NOT RUN |
+| Picture | No placeholder, clipped text or unsafe caption placement | NOT RUN |
+| Revision | Changing one line redraws only that scene and ends the approval | NOT RUN |
+
+### 5.2 Then
+
+| Order | What | Inputs | Must show | Result |
+| --- | --- | --- | --- | --- |
+| 2 | Noise-cancellation explainer (scenario A below) | Your brief, sourced facts | Believable imagery, audible before and after, illustrations labelled | NOT RUN |
+| 3 | Coding tutorial (B) | A real project of yours | Genuine terminal and editor output, readable on a phone | NOT RUN |
+| 4 | Edit of your own voice footage (F) | 30 to 45 s you recorded | Source untouched, speech in sync, no cut inside a word | NOT RUN |
+| 5 | Product and food commercials (G) | Your photos and clips | Product fidelity, rights, call to action | NOT RUN |
+| 6 | Long form, 5 then 15 minutes (E) | A sourced script | Continuity, resume, one-scene rebuild, time and memory | NOT RUN |
+| 7 | Cloud: Codespaces, Colab, Kaggle, manual workflow | [Cloud acceptance](CLOUD_ACCEPTANCE.md) | Setup from a clean environment, one preview, download | NOT RUN |
+| 8 | Plugin install and use in each client you care about | [Installation](PLUGIN_INSTALLATION.md) | Install, call capabilities, make one edit, uninstall | NOT RUN |
+| 9 | Rights, cost, security and cancellation (H, J to M) | Test tenants, low limits | Refusals happen, spending matches the provider, cancel and retry work | NOT RUN |
+
+## 6. Creative scenarios
 
 Each needs a person to watch and listen. Use your own or rights-cleared material. Do not reuse the reference restaurant or creator footage. Standards: [CREATIVE_STANDARDS.md](CREATIVE_STANDARDS.md).
 
@@ -98,6 +141,6 @@ Run J and K only after you decide to spend; set `DRISHYAFORGE_MEDIA_MAX_COST_USD
 
 For each, record the commit, commands, `ffprobe` and loudness figures (target about -16 LUFS, peak at most -1 dBTP), representative frames, caption checks and your notes.
 
-## 6. Earlier results
+## 7. Earlier results
 
 Results for older commits stay with those commits: see [INTEGRATION_CANDIDATE.md](INTEGRATION_CANDIDATE.md) and [COMPATIBILITY.md](COMPATIBILITY.md). They say nothing about this code.

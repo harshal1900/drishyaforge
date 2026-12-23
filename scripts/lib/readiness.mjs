@@ -1,0 +1,106 @@
+// What this computer is ready for. Read-only: nothing is installed, downloaded or sent, and no setting's value is printed.
+import {accessSync, constants, existsSync, readFileSync, statfsSync} from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {root, workspaceDir} from './workspace.mjs';
+
+/** VA-001: the first patched releases of the voice add-on's two affected libraries. */
+export const VOICE_FLOORS = {sharp: '0.35.6', tar: '8.0.2'};
+const FILTERS = ['amix', 'loudnorm', 'sidechaincompress', 'afftdn', 'rubberband', 'lut3d', 'vidstabtransform', 'minterpolate'];
+const ENCODERS = ['libx264', 'aac'];
+
+/** True when `version` is at least `floor`; a pre-release of the floor is not. */
+export const atLeast = (version, floor) => {
+  const [a, b] = [version, floor].map((v) => String(v).split('-')[0].split('.').map(Number));
+  for (let i = 0; i < 3; i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
+  return !String(version).includes('-');
+};
+
+/**
+ * `repo` is the engine folder. `ffmpeg(args)` -> {status, stdout} runs the bundled FFmpeg; without it those checks are
+ * skipped. `env` is read only to say which optional services are set up.
+ */
+export const readiness = async ({repo = root, env = process.env, ffmpeg, nodeVersion = process.versions.node, totalmem = os.totalmem(), freeBytes} = {}) => {
+  const checks = [];
+  const add = (group, name, state, detail, remedy) => checks.push({group, name, state, detail, ...(remedy && state !== 'ok' ? {remedy} : {})});
+  const need = (group, name, ok, detail, remedy) => add(group, name, ok ? 'ok' : 'missing', detail, remedy);
+  const optional = (group, name, ok, detail, remedy) => add(group, name, ok ? 'ok' : 'optional', detail, remedy);
+  const at = (p) => path.join(repo, p);
+  const version = (p) => { try { return JSON.parse(readFileSync(at(`${p}/package.json`), 'utf8')).version; } catch { return null; } };
+  const attempt = async (group, name, work) => { try { await work(); } catch (error) { add(group, name, 'optional', `could not be checked: ${String(error.message).slice(0, 200)}`); } };
+
+  const [major, minor] = nodeVersion.split('.').map(Number);
+  need('system', 'Node.js 22.18+', major > 22 || (major === 22 && minor >= 18), `v${nodeVersion}`, 'install Node.js 22.18 or newer');
+  add('system', 'platform', 'ok', `${os.platform()} ${os.arch()}`);
+  optional('system', 'memory', totalmem > 7e9, `${Math.round(totalmem / 2 ** 30)} GB (8 GB or more recommended)`);
+  await attempt('system', 'free disk space', () => {
+    const free = freeBytes ?? (({bavail, bsize}) => bavail * bsize)(statfsSync(repo));
+    need('system', 'free disk space', free > 3e9, `${(free / 1e9).toFixed(1)} GB`, 'free at least 3 GB');
+  });
+  await attempt('system', 'workspace', () => {
+    const dir = workspaceDir(env);
+    if (existsSync(dir)) accessSync(dir, constants.W_OK);
+    add('system', 'workspace', 'ok', existsSync(dir) ? dir : `${dir} (created on first use)`);
+  });
+  for (const old of ['episodes', 'history', 'preferences', 'public']) if (existsSync(at(old))) add('system', `old ${old}/ folder`, 'optional', 'no longer read: move its contents into the workspace');
+
+  const engine = version('node_modules/remotion');
+  need('engine', 'video engine', !!engine, engine ? `remotion ${engine}` : 'not installed', 'npm run setup');
+  if (ffmpeg && version('node_modules/@remotion/cli')) {
+    await attempt('engine', 'FFmpeg (bundled)', async () => {
+      const run = (args) => ffmpeg(args);
+      const about = run(['-version']);
+      need('engine', 'FFmpeg (bundled)', about.status === 0, String(about.stdout ?? '').split('\n')[0] || 'comes with Remotion', 'npm run setup');
+      if (about.status !== 0) return;
+      for (const [name, flag, wanted] of [['FFmpeg filters', '-filters', FILTERS], ['FFmpeg encoders', '-encoders', ENCODERS]]) {
+        const listed = new Set(String(run(['-hide_banner', flag]).stdout ?? '').split('\n').map((l) => l.trim().split(/\s+/)[1]));
+        const lacks = wanted.filter((w) => !listed.has(w));
+        optional('engine', name, !lacks.length, lacks.length ? `not offered by this build: ${lacks.join(', ')}` : wanted.join(', '), 'features needing these are refused or skipped');
+      }
+    });
+  }
+  optional('engine', 'MCP server', !!version('mcp/node_modules/@modelcontextprotocol/sdk'), version('mcp/node_modules/@modelcontextprotocol/sdk') ? 'installed' : 'not installed', 'npm ci --ignore-scripts --prefix mcp');
+
+  const voice = version('tts/node_modules/kokoro-js');
+  optional('voice', 'local voice', !!voice, voice ? `kokoro-js ${voice}` : 'not installed', 'npm run setup (read docs/VA-001.md first)');
+  if (voice) {
+    const old = Object.entries(VOICE_FLOORS).flatMap(([name, floor]) => {
+      const found = version(`tts/node_modules/${name}`) ?? version(`tts/node_modules/@huggingface/transformers/node_modules/${name}`);
+      return found && !atLeast(found, floor) ? [`${name} ${found}`] : [];
+    });
+    need('voice', 'voice add-on advisories', !old.length, old.length ? `vulnerable versions installed: ${old.join(', ')}` : 'installed versions are patched; runtime compatibility unverified', 'npm ci --prefix tts');
+  }
+  optional('voice', 'voice model', existsSync(at('tts/models')), existsSync(at('tts/models')) ? 'downloaded' : 'about 330 MB, downloads on the first narrated video');
+  optional('engine', 'browser capture', !!version('capture/node_modules/playwright'), version('capture/node_modules/playwright') ? 'installed' : 'not installed', 'npm run setup -- --capture');
+
+  await attempt('providers', 'outside services', async () => {
+    const {createMediaService} = await import('../../engine/providers/index.mjs');
+    const status = createMediaService({env, dir: path.join(workspaceDir(env), 'providers')}).status();
+    add('providers', 'paid and remote use', 'ok', status.consent ? 'consent is set: configured services may be used within the limits' : 'consent is not set, so nothing is sent');
+    for (const kind of ['stock', 'voice']) {
+      const ready = status[kind].filter((p) => p.configured).map((p) => p.id);
+      optional('providers', `${kind} services`, ready.length > 0, ready.join(', ') || 'none configured', 'see docs/PROVIDERS.md');
+    }
+  });
+  await attempt('providers', 'upload screening', async () => {
+    const {screeningFromEnv} = await import('../../engine/assets/screen.mjs');
+    const {report} = screeningFromEnv(env);
+    add('providers', 'upload screening', report.available ? 'ok' : report.mode === 'strict' ? 'missing' : 'optional', `${report.mode}: ${report.note}`, 'install ClamAV and set DRISHYAFORGE_SCAN=clamav or strict');
+  });
+  for (const [name, keys] of [['local transcription', ['DRISHYAFORGE_WHISPER_BIN', 'DRISHYAFORGE_WHISPER_MODEL']], ['forced alignment', ['DRISHYAFORGE_MFA_BIN', 'DRISHYAFORGE_MFA_MODELS']]]) {
+    const set = keys.every((k) => env[k]);
+    optional('providers', name, set, set ? 'configured; not run' : 'not configured', `set ${keys.join(' and ')}`);
+  }
+  const planner = !!(env.DRISHYAFORGE_BRAIN_CONFIG || env.DRISHYAFORGE_BRAIN_PROVIDER);
+  optional('providers', 'planning model', planner, planner ? 'configured; not contacted' : 'offline rules only', 'see docs/AI_BRAIN.md');
+
+  const validator = at('integrations/tooling/validate-packages.mjs');
+  if (existsSync(validator)) {
+    await attempt('engine', 'plugin manifests', async () => {
+      const result = (await import(pathToFileURL(validator).href)).validate(repo);
+      optional('engine', 'plugin manifests', result.ok, result.ok ? 'valid' : `${result.errors.length} problem(s)`, 'node integrations/tooling/validate-packages.mjs');
+    });
+  }
+  return {ready: checks.every((c) => c.state !== 'missing'), checks};
+};

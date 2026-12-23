@@ -4,6 +4,9 @@
 
 Written 2026-12-23. Parts have pure or mocked unit tests; no real video has been rendered ([status](docs/STATUS.md)):
 
+- Package bins (`drishyaforge`, `drishyaforge-api`, `drishyaforge-mcp`), a file allowlist and a REST client (`drishyaforge/client`).
+- Manual acceptance workflow moved where GitHub can start it, with scenario and format inputs; heavy steps are opt-in. Colab and Kaggle notebooks check the Node version and keep every render behind a flag.
+- `npm run setup` flags (`--light`, `--mcp`, `--dry-run`), a doctor with `--json`, FFmpeg and optional-service readiness, and a warning for old voice libraries.
 - Project engine with revisions, approvals and a render queue; editing of supplied footage; motion templates.
 - Command line, MCP server, portable agent skill, offline and optional model planner.
 - Media checks, transcript import, cut suggestions, rights records, hosted-mode foundations.

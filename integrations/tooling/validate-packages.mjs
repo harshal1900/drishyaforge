@@ -178,7 +178,7 @@ export function validate(base = root) {
   }
   if (!has('integrations/plugins/shared/AGENTS.md') || !has('integrations/plugins/shared/CLAUDE.md')) errors.push('shared: missing AGENTS.md or CLAUDE.md');
 
-  const workflowFiles = walk('integrations/cloud/workflows').filter((p) => p.endsWith('.yml') || p.endsWith('.yaml'));
+  const workflowFiles = walk('.github/workflows').filter((p) => p.endsWith('.yml') || p.endsWith('.yaml'));
   const acceptance = workflowFiles.find((p) => p.includes('acceptance'));
   if (!acceptance) errors.push('cloud: missing manual acceptance workflow');
   else {
