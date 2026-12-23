@@ -1,0 +1,57 @@
+// What a final render refuses, and how the FFmpeg mix takes part in a render. Every heavy step is a fake; no media is made.
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {test} from 'node:test';
+import {confirmUse} from '../engine/assets/gate.mjs';
+import {render} from '../engine/render/index.mjs';
+import {emptyDocument} from '../engine/schema.mjs';
+
+const project = (t, brief = {}) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'df-final-'));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  mkdirSync(path.join(dir, 'sources'));
+  const asset = (id, kind, extra = {}) => {
+    writeFileSync(path.join(dir, `sources/${id}.bin`), id);
+    return {id, kind, file: `sources/${id}.bin`, sha256: createHash('sha256').update(id).digest('hex'), rights: {status: 'owned', license: 'OWNED', evidence: {note: 'mine', checkedAt: '2026-01-01'}}, ...extra};
+  };
+  const doc = {...emptyDocument(brief), timeline: {fps: 25, scenes: [{id: 'a', duration: 2, layers: [], narration: []}]}};
+  const calls = {mixes: [], audio: 0, pictures: [], narrated: 0};
+  const deps = {
+    engineHash: () => 'engine', creditsFor: () => 'credits\n',
+    synthesize: async () => { calls.narrated++; throw new Error('recorded a voice'); },
+    ffmpeg: async (args) => { if (args.includes('-filter_complex')) calls.mixes.push(args); if (args.at(-1) !== '-') writeFileSync(args.at(-1), 'made'); return {stderr: ''}; },
+    createRenderer: async () => ({
+      picture: async ({output, props}) => { calls.pictures.push(props); writeFileSync(output, 'segment'); },
+      audio: async ({output}) => { calls.audio++; writeFileSync(output, 'sound'); }, still: async ({output}) => writeFileSync(output, 'still'), close: async () => {},
+    }),
+  };
+  const run = (quality = 'final') => render({projectDir: dir, doc, formats: ['landscape'], quality, outDir: path.join(dir, 'out')}, deps);
+  return {dir, doc, asset, calls, run};
+};
+
+test('a final render needs cleared set pictures, stages them, and reads the recorded confirmation', async (t) => {
+  const {dir, doc, asset, calls, run} = project(t);
+  const room = asset('room', 'image', {rights: {status: 'unverified'}});
+  doc.assets = [room];
+  doc.sets = [{id: 'home', name: 'Home', background: [{assetId: 'room'}]}];
+  doc.timeline.scenes[0].setId = 'home';
+  await assert.rejects(run(), {code: 'RIGHTS_REFUSED'});
+  assert.equal(calls.pictures.length, 0);
+  await run('preview'); // a preview is free
+  assert.match(calls.pictures[0].files.room, /^a\//);
+  const made = confirmUse({assetId: 'room', sha256: room.sha256, use: 'commercial', accepts: ['unknown'], by: 'Asha', note: 'I took it'});
+  writeFileSync(path.join(dir, 'rights-confirmations.json'), JSON.stringify([made]));
+  assert.ok((await run()).some((a) => a.name === 'obligations.txt'));
+  assert.match(readFileSync(path.join(dir, 'out/obligations.txt'), 'utf8'), /Asha confirmed/);
+});
+
+test('an unready cinematic project is refused before any voice is recorded', async (t) => {
+  const {doc, calls, run} = project(t, {style: 'cinematic', narration: {mode: 'tts'}});
+  Object.assign(doc.timeline.scenes[0], {layers: [{id: 'c', type: 'character', character: 'pip'}], narration: [{id: 'n', text: 'Hello.'}]});
+  await assert.rejects(run(), {code: 'NOT_READY'});
+  assert.equal(calls.narrated, 0);
+  await assert.rejects(run('preview'), /recorded a voice/);
+});
