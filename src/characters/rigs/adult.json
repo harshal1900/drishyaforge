@@ -1,0 +1,689 @@
+{
+ "rigVersion": 1,
+ "id": "adult",
+ "name": "Example adult",
+ "style": "adult",
+ "license": "Original to DrishyaForge",
+ "size": {
+  "width": 400,
+  "height": 600
+ },
+ "sitDrop": 70,
+ "palette": {
+  "main": "#3d6b8c",
+  "legs": "#40507a",
+  "skin": "#d9a27e",
+  "hair": "#3a2620",
+  "lips": "#5a1f2b",
+  "ink": "#1c1a2b"
+ },
+ "wardrobe": {
+  "evening": {
+   "main": "#6b3d5c"
+  }
+ },
+ "parts": [
+  {
+   "id": "root",
+   "role": "root",
+   "at": {
+    "x": 200,
+    "y": 400
+   },
+   "z": 0,
+   "shapes": []
+  },
+  {
+   "id": "torso",
+   "role": "torso",
+   "at": {
+    "x": 0,
+    "y": 0
+   },
+   "z": 2,
+   "shapes": [
+    {
+     "kind": "rect",
+     "x": -78,
+     "y": -170,
+     "w": 156,
+     "h": 190,
+     "r": 48,
+     "fill": "$main",
+     "stroke": "$ink",
+     "strokeWidth": 6
+    }
+   ],
+   "parent": "root"
+  },
+  {
+   "id": "thighL",
+   "role": "upperLegL",
+   "at": {
+    "x": -38,
+    "y": 4
+   },
+   "z": 1,
+   "shapes": [
+    {
+     "kind": "rect",
+     "x": -24,
+     "y": -8,
+     "w": 48,
+     "h": 100,
+     "r": 22,
+     "fill": "$legs",
+     "stroke": "$ink",
+     "strokeWidth": 6
+    }
+   ],
+   "limits": [
+    -100,
+    100
+   ],
+   "parent": "root"
+  },
+  {
+   "id": "shinL",
+   "role": "lowerLegL",
+   "at": {
+    "x": 0,
+    "y": 84
+   },
+   "z": 1,
+   "shapes": [
+    {
+     "kind": "rect",
+     "x": -21,
+     "y": -8,
+     "w": 42,
+     "h": 96,
+     "r": 20,
+     "fill": "$legs",
+     "stroke": "$ink",
+     "strokeWidth": 6
+    }
+   ],
+   "limits": [
+    -100,
+    100
+   ],
+   "parent": "thighL"
+  },
+  {
+   "id": "footL",
+   "role": "footL",
+   "at": {
+    "x": 0,
+    "y": 82
+   },
+   "z": 2,
+   "shapes": [
+    {
+     "kind": "ellipse",
+     "x": -45.0,
+     "y": -9.0,
+     "w": 70,
+     "h": 34,
+     "fill": "$ink",
+     "stroke": "$ink",
+     "strokeWidth": 6
+    }
+   ],
+   "parent": "shinL"
+  },
+  {
+   "id": "thighR",
+   "role": "upperLegR",
+   "at": {
+    "x": 38,
+    "y": 4
+   },
+   "z": 1,
+   "shapes": [
+    {
+     "kind": "rect",
+     "x": -24,
+     "y": -8,
+     "w": 48,
+     "h": 100,
+     "r": 22,
+     "fill": "$legs",
+     "stroke": "$ink",
+     "strokeWidth": 6
+    }
+   ],
+   "limits": [
+    -100,
+    100
+   ],
+   "parent": "root"
+  },
+  {
+   "id": "shinR",
+   "role": "lowerLegR",
+   "at": {
+    "x": 0,
+    "y": 84
+   },
+   "z": 1,
+   "shapes": [
+    {
+     "kind": "rect",
+     "x": -21,
+     "y": -8,
+     "w": 42,
+     "h": 96,
+     "r": 20,
+     "fill": "$legs",
+     "stroke": "$ink",
+     "strokeWidth": 6
+    }
+   ],
+   "limits": [
+    -100,
+    100
+   ],
+   "parent": "thighR"
+  },
+  {
+   "id": "footR",
+   "role": "footR",
+   "at": {
+    "x": 0,
+    "y": 82
+   },
+   "z": 2,
+   "shapes": [
+    {
+     "kind": "ellipse",
+     "x": -25.0,
+     "y": -9.0,
+     "w": 70,
+     "h": 34,
+     "fill": "$ink",
+     "stroke": "$ink",
+     "strokeWidth": 6
+    }
+   ],
+   "parent": "shinR"
+  },
+  {
+   "id": "head",
+   "role": "head",
+   "at": {
+    "x": 0,
+    "y": -168
+   },
+   "z": 4,
+   "shapes": [
+    {
+     "kind": "ellipse",
+     "x": -95.0,
+     "y": -190.0,
+     "w": 190,
+     "h": 196,
+     "fill": "$skin",
+     "stroke": "$ink",
+     "strokeWidth": 6
+    },
+    {
+     "kind": "path",
+     "d": "M-95 -100 Q-80 -200 0 -192 Q84 -198 95 -96 Q40 -148 -10 -144 Q-60 -140 -95 -100 Z",
+     "fill": "$hair"
+    }
+   ],
+   "limits": [
+    -30,
+    30
+   ],
+   "parent": "torso"
+  },
+  {
+   "id": "upperL",
+   "role": "upperArmL",
+   "at": {
+    "x": -76,
+    "y": -142
+   },
+   "z": 3,
+   "shapes": [
+    {
+     "kind": "rect",
+     "x": -19,
+     "y": -12,
+     "w": 38,
+     "h": 98,
+     "r": 19,
+     "fill": "$main",
+     "stroke": "$ink",
+     "strokeWidth": 6
+    }
+   ],
+   "limits": [
+    -175,
+    175
+   ],
+   "parent": "torso"
+  },
+  {
+   "id": "lowerL",
+   "role": "lowerArmL",
+   "at": {
+    "x": 0,
+    "y": 76
+   },
+   "z": 3,
+   "shapes": [
+    {
+     "kind": "rect",
+     "x": -16,
+     "y": -10,
+     "w": 32,
+     "h": 86,
+     "r": 16,
+     "fill": "$main",
+     "stroke": "$ink",
+     "strokeWidth": 6
+    }
+   ],
+   "limits": [
+    -150,
+    150
+   ],
+   "parent": "upperL"
+  },
+  {
+   "id": "handL",
+   "role": "handL",
+   "at": {
+    "x": 0,
+    "y": 74
+   },
+   "z": 3,
+   "shapes": [
+    {
+     "kind": "ellipse",
+     "x": -20.0,
+     "y": -10.0,
+     "w": 40,
+     "h": 40,
+     "fill": "$skin",
+     "stroke": "$ink",
+     "strokeWidth": 6
+    }
+   ],
+   "parent": "lowerL"
+  },
+  {
+   "id": "eyeL",
+   "role": "eyeL",
+   "at": {
+    "x": -36,
+    "y": -90
+   },
+   "z": 5,
+   "shapes": [],
+   "parent": "head"
+  },
+  {
+   "id": "browL",
+   "role": "browL",
+   "at": {
+    "x": -36,
+    "y": -120
+   },
+   "z": 5,
+   "shapes": [
+    {
+     "kind": "rect",
+     "x": -18,
+     "y": -4,
+     "w": 36,
+     "h": 8,
+     "r": 4,
+     "fill": "$ink",
+     "stroke": "$ink",
+     "strokeWidth": 6
+    }
+   ],
+   "parent": "head"
+  },
+  {
+   "id": "upperR",
+   "role": "upperArmR",
+   "at": {
+    "x": 76,
+    "y": -142
+   },
+   "z": 3,
+   "shapes": [
+    {
+     "kind": "rect",
+     "x": -19,
+     "y": -12,
+     "w": 38,
+     "h": 98,
+     "r": 19,
+     "fill": "$main",
+     "stroke": "$ink",
+     "strokeWidth": 6
+    }
+   ],
+   "limits": [
+    -175,
+    175
+   ],
+   "parent": "torso"
+  },
+  {
+   "id": "lowerR",
+   "role": "lowerArmR",
+   "at": {
+    "x": 0,
+    "y": 76
+   },
+   "z": 3,
+   "shapes": [
+    {
+     "kind": "rect",
+     "x": -16,
+     "y": -10,
+     "w": 32,
+     "h": 86,
+     "r": 16,
+     "fill": "$main",
+     "stroke": "$ink",
+     "strokeWidth": 6
+    }
+   ],
+   "limits": [
+    -150,
+    150
+   ],
+   "parent": "upperR"
+  },
+  {
+   "id": "handR",
+   "role": "handR",
+   "at": {
+    "x": 0,
+    "y": 74
+   },
+   "z": 3,
+   "shapes": [
+    {
+     "kind": "ellipse",
+     "x": -20.0,
+     "y": -10.0,
+     "w": 40,
+     "h": 40,
+     "fill": "$skin",
+     "stroke": "$ink",
+     "strokeWidth": 6
+    }
+   ],
+   "parent": "lowerR"
+  },
+  {
+   "id": "eyeR",
+   "role": "eyeR",
+   "at": {
+    "x": 36,
+    "y": -90
+   },
+   "z": 5,
+   "shapes": [],
+   "parent": "head"
+  },
+  {
+   "id": "browR",
+   "role": "browR",
+   "at": {
+    "x": 36,
+    "y": -120
+   },
+   "z": 5,
+   "shapes": [
+    {
+     "kind": "rect",
+     "x": -18,
+     "y": -4,
+     "w": 36,
+     "h": 8,
+     "r": 4,
+     "fill": "$ink",
+     "stroke": "$ink",
+     "strokeWidth": 6
+    }
+   ],
+   "parent": "head"
+  },
+  {
+   "id": "mouth",
+   "role": "mouth",
+   "at": {
+    "x": 0,
+    "y": -46
+   },
+   "z": 5,
+   "shapes": [],
+   "parent": "head"
+  }
+ ],
+ "anchors": {
+  "handL": {
+   "part": "handL",
+   "x": 0,
+   "y": 12
+  },
+  "handR": {
+   "part": "handR",
+   "x": 0,
+   "y": 12
+  },
+  "head": {
+   "part": "head",
+   "x": 0,
+   "y": -90
+  }
+ },
+ "eyes": {
+  "open": {
+   "shapes": [
+    {
+     "kind": "ellipse",
+     "x": -11.0,
+     "y": -13.0,
+     "w": 22,
+     "h": 26,
+     "fill": "$ink"
+    }
+   ]
+  },
+  "closed": {
+   "shapes": [
+    {
+     "kind": "rect",
+     "x": -13,
+     "y": -3,
+     "w": 26,
+     "h": 6,
+     "r": 3,
+     "fill": "$ink",
+     "stroke": "$ink",
+     "strokeWidth": 6
+    }
+   ]
+  }
+ },
+ "mouths": {
+  "rest": {
+   "shapes": [
+    {
+     "kind": "ellipse",
+     "x": -23.0,
+     "y": -3.5,
+     "w": 46,
+     "h": 7,
+     "fill": "$lips"
+    }
+   ]
+  },
+  "aa": {
+   "shapes": [
+    {
+     "kind": "ellipse",
+     "x": -22.0,
+     "y": -19.0,
+     "w": 44,
+     "h": 38,
+     "fill": "$lips"
+    }
+   ]
+  },
+  "ee": {
+   "shapes": [
+    {
+     "kind": "ellipse",
+     "x": -28.0,
+     "y": -9.0,
+     "w": 56,
+     "h": 18,
+     "fill": "$lips"
+    }
+   ]
+  },
+  "ih": {
+   "shapes": [
+    {
+     "kind": "ellipse",
+     "x": -20.0,
+     "y": -10.0,
+     "w": 40,
+     "h": 20,
+     "fill": "$lips"
+    }
+   ]
+  },
+  "oh": {
+   "shapes": [
+    {
+     "kind": "ellipse",
+     "x": -16.0,
+     "y": -17.0,
+     "w": 32,
+     "h": 34,
+     "fill": "$lips"
+    }
+   ]
+  },
+  "oo": {
+   "shapes": [
+    {
+     "kind": "ellipse",
+     "x": -11.0,
+     "y": -11.0,
+     "w": 22,
+     "h": 22,
+     "fill": "$lips"
+    }
+   ]
+  },
+  "ff": {
+   "shapes": [
+    {
+     "kind": "ellipse",
+     "x": -21.0,
+     "y": -4.5,
+     "w": 42,
+     "h": 9,
+     "fill": "$lips"
+    }
+   ]
+  },
+  "mm": {
+   "shapes": [
+    {
+     "kind": "ellipse",
+     "x": -24.0,
+     "y": -3.0,
+     "w": 48,
+     "h": 6,
+     "fill": "$lips"
+    }
+   ]
+  },
+  "pp": {
+   "shapes": [
+    {
+     "kind": "ellipse",
+     "x": -18.0,
+     "y": -3.0,
+     "w": 36,
+     "h": 6,
+     "fill": "$lips"
+    }
+   ]
+  },
+  "th": {
+   "shapes": [
+    {
+     "kind": "ellipse",
+     "x": -19.0,
+     "y": -8.0,
+     "w": 38,
+     "h": 16,
+     "fill": "$lips"
+    }
+   ]
+  },
+  "ss": {
+   "shapes": [
+    {
+     "kind": "ellipse",
+     "x": -23.0,
+     "y": -5.5,
+     "w": 46,
+     "h": 11,
+     "fill": "$lips"
+    }
+   ]
+  },
+  "ch": {
+   "shapes": [
+    {
+     "kind": "ellipse",
+     "x": -14.0,
+     "y": -10.0,
+     "w": 28,
+     "h": 20,
+     "fill": "$lips"
+    }
+   ]
+  }
+ },
+ "expressions": {
+  "neutral": {},
+  "happy": {
+   "browLift": -5
+  },
+  "sad": {
+   "browL": -14,
+   "browR": 14,
+   "headTilt": 6
+  },
+  "surprised": {
+   "browLift": -14
+  },
+  "worried": {
+   "browL": -18,
+   "browR": 18
+  },
+  "tired": {
+   "browLift": 5,
+   "headTilt": 8,
+   "eyes": "closed"
+  }
+ }
+}

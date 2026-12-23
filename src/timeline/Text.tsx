@@ -1,10 +1,5 @@
 // Drawn layers: type, cards, diagrams, particles and characters. Each fills the rectangle it is given.
 import {AbsoluteFill, Img} from 'remotion';
-import moss from '../../characters/moss.json';
-import pip from '../../characters/pip.json';
-import {Figure} from '../characters/Figure';
-import type {Character, Expression, Pose} from '../studio/dialogue';
-import {expressions, poses} from '../studio/dialogue';
 import {pick, type Palette} from './brand';
 import {fitText} from './layout';
 import {ease, particles, wordProgress, words} from './motion';
@@ -148,18 +143,6 @@ const Particles = ({layer, rect, colors, t}: DrawnProps) => (
   </AbsoluteFill>
 );
 
-const CAST: Record<string, Character> = {pip: pip as Character, moss: moss as Character};
-const Actor = ({layer, frame, speaking}: DrawnProps) => (
-  <Figure
-    character={CAST[layer.character ?? 'pip'] ?? CAST.pip}
-    expression={(expressions as readonly string[]).includes(layer.expression ?? '') ? (layer.expression as Expression) : 'neutral'}
-    pose={(poses as readonly string[]).includes(layer.pose ?? '') ? (layer.pose as Pose) : 'rest'}
-    // The mouth opens and shuts in a fixed pattern while a line is said. This is not lip-sync.
-    mouth={speaking && layer.speaks !== false ? [0.2, 0.8, 0.4, 0.1][Math.floor(frame / 3) % 4] : 0}
-    frame={frame} seed={layer.character === 'moss' ? 1 : 0}
-  />
-);
-
 export const Drawn = (p: DrawnProps) => {
   switch (p.layer.type) {
     case 'color': return <AbsoluteFill style={{background: pick(p.layer.color, p.colors, p.colors.background)}} />;
@@ -172,7 +155,6 @@ export const Drawn = (p: DrawnProps) => {
     case 'endCard': return <EndCard {...p} />;
     case 'diagram': return <Diagram {...p} />;
     case 'particles': return <Particles {...p} />;
-    case 'character': return <Actor {...p} />;
     default: return null;
   }
 };

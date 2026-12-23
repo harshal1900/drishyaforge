@@ -1,20 +1,21 @@
 // One layer of a scene: its place in this shape, its animation, and the picture, clip or drawing inside it.
 import {AbsoluteFill, Freeze, Img, OffthreadVideo, useCurrentFrame, useVideoConfig} from 'remotion';
+import {Actor} from '../characters/Actor';
 import {family, type Palette} from './brand';
 import {layerBox, mediaGeometry, reframe, toPixels} from './layout';
 import {GRADES, layerAnim, zoomAt} from './motion';
 import {fileSrc} from './source';
 import {Drawn} from './Text';
-import type {Box, Doc, Format, Layer} from './types';
+import type {Box, Doc, Format, Layer, Scene} from './types';
 
-type Props = {layer: Layer; doc: Doc; files: Record<string, string>; format: Format; colors: Palette; slot: number; captions: boolean | number; speaking: boolean; sceneFrame: number};
+type Props = {layer: Layer; doc: Doc; files: Record<string, string>; format: Format; colors: Palette; slot: number; captions: boolean | number; speaking: boolean; sceneFrame: number; scene: Scene};
 
 const fileOf = (files: Record<string, string>, id: string) => {
   if (!files[id]) throw new Error(`No staged file for asset "${id}"`);
   return fileSrc(files[id]);
 };
 
-export const LayerView = ({layer, doc, files, format, colors, slot, captions, speaking, sceneFrame}: Props) => {
+export const LayerView = ({layer, doc, files, format, colors, slot, captions, speaking, sceneFrame, scene}: Props) => {
   const frame = useCurrentFrame();
   const {fps, width, height} = useVideoConfig();
   const size = {width, height};
@@ -36,7 +37,9 @@ export const LayerView = ({layer, doc, files, format, colors, slot, captions, sp
       fontFamily: family(layer.style?.family),
       clipPath: masking ? `inset(0 ${(1 - anim.reveal) * 100}% 0 0)` : clip,
     }}>
-      {media
+      {layer.type === 'character'
+        ? <Actor layer={layer} scene={scene} doc={doc} files={files} format={format} captions={captions} t={sceneFrame / fps} frame={sceneFrame} />
+        : media
         ? <Media layer={layer} doc={doc} files={files} format={format} rect={rect} t={t} />
         : <Drawn layer={layer} rect={rect} colors={colors} t={t} length={length} frame={sceneFrame} reveal={anim.reveal} tall={height > width}
             creator={doc.brief.style === 'creator'} speaking={speaking} brand={brand} logo={brand.logoAssetId ? files[brand.logoAssetId] : undefined} />}

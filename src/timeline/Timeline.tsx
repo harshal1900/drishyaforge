@@ -1,7 +1,13 @@
 // Draws a project document (engine/schema.mjs). `picture` mode draws one self-contained scene slice or the whole
 // timeline without sound; `audio` mode plays only the sound; `all` does both, for previewing in Remotion Studio.
-import {useEffect, useState} from 'react';
+import {Fragment, useEffect, useState} from 'react';
 import {AbsoluteFill, continueRender, delayRender, cancelRender, Freeze, Sequence, useCurrentFrame, useVideoConfig, type CalculateMetadataFunction} from 'remotion';
+// @ts-ignore plain JavaScript module shared with Node
+import {cameraAt, persistentState} from '../../engine/rig-pose.mjs';
+// @ts-ignore plain JavaScript module shared with Node
+import {setFor} from '../../engine/rig-stage.mjs';
+import {actorBox, carryOf} from '../characters/Actor';
+import {cameraStyle, Lighting, Scenery, type SetData, type View} from '../characters/Scenery';
 import {Soundtrack} from './Soundtrack';
 import {narrationTimes} from './audio';
 import {BRAND_FONT, family, fontFamily, palette, pick} from './brand';
@@ -11,6 +17,9 @@ import {transitionStyle} from './motion';
 import {crossfadeInto, cuesFor, sceneFrames, totalFrames} from './plan';
 import {fileSrc} from './source';
 import type {Cue, Doc, Format, Scene} from './types';
+
+/** Layers that are part of the pictured world, which the camera moves. */
+const WORLD = ['color', 'video', 'image', 'particles', 'character'];
 
 export type TimelineProps = {
   doc: Doc; format: Format;
@@ -81,17 +90,46 @@ const SceneView = ({scene, frames, doc, files, format}: {scene: Scene; frames: n
   const spoken = narrationTimes({...doc, timeline: {fps, scenes: [scene]}});
   const speaking = spoken.some((n) => frame >= n.start * fps && frame < n.end * fps);
   const captions = doc.brief.captions?.enabled !== false && captionScale(doc.brief.captions?.size);
+  const set: SetData | undefined = setFor(doc, scene);
+  const carry = carryOf(doc, scene);
+  const {width, height} = useVideoConfig();
+  const where = (id: string) => {
+    const layer = (scene.layers ?? []).find((l) => l.type === 'character' && (l.actorId ?? l.character) === id);
+    if (!layer) return undefined;
+    const offset = persistentState(scene.actions, id, frame / fps, carry.actors?.[id]).offset;
+    const r = actorBox(layer, offset, format, {width, height}, captions, doc);
+    return {x: (r.x + r.w / 2) / width, y: (r.y + r.h * 0.3) / height};
+  };
+  const view: View = cameraAt(scene.camera, frame / fps, where);
+  const held = (scene.layers ?? []).flatMap((l) => Object.values(persistentState(scene.actions, l.actorId ?? l.character ?? '', frame / fps, carry.actors?.[l.actorId ?? l.character ?? '']).holding)) as string[];
+  const index = (test: (type: string) => boolean) => { const i = (scene.layers ?? []).findIndex((l) => test(l.type)); return i < 0 ? (scene.layers ?? []).length : i; };
+  const firstPicture = index((type) => type !== 'color');
+  // Foreground and light sit over the actors but under titles and other screen graphics.
+  const firstGraphic = index((type) => !WORLD.includes(type));
+  const front = set && <><Scenery set={set} groups={['foreground']} view={view} files={files} /><Lighting set={set} /></>;
   return (
     <AbsoluteFill style={{opacity: tr.opacity, transform: `translateX(${tr.x * 100}%) scale(${tr.scale})`, clipPath: tr.clip < 1 ? `inset(0 ${(1 - tr.clip) * 100}% 0 0)` : undefined, background: colors.background, overflow: 'hidden'}}>
-      {(scene.layers ?? []).map((layer) => {
+      {(scene.layers ?? []).map((layer, i) => {
+        // The set goes over any plain backdrop colour and under everything else.
+        const backdrop = i === firstPicture && set && <Scenery set={set} groups={['background', 'props']} view={view} files={files} held={held} moved={carry.props} />;
+        const world = WORLD.includes(layer.type) && layer.type !== 'color';
         const at = Math.round((layer.at ?? 0) * fps);
         const slot = Math.min(frames - at, layer.duration === undefined ? frames - at : Math.round(layer.duration * fps));
-        return slot > 0 && (
-          <Sequence key={layer.id} from={at} durationInFrames={slot} layout="none">
-            <LayerView layer={layer} doc={doc} files={files} format={format} colors={colors} slot={slot} captions={captions} speaking={speaking} sceneFrame={frame} />
-          </Sequence>
+        const drawn = <LayerView layer={layer} scene={scene} doc={doc} files={files} format={format} colors={colors} slot={slot} captions={captions} speaking={speaking} sceneFrame={frame} />;
+        return (
+          <Fragment key={layer.id}>
+            {backdrop}
+            {i === firstGraphic && front}
+            {slot > 0 && (
+              <Sequence from={at} durationInFrames={slot} layout="none">
+                {world && view.scale !== 1 ? <AbsoluteFill style={cameraStyle(view, 1)}>{drawn}</AbsoluteFill> : drawn}
+              </Sequence>
+            )}
+          </Fragment>
         );
       })}
+      {set && firstPicture === (scene.layers ?? []).length && <Scenery set={set} groups={['background', 'props']} view={view} files={files} held={held} moved={carry.props} />}
+      {firstGraphic === (scene.layers ?? []).length && front}
     </AbsoluteFill>
   );
 };
