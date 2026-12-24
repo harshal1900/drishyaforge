@@ -53,6 +53,7 @@ export const CAPABILITIES = [
   row('footage.review', {cli: ['review'], rest: ['POST projects/:id/review'], mcp: ['footage_review']}),
   row('footage.analyse', {cli: ['footage'], rest: ['GET projects/:id/assets/:id/footage', 'POST projects/:id/assets/:id/footage'], mcp: ['footage_analyse']}),
   row('intake.slides', {cli: ['slides'], rest: ['POST projects/:id/slides'], mcp: ['slides_read', 'slides_propose']}),
+  row('intake.slide-pages', {cli: ['slidePages'], why: {rest: 'runs a program the operator installed on a file path of this computer', mcp: 'same'}}),
   row('intake.capture-plan', {cli: ['capture'], rest: ['POST capture'], mcp: ['capture_plan']}),
   row('intake.capture-scenes', {cli: ['captureScenes'], rest: ['POST projects/:id/capture'], mcp: ['capture_propose']}),
   row('asset.plan', {cli: ['assets'], rest: ['POST projects/:id/asset-plan'], mcp: ['assets_plan']}),

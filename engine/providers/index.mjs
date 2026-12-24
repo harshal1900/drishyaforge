@@ -141,7 +141,7 @@ export const createMediaService = ({env = process.env, dir = ws('providers'), bi
       return {kind: 'transcription', provider: adapter.id, model: adapter.model, estimatedUsd: Number.isFinite(usd) ? usd : null, chargeable: usd !== 0, basis: 'the price configured on this installation'};
     },
 
-    async transcribe(file, {seconds, language, consent, maxUsd, signal} = {}) {
+    async transcribe(file, {seconds, language, consent, maxUsd, signal, projectId} = {}) {
       const adapter = transcriberFromEnv(env, deps);
       if (!adapter) throw unavailable();
       if (language !== undefined && !/^[a-z]{2,3}$/.test(language)) throw bad('language must be an ISO 639 code such as "en"');
@@ -150,7 +150,7 @@ export const createMediaService = ({env = process.env, dir = ws('providers'), bi
       const usd = adapter.cost(seconds);
       allowed(consent, 'the recording', adapter.remote);
       accept({kind: 'transcription', provider: adapter.id, usd}, maxUsd);
-      const made = await spend(account(), {provider: adapter.id, kind: 'transcription', usd}, () => adapter.transcribe({data: readFileSync(file), extension, language, signal}));
+      const made = await spend(account(), {provider: adapter.id, kind: 'transcription', usd, project: projectId}, () => adapter.transcribe({data: readFileSync(file), extension, language, signal}));
       return {provider: adapter.id, model: adapter.model, ...(Number.isFinite(usd) ? {estimatedUsd: usd} : {}), segments: made.segments, ...(made.costUsd >= 0 ? {costUsd: made.costUsd} : {})};
     },
 
@@ -211,7 +211,7 @@ export const createMediaService = ({env = process.env, dir = ws('providers'), bi
       allowed(consent, 'your description', plan.remote);
       accept(plan, maxUsd);
       if (plan.kind === 'voice') {
-        const speaker = createSpeaker({env, chain: plan.chain, billing, fetch, sleep, signal, cacheDir: path.join(dir, 'voice'), ledgerDir: dir, now});
+        const speaker = createSpeaker({env, chain: plan.chain, billing, fetch, sleep, signal, cacheDir: path.join(dir, 'voice'), ledgerDir: dir, now, scope: {project: projectId}});
         const {take, warnings, error} = await speaker.speak(plan.line);
         if (!take) throw error ?? new EngineError('PROVIDER_FAILED', warnings.at(-1)?.message ?? 'no voice service could read this');
         const copy = save(staging, readFileSync(take.file), {prefix: 'ai-voice', extension: '.wav'});
@@ -219,13 +219,14 @@ export const createMediaService = ({env = process.env, dir = ws('providers'), bi
       }
       const {adapter, params, usd} = plan;
       if (!adapter.async) {
-        const made = await spend(account(), {provider: adapter.id, kind: plan.kind, usd}, () => adapter.run(params, signal));
+        const made = await spend(account(), {provider: adapter.id, kind: plan.kind, usd, project: projectId}, () => adapter.run(params, signal));
         return {...result(made.data, made.extension, plan.kind, rightsFor(adapter, params.prompt), made.costUsd), provider: adapter.id, model: adapter.model, estimatedUsd: usd};
       }
-      const held = await hold(account(), {provider: adapter.id, kind: plan.kind, usd});
+      const held = await hold(account(), {provider: adapter.id, kind: plan.kind, usd, project: projectId});
       let remoteId;
       try { ({remoteId} = await adapter.submit(params, signal)); } catch (error) {
         await close(account(), held, {charged: error.billable !== false, outcome: 'unknown', reason: error.message});
+        if (held && error.billable !== false) error.spent = {provider: adapter.id, kind: plan.kind, estimatedUsd: usd};
         throw error;
       }
       const job = {id: randomBytes(8).toString('hex'), remoteId, held, kind: plan.kind, provider: adapter.id, state: 'pending', polls: 0,
@@ -292,6 +293,13 @@ export const projectMedia = (service, engine, projectId) => {
     if (!['audio', 'video'].includes(asset.kind) || asset.hasAudio === false) throw bad(`asset "${assetId}" has no sound`);
     return asset;
   };
+  // A failed call that may still be charged is counted like a successful one.
+  const counted = async (work) => {
+    try { return await work(); } catch (error) {
+      if (error.spent) count(error.spent);
+      throw error;
+    }
+  };
   const imported = async (made) => {
     const {file, ...about} = made;
     return {...about, ...(await importResult(engine, projectId, made))};
@@ -301,7 +309,7 @@ export const projectMedia = (service, engine, projectId) => {
     /** The transcript is saved as an ordinary edit, so it is kept once it has been paid for. */
     async transcribe(assetId, options = {}) {
       const asset = spoken(assetId);
-      const made = await service.transcribe(sourcePath(engine.projectDir(projectId), asset), {...options, seconds: asset.duration});
+      const made = await counted(() => service.transcribe(sourcePath(engine.projectDir(projectId), asset), {...options, seconds: asset.duration, projectId}));
       count({kind: 'transcription', ...made});
       const {revision} = engine.applyEdit(projectId, [{op: 'setTranscript', assetId, segments: made.segments, source: `service:${made.provider}`}], {author: 'speech recognition', summary: 'Added a transcript'});
       return {...made, revision};
@@ -313,7 +321,7 @@ export const projectMedia = (service, engine, projectId) => {
       return {kind: 'narration', ...narrationEstimate(engine.getProject(projectId).doc, {speaker: service.speaker()}), basis: 'the prices configured on this installation'};
     },
     async generate(request, options = {}) {
-      const made = await service.generate(request, {...options, projectId});
+      const made = await counted(() => service.generate(request, {...options, projectId}));
       count({...made, kind: request.kind});
       return made.state === 'done' ? imported(made) : made;
     },

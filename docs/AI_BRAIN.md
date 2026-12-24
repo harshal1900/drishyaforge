@@ -90,6 +90,9 @@ Three provider failures in a row (server errors, timeouts, rate limits, rejected
 | Per request, default 0.05 USD | `DRISHYAFORGE_BRAIN_MAX_COST_USD`, `policy.maxCostUsd` (replaces it), `budget.perRequestUsd` in the file (a ceiling on both) |
 | What the caller has left | `policy.remainingUsd` |
 | Per day, and per project per day (UTC) | `DRISHYAFORGE_BRAIN_MAX_DAY_USD`, `..._MAX_PROJECT_DAY_USD`, `budget.perDayUsd`, `budget.perProjectDayUsd`; the lower applies |
+| Every paid call for one project, or one render job | `DRISHYAFORGE_PROJECT_BUDGET_USD`, `DRISHYAFORGE_JOB_BUDGET_USD`; see [PROVIDERS](PROVIDERS.md) |
+
+Frame and footage review obey the same caps: the per-request cost (the accepted `maxUsd` does not raise it), the input and output token caps, both daily limits, the file's `budget` and the reservation requirement.
 
 A limit of 0 allows only free local models, and a value that cannot be read counts as 0. Before each call, its worst case (estimated input, the full output cap, per-request and per-image fees) is held against every limit; afterwards the actual cost replaces it. A call that failed or was abandoned stays counted at its worst unless the endpoint clearly rejected it (HTTP 400, 401, 402, 403, 404, 413, 422, 429). Holds are written to `brain/state.json` in the [workspace](WORKSPACE.md) (or `DRISHYAFORGE_BRAIN_STATE`) under a lock, so several processes cannot spend the same money twice. A damaged state file stops model calls; it is not reset.
 

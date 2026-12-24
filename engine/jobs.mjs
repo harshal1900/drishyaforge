@@ -49,9 +49,9 @@ export const updateJob = (projectDir, id, changes) => {
   }
 };
 
-export const createJob = (projectDir, {projectId, revision, hash, formats, quality = 'preview', media, localVoiceOnly, timeoutMs, resumedFrom, maxRenders}) => {
+export const createJob = (projectDir, {projectId, revision, hash, formats, quality = 'preview', media, localVoiceOnly, timeoutMs, resumedFrom, maxRenders, spendKey}) => {
   const id = `job-${Date.now().toString(36)}-${randomBytes(3).toString('hex')}`;
-  writeJson(jobFile(projectDir, id), {id, projectId, revision, hash, formats, quality, state: 'queued', progress: {}, artifacts: [], problems: [], pid: null, createdAt: new Date().toISOString(), ...(media ? {media} : {}), ...(localVoiceOnly ? {localVoiceOnly: true} : {}), ...(timeoutMs ? {timeoutMs} : {}), ...(resumedFrom ? {resumedFrom} : {}), ...(maxRenders ? {maxRenders} : {})});
+  writeJson(jobFile(projectDir, id), {id, projectId, revision, hash, formats, quality, state: 'queued', progress: {}, artifacts: [], problems: [], pid: null, createdAt: new Date().toISOString(), ...(media ? {media} : {}), ...(localVoiceOnly ? {localVoiceOnly: true} : {}), ...(timeoutMs ? {timeoutMs} : {}), ...(resumedFrom ? {resumedFrom} : {}), ...(maxRenders ? {maxRenders} : {}), ...(spendKey ? {spendKey} : {})});
   return id;
 };
 
@@ -87,5 +87,5 @@ export const resumeJob = (projectDir, id, {media, localVoiceOnly: localOnly, max
     updateJob(projectDir, id, {state: 'failed', problems: [{code: 'WORKER_LOST', message: 'the render process stopped unexpectedly'}]});
   }
   const {projectId, revision, hash, formats, quality, localVoiceOnly, timeoutMs} = job;
-  return createJob(projectDir, {projectId, revision, hash, formats, quality, media, localVoiceOnly: localOnly || localVoiceOnly, timeoutMs, resumedFrom: id, maxRenders: maxRenders ?? job.maxRenders});
+  return createJob(projectDir, {projectId, revision, hash, formats, quality, media, localVoiceOnly: localOnly || localVoiceOnly, timeoutMs, resumedFrom: id, maxRenders: maxRenders ?? job.maxRenders, spendKey: job.spendKey ?? id});
 };

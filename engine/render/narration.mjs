@@ -73,14 +73,14 @@ export const ttsRequest = (doc, {skip = new Set(), substitute = false} = {}) => 
   };
 };
 
-export const addNarration = async ({doc, workDir, stageDir, files, synthesize, signal, speaker, localOnly = false, env = process.env, permit}) => {
+export const addNarration = async ({doc, workDir, stageDir, files, synthesize, signal, speaker, localOnly = false, env = process.env, permit, scope}) => {
   const lines = spokenLines(doc);
   if (!lines.length) return {doc, warnings: [], voices: []};
   if (!speaker) await loadExpressiveFromEnv(env);
   // `localOnly`: nothing may leave this machine or be charged, whatever services are configured.
   const refused = localOnly && (speaker ?? createSpeaker({env})).providers.some((p) => p.remote);
   // A speech program or server on this machine (Piper, for one) is still used.
-  speaker ??= createSpeaker({env, cacheDir: path.join(workDir, 'remote'), signal, permit});
+  speaker ??= createSpeaker({env, cacheDir: path.join(workDir, 'remote'), signal, permit, scope});
   if (localOnly && speaker.providers.some((p) => p.remote)) speaker = speaker.localOnly?.() ?? {providers: []};
   const copy = structuredClone(doc);
   const warnings = refused ? [{code: 'VOICE_FALLBACK', message: 'outside voice services were not used: their price was not accepted for this render'}] : [];

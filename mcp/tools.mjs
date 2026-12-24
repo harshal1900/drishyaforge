@@ -259,7 +259,8 @@ export const TOOLS = [
     async ({projectId, request, context}, {engine, load, signal}) => {
       const {planRequest} = await need(load, 'planner', 'planRequest');
       const project = engine.getProject(projectId);
-      const plan = await planRequest({project, request, context});
+      const {planningUsage} = await import('../engine/usage.mjs');
+      const plan = await planRequest({project, request, context, onUsage: planningUsage(engine.projectDir(projectId))});
       cancelled(signal);
       return {baseRevision: project.revision, ...plan};
     }, {...read, openWorldHint: true}),
