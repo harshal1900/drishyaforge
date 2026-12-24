@@ -39,7 +39,7 @@ export const voiceCapabilities = (backend = 'kokoro', {env = process.env} = {}) 
     const service = voiceFromEnv(backend, env);
     return {
       backend, available: !!service, ...(service ? {} : {reason: 'not configured; see docs/PROVIDERS.md'}), languages: service?.languages ?? 'depends on the configured model',
-      controls: service ? {voice: true, speed: service.speed, pauses: true, pitch: false} : {},
+      controls: service ? {voice: true, speed: service.speed, pauses: true, pitch: false, ...service.controls} : {},
       deliveries: deliveries(service?.deliveries ?? [], 'the configured service and model have no documented control for it'), cloning,
     };
   }
@@ -135,7 +135,7 @@ export const expressiveChain = () => [...enabled.keys()].map((id) => {
   const provider = providers.get(id);
   return {
     id, remote: false, origin: 'local', model: provider.model ?? id, version: provider.version,
-    languages: provider.languages ?? [], deliveries: provider.deliveries, speed: provider.speed ?? {min: 1, max: 1},
+    languages: provider.languages ?? [], deliveries: provider.deliveries, controls: provider.controls ?? {}, speed: provider.speed ?? {min: 1, max: 1},
     voiceFor: (name) => name ?? provider.defaultVoice ?? 'default',
     cost: () => 0,
     async synthesize(request) {

@@ -38,6 +38,7 @@ df storyboardApprove <project> <hash> <your name>   (a person runs this)
 df episode <episode folder> [name]       new project from a legacy episode; the episode is only read
      (scenes keep the legacy templates' look; --layers makes plain layers instead)
 df continuity <project>                  continuity bible and character consistency problems
+df voices <project>                      which voice reads each line, and what it would not perform
 df research <project> [input.json]       check claims against supplied sources
      --fetch reads the sources that give a url and no text (needs DRISHYAFORGE_MEDIA_CONSENT)
 df broll <project>                       where held material fits, and what is missing
@@ -272,6 +273,7 @@ export const run = async (argv, engine = createEngine()) => {
       return {revision, format: b, output: outputSettings(doc, b), ...layerFrames(doc, {format: b, time: Number(rest[0] ?? 0), size: canvasSize(b, doc)})};
     },
     export: async () => (await import('./text-export.mjs')).textExport(engine.getProject(a), b),
+    voices: () => engine.voicePlan(a),
     rig: () => engine.importRig(a, readFileSync(b, 'utf8'), {replace: rest[0] === 'replace'}),
     mouth: () => engine.proposeMouthCues(a, b === 'align' ? {} : json(b), {align: b === 'align' || rest[0] === 'align'}),
     align: () => engine.alignLine(a, b, readFileSync(rest[0], 'utf8')),

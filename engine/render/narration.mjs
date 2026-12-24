@@ -5,7 +5,7 @@ import {constants, copyFileSync, mkdirSync} from 'node:fs';
 import path from 'node:path';
 import {baseLanguage, builtInLanguages, builtInReads, builtInVoice, lineLanguage, spokenText} from '../audio/language.mjs';
 import {loadExpressiveFromEnv} from '../audio/voice.mjs';
-import {createSpeaker} from '../providers/speak.mjs';
+import {asked, createSpeaker} from '../providers/speak.mjs';
 import {openLineCache} from './line-cache.mjs';
 import {EngineError} from '../schema.mjs';
 
@@ -17,6 +17,7 @@ const direction = (line, brief) => {
   return {
   language: lineLanguage(line, brief), text: spokenText(line, brief), voice: line.voice ?? narration.voice ?? 'am_puck', speed: line.speed ?? narration.speed ?? 1,
   delivery: line.delivery ?? narration.delivery ?? 'conversational',
+  ...asked({pitch: line.pitch ?? narration.pitch, intensity: line.intensity ?? narration.intensity, emphasis: line.emphasis}),
   };
 };
 const spokenLines = (doc) => doc.timeline.scenes.flatMap((scene) => (scene.narration ?? [])
@@ -38,12 +39,41 @@ export const narrationEstimate = (doc, {speaker = createSpeaker()} = {}) => {
 };
 
 /**
+ * For every spoken line, who would read it and what of its direction would not be performed. Nothing is
+ * recorded or sent. `voice` null with a `blocked` reason means no voice here can read the line at all.
+ */
+export const voicePlan = (doc, {env = process.env, speaker = createSpeaker({env}), localOnly = false} = {}) => {
+  const use = localOnly && speaker.providers.some((p) => p.remote) ? speaker.localOnly() : speaker;
+  const lines = doc.timeline.scenes.flatMap((scene) => (scene.narration ?? []).filter((n) => n.assetId || n.text.trim()).map((line) => {
+    const at = {sceneId: scene.id, lineId: line.id};
+    if (line.assetId) return {...at, language: lineLanguage(line, doc.brief), provider: 'recorded', unsupported: []};
+    const want = direction(line, doc.brief);
+    const chosen = use.choose(want);
+    if (chosen) return {...at, language: want.language, ...chosen};
+    if (!builtInReads(want.text, want.language, env)) {
+      return {...at, language: want.language, provider: null, voice: null, unsupported: [],
+        blocked: `no voice set up here reads "${want.language}"; configure one, record the line or use captions only`};
+    }
+    const voice = builtInVoice(VOICE.test(want.voice) ? want.voice : 'am_puck', want.language);
+    const speed = Math.min(2, Math.max(0.5, want.speed));
+    const unsupported = [
+      ...(want.delivery === 'conversational' ? [] : [{control: 'delivery', asked: want.delivery, performed: 'conversational', reason: 'the local voice has no emotion or whisper control'}]),
+      ...(speed === want.speed ? [] : [{control: 'speed', asked: want.speed, performed: speed, reason: 'the local voice allows speed 0.5 to 2'}]),
+      ...(voice === want.voice ? [] : [{control: 'voice', asked: want.voice, performed: voice, reason: `"${want.voice}" is not a local ${want.language} voice`}]),
+      ...Object.entries(asked(want)).map(([control, value]) => ({control, asked: value, performed: null, reason: `the local voice has no ${control} control`})),
+    ];
+    return {...at, language: want.language, provider: 'kokoro', remote: false, voice, delivery: 'conversational', speed, unsupported};
+  }));
+  return {lines, ready: lines.every((l) => !l.blocked), unsupportedLines: lines.filter((l) => l.unsupported.length).map((l) => l.lineId)};
+};
+
+/**
  * tts/narrate.mjs takes per-line voices only through a cast, so each voice and speed becomes a speaker.
  * `skip` holds ids already recorded elsewhere; `substitute` replaces voice names the local voice does not have.
  */
 export const ttsRequest = (doc, {skip = new Set(), substitute = false} = {}) => {
   const {narration = {}, language = 'en'} = doc.brief;
-  const cast = {}, speakers = new Map(), queue = [], scenes = [], unsupported = new Set(), mapped = new Set();
+  const cast = {}, speakers = new Map(), queue = [], scenes = [], unsupported = new Set(), mapped = new Set(), controls = new Set();
   for (const scene of doc.timeline.scenes) {
     const lines = (scene.narration ?? []).filter((n) => !n.assetId && n.text.trim() && !skip.has(n.id));
     if (!lines.length) continue;
@@ -60,6 +90,7 @@ export const ttsRequest = (doc, {skip = new Set(), substitute = false} = {}) => 
       if (!VOICE.test(voice) || !(speed >= 0.5 && speed <= 2)) throw new EngineError('TTS_UNSUPPORTED', `line "${line.id}" needs a voice such as am_puck and a speed from 0.5 to 2`);
       // The local voice cannot perform an emotion; saying so is better than faking it with volume or pitch.
       if (delivery !== 'conversational') unsupported.add(delivery);
+      for (const control of Object.keys(asked(direction(line, doc.brief)))) controls.add(control);
       const key = `${voice}:${speed}:${code}`;
       if (!speakers.has(key)) { speakers.set(key, `v${speakers.size}`); cast[speakers.get(key)] = {voice, speed, ...(code === 'en' ? {} : {language: code})}; }
       queue.push({sceneId: scene.id, lineId: line.id, index: queue.filter((q) => q.sceneId === scene.id).length});
@@ -76,7 +107,8 @@ export const ttsRequest = (doc, {skip = new Set(), substitute = false} = {}) => 
     warnings: [...[...unsupported].map((d) => (d.startsWith('voice:')
       ? {code: 'VOICE_FALLBACK', message: `the local voice has no voice "${d.slice(6)}"; its default was used`}
       : {code: 'DELIVERY_UNSUPPORTED', message: `the local voice cannot perform "${d}"; lines were read conversationally`})),
-    ...[...mapped].map((message) => ({code: 'VOICE_MAPPED', message}))],
+    ...[...mapped].map((message) => ({code: 'VOICE_MAPPED', message})),
+    ...[...controls].map((control) => ({code: 'CONTROL_UNSUPPORTED', message: `the local voice has no ${control} control; it was not applied`}))],
   };
 };
 
@@ -89,6 +121,11 @@ export const addNarration = async ({doc, workDir, stageDir, files, synthesize, s
   // A speech program or server on this machine (Piper, for one) is still used.
   speaker ??= createSpeaker({env, cacheDir: path.join(workDir, 'remote'), signal, permit, scope, onFailedCharge: onTake});
   if (localOnly && speaker.providers.some((p) => p.remote)) speaker = speaker.localOnly?.() ?? {providers: []};
+  // With `narration.strict` a direction nothing here performs stops the render before anything is recorded or charged.
+  if (doc.brief.narration?.strict) {
+    const missed = voicePlan(doc, {env, speaker}).lines.flatMap((l) => l.unsupported.map((u) => ({lineId: l.lineId, ...u})));
+    if (missed.length) throw new EngineError('UNSUPPORTED', `strict narration: ${missed.slice(0, 3).map((u) => `line "${u.lineId}": ${u.reason}`).join('; ')}${missed.length > 3 ? ` (and ${missed.length - 3} more)` : ''}`, missed);
+  }
   const copy = structuredClone(doc);
   const warnings = refused ? [{code: 'VOICE_FALLBACK', message: 'outside voice services were not used: their price was not accepted for this render'}] : [];
   mkdirSync(path.join(stageDir, 'tts'), {recursive: true});

@@ -69,6 +69,7 @@ export const CAPABILITIES = [
   row('asset.quarantine', {cli: ['quarantine'], rest: ['GET projects/:id/quarantine', 'GET projects/:id/quarantine/:id', 'POST projects/:id/quarantine/purge'],
     why: {mcp: 'refused files are for a person: an agent never lists, deletes or releases them'}}),
   row('storage.recover', {cli: ['recover'], why: {rest: 'maintenance of the server\'s disk; it also runs by itself when a worker starts, on a retry and before a quota refusal', mcp: 'same'}}),
+  row('voice.plan', {cli: ['voices'], rest: ['GET projects/:id/voice-plan'], mcp: ['voice_plan']}),
   row('rig.import', {cli: ['rig'], rest: ['POST projects/:id/rigs'], mcp: ['rig_propose']}),
   row('rig.mouth-cues', {cli: ['mouth'], rest: ['POST projects/:id/mouth-cues'], mcp: ['mouth_cues_propose']}),
   row('timing.align', {cli: ['align'], rest: ['POST projects/:id/align'], mcp: ['line_align']}),

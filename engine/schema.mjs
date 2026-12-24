@@ -84,6 +84,14 @@ export const validateDocument = (doc) => {
   need(brief.formats?.length, 'brief.formats', 'choose at least one format');
   oneOf(brief.narration?.mode, NARRATION_MODES, 'brief.narration.mode');
   optional(brief.narration?.delivery, DELIVERIES, 'brief.narration.delivery');
+  const voiceDirection = (v, path) => {
+    // Pitch is in semitones from the voice's own; services that only describe pitch use its direction.
+    optionalNum(v?.pitch, `${path}.pitch`, -12, 12);
+    optional(v?.intensity, ['low', 'medium', 'high'], `${path}.intensity`);
+    need(v?.emphasis === undefined || (Array.isArray(v.emphasis) && v.emphasis.length <= 20 && v.emphasis.every((w) => typeof w === 'string' && w.length <= 80)), `${path}.emphasis`, 'holds at most 20 words to stress');
+  };
+  voiceDirection(brief.narration, 'brief.narration');
+  need(brief.narration?.strict === undefined || typeof brief.narration.strict === 'boolean', 'brief.narration.strict', 'must be true or false');
   typeStyle(brief.captions, 'brief.captions', ['enabled', 'position', 'background', 'uppercase', 'speakerNames']);
   optionalNum(brief.captions?.size, 'brief.captions.size', 0.5, 2);
   optional(brief.captions?.position, CAPTION_POSITIONS, 'brief.captions.position');
@@ -308,6 +316,7 @@ export const validateDocument = (doc) => {
       actor(n?.speakerId, `${p}.speakerId`);
       spellings(n?.pronunciations, `${p}.pronunciations`);
       optional(n?.delivery, DELIVERIES, `${p}.delivery`);
+      voiceDirection(n, p);
       optionalNum(n?.at, `${p}.at`, 0, s.duration);
       optionalNum(n?.volume, `${p}.volume`, 0, 2);
       need(n?.muted === undefined || typeof n.muted === 'boolean', `${p}.muted`, 'must be true or false');

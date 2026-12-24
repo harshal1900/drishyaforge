@@ -452,6 +452,16 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       return made;
     },
 
+    // What can be asked of the voices here, and what each line of this project would get. Nothing is sent.
+    async voicePlan(id) {
+      const {revision, doc} = store.get(id);
+      const env = deps.env ?? process.env;
+      const {voicePlan} = await import('./render/narration.mjs');
+      const {voiceOptions} = await import('./audio/language.mjs');
+      const languages = [...new Set(['en', 'hi', 'gu', ...doc.timeline.scenes.flatMap((s) => (s.narration ?? []).map((n) => String(n.language ?? doc.brief.language ?? 'en')))])];
+      return {revision, ...voicePlan(doc, {env, localOnly: localVoiceOnly}), available: voiceOptions({env, languages, localOnly: localVoiceOnly})};
+    },
+
     // Rigs, mouth cues and timing.
     /** `content` is the text of a rig file. Proposes the project's rigs with this one; applying saves it. */
     importRig: (id, content, {replace} = {}) => onHead(id, async (doc) => {

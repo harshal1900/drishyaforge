@@ -64,3 +64,23 @@ export const voiceLanguages = ({env = process.env, languages = ['en', 'hi', 'gu'
     }];
   }));
 };
+
+/**
+ * What can be asked of the voice in each language, from what is set up here: each service in line with its
+ * deliveries, pace and controls, and the local voice last. An empty list means captions or your own recording.
+ */
+export const voiceOptions = ({env = process.env, languages = ['en', 'hi', 'gu'], localOnly = false} = {}) => {
+  const services = [...VOICE_IDS.map((id) => voiceFromEnv(id, env)).filter(Boolean), ...expressiveChain()].filter((s) => !localOnly || !s.remote);
+  return Object.fromEntries(languages.map((code) => {
+    const language = baseLanguage(code);
+    const found = services.filter((s) => !s.languages || s.languages.includes(language)).map((s) => ({
+      id: s.id, local: !s.remote, ...(s.languages ? {} : {languageStated: false}), deliveries: s.deliveriesFor?.(language) ?? s.deliveries, pace: s.speed,
+      pitch: !!s.controls?.pitch, intensity: !!s.controls?.intensity, emphasis: !!s.controls?.emphasis,
+    }));
+    if (builtInLanguages(env).includes(language)) {
+      found.push({id: 'kokoro', local: true, deliveries: ['conversational'], pace: {min: 0.5, max: 2}, pitch: false, intensity: false, emphasis: false,
+        voices: DEFAULT_VOICES[language] ?? ['af_heart', 'am_puck']});
+    }
+    return [language, found];
+  }));
+};

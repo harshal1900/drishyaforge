@@ -31,6 +31,7 @@ Examples are in `integrations/mcp/`, all untested. Use absolute paths and set:
 | `revision_propose`, `variant_propose`, `footage_review`, `footage_analyse` | Follow-up edits (may use a configured model), advertisement variants, local checks; `analyse` with `consent` and `maxUsd` has the configured model look at samples |
 | `slides_read`, `slides_propose`, `capture_plan`, `capture_propose` | Presentations and tutorial captures; nothing is run. Page pictures of a PDF are imported on the command line (`df slidePages`, with your own `pdftoppm` named by `DRISHYAFORGE_PDFTOPPM`) |
 | `assets_plan`, `sound_find`, `deliverable_report` | Held material and what blocks an export; nothing is downloaded |
+| `voice_plan` | Which voice reads each line and what it cannot perform |
 | `rig_propose`, `mouth_cues_propose`, `line_align`, `timemap_get` | Character rigs, approximate mouth cues, word and source timing |
 | `job_qa` | A render's technical checks and whether they still hold |
 | `export_list` | Finished files and whether they match the current revision |

@@ -60,6 +60,7 @@ export const OPERATIONS = {
   listVoiceConsents: ['GET', 'projects/:id/voice-consents'],
   recordVoiceConsent: ['POST', 'projects/:id/voice-consents'],
   deliverableReport: ['GET', 'projects/:id/deliverable'],
+  getVoicePlan: ['GET', 'projects/:id/voice-plan'],
   importRig: ['POST', 'projects/:id/rigs'],
   proposeMouthCues: ['POST', 'projects/:id/mouth-cues'],
   alignLine: ['POST', 'projects/:id/align'],
