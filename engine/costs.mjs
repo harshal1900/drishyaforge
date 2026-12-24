@@ -4,7 +4,7 @@
 import {EngineError} from './schema.mjs';
 
 /** Field names that carry what a provider charges or was asked to do. */
-const PRIVATE = /(?:Usd|USD)$|UsdPer|^(?:usd|price|maxPrice|pricing|providerUsage|providerCost|cost|usage|spent|spend|budget|budgets)$/;
+const PRIVATE = /(?:Usd|USD)$|UsdPer|^(?:usd|price|maxPrice|pricing|providerUsage|jobUsage|providerCost|cost|usage|spent|spend|budget|budgets)$/;
 /** The customer's own words and edits: a price written in a caption or a chart is theirs and is left as it is. */
 const THEIRS = new Set(['doc', 'document', 'ops', 'changes', 'diff', 'props', 'brief', 'storyboard', 'segments', 'transcript']);
 /** Engine and provider texts, which may quote an amount. */

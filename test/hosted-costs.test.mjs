@@ -147,3 +147,8 @@ test('MCP remote app: an embedder engine must accept the required scan; credits 
   t.mock.method(console, 'error', () => {});
   assert.equal((await run(() => ({}))).status, 500);
 });
+
+test('per-render usage is hidden from customers like the project totals', () => {
+  const byKind = {narration: {calls: 1, providers: {paid: 1}, estimatedUsd: 0.2}};
+  assert.deepEqual(redactCosts({jobUsage: {basis: 'this render', byKind}, providerUsage: {byKind}, ok: true}), {ok: true});
+});
