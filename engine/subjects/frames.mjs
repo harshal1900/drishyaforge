@@ -102,8 +102,9 @@ export const samplePictures = async ({file, kind, from = 0, to, rate = 2, run, s
       return [{t: 0, picture}];
     }
     const seconds = Math.max(1 / rate, to - from);
-    const each = Math.min(rate, MAX_SAMPLES / seconds);
-    await run(footageArgs(path.resolve(file), path.join(dir, '%06d.png'), {from, seconds, rate: Math.round(each * 1000) / 1000}), {signal});
+    // Rounded before use, so the times reported are those of the pictures taken.
+    const each = Math.max(0.001, Math.floor(Math.min(rate, MAX_SAMPLES / seconds) * 1000) / 1000);
+    await run(footageArgs(path.resolve(file), path.join(dir, '%06d.png'), {from, seconds, rate: each}), {signal});
     const names = readdirSync(dir).filter((n) => /^\d{6}\.png$/.test(n)).sort().slice(0, MAX_SAMPLES + 1);
     if (!names.length) throw new EngineError('TOOL_FAILED', 'no picture could be taken from the clip');
     return names.map((name, i) => ({t: Math.round((from + i / each) * 1000) / 1000, picture: readPicture(path.join(dir, name))}));

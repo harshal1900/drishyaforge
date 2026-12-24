@@ -110,8 +110,10 @@ export const planFonts = (texts, {language = 'en', env = process.env, extra} = {
       if (id !== 'latin' && /^(latin|cyrillic|vietnamese)/.test(face.subset)) continue;
       const wanted = [...used].filter((code) => !covered.has(code) && covers(face, code));
       // Basic Latin is always loaded, as the last fallback on a machine with none of the chosen system fonts.
-      if (!(id === 'latin' && face.subset === 'latin') && !wanted.some((code) => code > 0x2ff && NEEDS_FONT.test(String.fromCodePoint(code)))
-        && !(id === 'latin' && wanted.some((code) => code > 0x7f && NEEDS_FONT.test(String.fromCodePoint(code))))) continue;
+      const needed = wanted.some((code) => (code > (id === 'latin' ? 0x7f : 0x2ff) && NEEDS_FONT.test(String.fromCodePoint(code)))
+        // CJK punctuation and fullwidth forms may sit in a subset of their own.
+        || (PACKAGES[id].addon && code >= 0x3000 && code < 0x10000));
+      if (!needed && !(id === 'latin' && face.subset === 'latin')) continue;
       for (const code of wanted) covered.add(code);
       const family = id === han ? 'DF Han' : PACKAGES[id].family;
       chosen.push({family, file: face.file, weight: face.weight, unicodeRange: face.unicodeRange});

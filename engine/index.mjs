@@ -527,7 +527,7 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       const change = (changes, warnings = []) => ({ops: [{op: 'updateLayer', sceneId, layerId, changes}], warnings});
       if (reframing) {
         if (layer.fit === 'contain') throw new EngineError('UNSUPPORTED', 'a contained picture already shows its whole frame; set fit to cover to reframe it');
-        const warnings = ['crop', 'focus'].some((k) => k === 'focus' && Object.values(layer.formats ?? {}).some((f) => f[k] !== undefined)) ? ['shapes with a focus set by hand keep it'] : [];
+        const warnings = Object.values(layer.formats ?? {}).some((f) => f.focus !== undefined) ? ['shapes with a focus set by hand keep it'] : [];
         let boxes = subjects, found, options = {smoothing};
         if (detect) {
           const asset = assetOf(doc, layer.assetId);
