@@ -9,7 +9,7 @@ import {installPack, installedPiperVoices, packDir, packState, verifyPack, voice
 import {wavFromPcm} from '../engine/providers/files.mjs';
 import {createSpeaker} from '../engine/providers/speak.mjs';
 import {voiceFromEnv} from '../engine/providers/voice.mjs';
-import {rightsDetail} from '../engine/assets/rights.mjs';
+import {creditsFor, rightsDetail} from '../engine/assets/rights.mjs';
 
 const temp = (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), 'df-packs-'));
@@ -89,5 +89,8 @@ test('installed packs configure Piper, and their licence goes into the take', as
   assert.match(take.rights.attribution, /CC-BY-SA-4\.0.*OpenSLR 78/);
   assert.equal(take.rights.terms.attributionRequired, true);
   assert.match(take.rights.sourcePage, /rhasspy\/piper-voices/);
+  const credit = creditsFor({assets: [], audio: {}, timeline: {scenes: []}}, [{provider: 'piper', model: take.rights.model, voice: 'gu', rights: take.rights}]);
+  assert.match(credit.text, /OpenSLR 78/);
+  assert.equal(credit.items[0].required, true);
   assert.deepEqual(rightsDetail(take.rights, {commercial: true, modify: true, redistribute: true}).problems, []);
 });
