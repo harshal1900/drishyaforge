@@ -17,6 +17,9 @@ The MIT licence in `LICENSE` covers DrishyaForge's own code and documentation on
 | [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) (optional) | face detection | MIT | 233 KB, fetched and checked by SHA-256. Its authors trained it on the WIDER FACE research data set. |
 | [YOLOX-Nano](https://github.com/Megvii-BaseDetection/YOLOX) (optional) | object and person detection | Apache-2.0 | 3.7 MB, fetched and checked by SHA-256. Trained on COCO. |
 | [U^2-Net-p](https://github.com/xuebinqin/U-2-Net), ONNX export published by [rembg](https://github.com/danielgatis/rembg) (optional) | salient region | Apache-2.0 | 4.6 MB, fetched and checked by SHA-256. Its authors trained it on the DUTS research data set. |
+| [Noto Sans](https://github.com/notofonts) for Latin, Devanagari, Gujarati, Arabic and Hebrew, packaged by [Fontsource](https://fontsource.org) | type in renders | SIL Open Font License 1.1 | Installed with the engine, about 7 MB. The fonts may be used in commercial videos; do not sell the font files on their own. |
+| Noto Sans SC, TC, JP and KR, packaged by Fontsource (optional, `df fonts install`) | Chinese, Japanese and Korean type | SIL Open Font License 1.1 | About 19 MB in the workspace. |
+| [fontkit](https://github.com/foliojs/fontkit) 3.1.1 | measuring text | MIT | |
 | React, TypeScript and other npm packages | | MIT, ISC, BSD, Apache-2.0 and similar | |
 
 Project logo (`assets/`): DrishyaForge's own identity files, **not** covered by the MIT licence; do not use them to suggest your work is DrishyaForge or endorsed by it. The wordmark outlines were drawn from the Poppins typeface (SIL Open Font License 1.1); no font file is included.

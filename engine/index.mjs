@@ -10,6 +10,7 @@ import {sourceTimeMap} from './timing.mjs';
 import {sourcePath} from './render/preflight.mjs';
 import {sourceSeconds} from './ramp.mjs';
 import {detectorStatus} from './subjects/models.mjs';
+import {fontStatus} from './fonts/index.mjs';
 import {canvasSize} from './output.mjs';
 import {checkDisk, folderBytes, limitsFromEnv, REMOTE_LIMITS} from './limits.mjs';
 import {tempPrefix} from './owner.mjs';
@@ -196,6 +197,7 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       contractVersion: CONTRACT_VERSION, capabilityGroups: CAPABILITY_GROUPS,
       voiceLanguages: languages(), speech: speechCapabilities(deps.env ?? process.env),
       subjectDetection: {ready: detectorStatus(deps.env ?? process.env).ready},
+      bundledFonts: fontStatus(deps.env ?? process.env).installed,
     }),
     createProject: (input) => store.create(migrateDocument(input)),
     listProjects: (options) => store.list(options),

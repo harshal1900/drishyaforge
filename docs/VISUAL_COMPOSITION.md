@@ -45,3 +45,32 @@ what you meant. Look at the preview.
 2. Run `df subjects` on real photographs and clips: a talking head, two people, a product, a dish, an empty room.
 3. Apply `framing_propose` with `detect: true`, render landscape and portrait previews, and look at whether the subject
    stays in frame, whether the framing jitters and whether cuts between shots are clean.
+
+## Fonts and scripts
+
+All bundled fonts are Noto Sans under the SIL Open Font License 1.1, packaged by Fontsource as subset files.
+
+| Scripts | Where | Installed size |
+| --- | --- | --- |
+| Latin, Greek, Cyrillic, Vietnamese, Devanagari, Gujarati, Arabic, Hebrew | dependencies of the engine | about 7 MB |
+| Chinese (SC, TC), Japanese, Korean | optional add-on: `df fonts install` (a person types it); `df fonts` shows what is there | about 19 MB |
+
+The add-on installs from `addons/fonts-cjk/package-lock.json` into `<workspace>/addons/fonts-cjk/`, so npm checks every
+file against its recorded SHA-512 and an engine upgrade keeps it.
+
+A render looks at every text that will be on screen, copies only the subset files it needs into the job, and the
+composition waits for them before drawing. The person's `brand.font` comes first; the script faces come next (they hold
+no basic Latin); Noto Sans is the last named fallback. The Chinese-character face follows `brief.language` (`zh`,
+`zh-TW`, `ja`, `ko`), and kana or Hangul in the text otherwise.
+
+A script that no installed face and no project font covers (for example Thai or Tamil, or Chinese without the add-on):
+a preview renders and records a `FONT_MISSING` warning; a final render is refused with `FONT_MISSING`. A person who
+wants this computer's own fonts anyway sets `DRISHYAFORGE_ALLOW_SYSTEM_FONTS=1`, and the result can differ between
+machines. Emoji and punctuation are left to the system. The separate legacy `npm run video` pipeline does not load
+these files; it uses the system's fonts.
+
+Latin choices such as Arial or Georgia are still system fonts. The `noto` family is the same on every machine.
+
+Cloud acceptance: render a preview and a final with Hindi, Gujarati, Arabic, Hebrew, Chinese (SC and TC), Japanese and
+Korean captions and titles on a machine with no system fonts for them, and read the frames for missing glyphs, broken
+conjuncts, joining, direction and line breaks.

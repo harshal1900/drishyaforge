@@ -10,6 +10,7 @@ import {detectFilters} from '../audio/ffmpeg-mix.mjs';
 import {runMix} from '../audio/ffmpeg-command.mjs';
 import {planRenderAudio} from '../audio/render-plan.mjs';
 import {chapterManifest} from '../chapters.mjs';
+import {brandCoverage, planFonts, stageFonts, textsOf} from '../fonts/index.mjs';
 import {assertContinuity} from '../continuity.mjs';
 import {layoutNarration} from '../narration-layout.mjs';
 import {checkDisk, MIN_FREE_BYTES} from '../limits.mjs';
@@ -131,6 +132,15 @@ export const render = async (options, deps = {}) => {
     if (quality === 'final') assertContinuity(doc);
     const {files, hashes} = await step(() => stageAssets(projectDir, usedAssets(doc), stageDir));
 
+    // Before anything is recorded or drawn: text that no font can draw would come out as boxes or a stand-in.
+    const brandFont = doc.brief.brand?.font;
+    const lettering = planFonts(textsOf(doc, cuesFor(doc)), {language: doc.brief.language, env: d.env, extra: await brandCoverage(files[brandFont] && path.join(stageDir, files[brandFont]))});
+    const unlettered = lettering.missing.map((m) => `no installed font draws the ${m.script} text (${m.sample}): ${m.remedy}`);
+    if (quality === 'final' && unlettered.length && (d.env ?? process.env).DRISHYAFORGE_ALLOW_SYSTEM_FONTS !== '1') {
+      throw new EngineError('FONT_MISSING', `${unlettered.join('; ')}. To use this computer's own fonts anyway, set DRISHYAFORGE_ALLOW_SYSTEM_FONTS=1`, lettering.missing);
+    }
+    const fonts = stageFonts(lettering.faces, stageDir);
+
     let timed = doc, warnings = [], voices = [], voiceUse = {providers: {}, localLines: 0, localReused: 0};
     if (doc.brief.narration?.mode === 'tts') {
       onProgress({step: 'narration', fraction: 0.02});
@@ -149,7 +159,7 @@ export const render = async (options, deps = {}) => {
     }
     const laid = layoutNarration(timed);
     timed = laid.doc;
-    warnings = [...warnings, ...laid.warnings];
+    warnings = [...warnings, ...laid.warnings, ...unlettered.map((message) => ({code: 'FONT_MISSING', message}))];
 
     // Started only for something that is not kept from an earlier render.
     const draw = async () => {
@@ -243,7 +253,7 @@ export const render = async (options, deps = {}) => {
         // Another shape's size is not this segment's business, so changing it keeps these segments.
         const sizes = slice.doc.brief.export?.sizes;
         if (sizes) slice.doc.brief.export = {sizes: sizes[format] ? {[format]: sizes[format]} : {}};
-        const props = {...slice, format, files: staged, mode: 'picture', ...(quality === 'final' ? {final: true} : {})};
+        const props = {...slice, format, files: staged, fonts, mode: 'picture', ...(quality === 'final' ? {final: true} : {})};
         const canvas = {...canvasSize(format, timed), fps: timed.timeline.fps};
         const key = segmentKey({props, canvas, scale: settings.scale, crf: settings.crf, engine});
         const file = path.join(segmentDir, `${key}.mp4`);
@@ -323,7 +333,7 @@ export const render = async (options, deps = {}) => {
       const [still] = await kept(stillDir, `${record[record.length - scenes.length + at].key}-${frame - scenes[at].from}`, ['png'], async () => {
         const made = path.join(workDir, poster);
         const drawing = await draw();
-        await step(() => drawing.still({props: {doc: timed, format, files, mode: 'picture'}, frame, output: made, scale: settings.scale}));
+        await step(() => drawing.still({props: {doc: timed, format, files, fonts, mode: 'picture'}, frame, output: made, scale: settings.scale}));
         return [made];
       });
       copyFileSync(still, path.join(outDir, poster));

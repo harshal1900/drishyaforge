@@ -81,6 +81,7 @@ df cueMusic <project> <input.json>       {"trackId", "cueSeconds", "atSeconds" |
 df frame <project> <plan.json>           {sceneId, layerId, subjects|detect|motion|analyse} to reframing or stabilisation
 df subjects <project> <assetId> [from] [to]   find faces, people and objects on this computer
 df detector [install]                    state of the optional subject detector; install is typed by a person
+df fonts [install]                       bundled fonts; install adds Chinese, Japanese and Korean (typed by a person)
 df timemap <project> <assetId>           where source times land after the edit
 df plan <project> "<request>" [--context file.json]
                                          propose a plan with the offline planner or a configured model
@@ -285,6 +286,12 @@ export const run = async (argv, engine = createEngine()) => {
     timemap: () => engine.getSourceTimeMap(a, b),
     frame: () => engine.proposeFraming(a, json(b)),
     subjects: () => engine.detectSubjects(a, {assetId: b, from: rest[0] === undefined ? undefined : Number(rest[0]), to: rest[1] === undefined ? undefined : Number(rest[1])}),
+    fonts: async () => {
+      const {fontStatus, installCjkFonts} = await import('./fonts/index.mjs');
+      if (a !== 'install') return fontStatus();
+      person('installing the Chinese, Japanese and Korean fonts');
+      return installCjkFonts();
+    },
     detector: async () => {
       const {detectorStatus, installDetector} = await import('./subjects/models.mjs');
       if (a !== 'install') return detectorStatus();

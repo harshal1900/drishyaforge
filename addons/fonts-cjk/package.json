@@ -1,0 +1,12 @@
+{
+  "name": "drishyaforge-addon-fonts-cjk",
+  "private": true,
+  "description": "Optional fonts for Chinese, Japanese and Korean text: Noto Sans SC, TC, JP and KR (SIL Open Font License 1.1).",
+  "license": "OFL-1.1",
+  "dependencies": {
+    "@fontsource-variable/noto-sans-jp": "5.3.2",
+    "@fontsource-variable/noto-sans-kr": "5.3.2",
+    "@fontsource-variable/noto-sans-sc": "5.3.2",
+    "@fontsource-variable/noto-sans-tc": "5.3.2"
+  }
+}

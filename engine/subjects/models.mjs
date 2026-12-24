@@ -1,12 +1,12 @@
 // The optional subject detector: a WebAssembly ONNX runtime (addons/subject-detection) and three small models, kept in
 // the workspace. A model is fetched only when the person asks, and its size and SHA-256 are checked when it is fetched
 // and again every time it is loaded. Detection itself sends nothing anywhere.
-import {spawn} from 'node:child_process';
 import {createHash, randomBytes} from 'node:crypto';
-import {copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {addonDir, addonManifest, resolveAddon} from '../addons.mjs';
+import {installAddon} from '../addon-install.mjs';
+import {addonDir, resolveAddon} from '../addons.mjs';
 import {EngineError} from '../schema.mjs';
 
 export const ADDON = 'subject-detection';
@@ -89,19 +89,9 @@ export const fetchModels = async ({env = process.env, get = fetch, models = MODE
   return fetched;
 };
 
-const npmCi = (cwd) => new Promise((resolve, reject) => {
-  // npm is a batch file on Windows, which only a shell can start; every argument here is fixed.
-  const child = spawn('npm', ['ci', '--ignore-scripts', '--omit=dev', '--no-audit', '--no-fund'], {cwd, stdio: 'inherit', shell: process.platform === 'win32'});
-  child.on('error', reject);
-  child.on('close', (code) => (code === 0 ? resolve() : reject(new EngineError('TOOL_FAILED', `npm ci failed in ${cwd} (${code})`))));
-});
-
 /** The runtime from its committed lockfile, then the models. Both stay in the workspace across upgrades. */
-export const installDetector = async ({env = process.env, get, run = npmCi, models} = {}) => {
-  const dir = addonDir(ADDON, env);
-  mkdirSync(dir, {recursive: true});
-  for (const name of ['package.json', 'package-lock.json']) copyFileSync(path.join(addonManifest(ADDON), name), path.join(dir, name));
-  await run(dir);
+export const installDetector = async ({env = process.env, get, run, models} = {}) => {
+  const dir = await installAddon(ADDON, {env, run});
   const fetched = await fetchModels({env, get, models});
   return {...detectorStatus(env), folder: dir, fetched};
 };

@@ -1,7 +1,7 @@
 // The choices an editor offers for type and export. No Node or browser APIs, so the composition shares it.
 
-// System fonts only: nothing is bundled or downloaded. A machine without a family uses the next one in its stack,
-// so a preview and a render on different machines can differ.
+// Latin choices are mostly system fonts: a machine without a family uses the next one in its stack. Noto Sans and the
+// faces for other scripts come with the engine (engine/fonts), so those are the same on every machine.
 export const FONTS = [
   {id: 'sans', label: 'Avenir Next / Helvetica', stack: "'Avenir Next', 'Helvetica Neue', Arial, sans-serif"},
   {id: 'arial', label: 'Arial', stack: "Arial, 'Liberation Sans', Helvetica, sans-serif"},
@@ -12,9 +12,20 @@ export const FONTS = [
   {id: 'mono', label: 'Menlo / monospace', stack: "Menlo, 'SF Mono', Consolas, 'DejaVu Sans Mono', monospace"},
   {id: 'condensed', label: 'Impact / condensed', stack: "Impact, 'Arial Narrow', 'Helvetica Neue', sans-serif"},
   {id: 'system', label: 'System interface font', stack: 'system-ui, -apple-system, sans-serif'},
+  {id: 'noto', label: 'Noto Sans (bundled)', stack: "'DF Noto Sans', sans-serif"},
 ];
 export const FONT_IDS = FONTS.map((f) => f.id);
 export const fontStack = (id) => FONTS.find((f) => f.id === id)?.stack;
+
+// Families the composition loads for one script each (their faces cover no basic Latin), so naming them first takes
+// nothing away from the chosen font. 'DF Han' is the Chinese or Japanese face picked for the video's language.
+const SCRIPT_FAMILIES = ['DF Noto Sans Devanagari', 'DF Noto Sans Gujarati', 'DF Noto Sans Arabic', 'DF Noto Sans Hebrew', 'DF Han', 'DF Noto Sans JP', 'DF Noto Sans KR', 'DF Noto Sans SC', 'DF Noto Sans TC'];
+/** A CSS font stack with the bundled script faces first and bundled Noto Sans as the last named fallback. */
+export const withScripts = (stack) => {
+  const named = String(stack).split(',').map((s) => s.trim()).filter(Boolean);
+  const generic = /^(sans-serif|serif|monospace|system-ui)$/.test(named.at(-1) ?? '') ? named.splice(-1) : [];
+  return [...SCRIPT_FAMILIES.map((f) => `'${f}'`), ...named.filter((n) => n !== "'DF Noto Sans'"), "'DF Noto Sans'", ...generic].join(', ');
+};
 
 export const FONT_WEIGHTS = [300, 400, 500, 600, 700, 800, 900];
 export const TEXT_ALIGNS = ['left', 'center', 'right'];

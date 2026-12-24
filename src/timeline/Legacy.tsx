@@ -3,6 +3,8 @@
 import {AbsoluteFill, useCurrentFrame, useVideoConfig} from 'remotion';
 // @ts-ignore plain JavaScript module shared with Node
 import {legacyScene, withLegacyFiles} from '../../engine/legacy-layer.mjs';
+// @ts-ignore plain JavaScript module shared with Node
+import {withScripts} from '../../engine/style.mjs';
 import {SceneBadge, sceneMotion, templates} from '../Episode';
 import {Background} from '../studio/Background';
 import {SceneContext} from '../studio/motion';
@@ -19,6 +21,8 @@ export const LegacyScene = ({layer, scene, doc, files, frames}: {layer: Layer; s
   const spec = layer.legacy!;
   Object.assign(colors, studio.colors, spec.style?.colors);
   Object.assign(type, studio.type, spec.style?.typography);
+  // The legacy templates name their own families, so the bundled script faces are added to each.
+  for (const key of ['heading', 'body', 'code'] as const) type[key] = withScripts(type[key]);
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const {margin, portrait} = useLayout();
