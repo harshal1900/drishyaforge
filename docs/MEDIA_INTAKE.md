@@ -17,7 +17,7 @@ Everything here is optional. Nothing is installed or downloaded unless you ask, 
 ## Presentations
 
 ```bash
-npm run setup -- --pdf                 # installed package: npx drishyaforge setup --pdf
+npm run setup -- --addon pdf           # installed package: npx drishyaforge setup --addon pdf
 df slidePages <project> deck.pdf       # one picture asset per page
 df slides <project> deck.pdf <assetId> <assetId> ...
 ```

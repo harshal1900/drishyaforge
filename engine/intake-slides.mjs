@@ -151,7 +151,7 @@ const parsePdf = (buf) => {
       objects.set(index[i], {dict: body.slice(first + index[i + 1], i + 3 < index.length ? first + index[i + 3] : undefined)});
     }
   }
-  if ([...objects.values()].some((o) => /\/Subtype\s*\/Type0\b/.test(o.dict))) refuse('This PDF uses composite fonts, which only the PDF add-on can read (npm run setup -- --pdf).');
+  if ([...objects.values()].some((o) => /\/Subtype\s*\/Type0\b/.test(o.dict))) refuse('This PDF uses composite fonts, which only the PDF add-on can read (npm run setup -- --addon pdf).');
   // Numbers are bounded and lists stop at the next bracket, so a crafted file cannot make the search quadratic.
   const numbers = (text) => (text.match(/\b\d{1,10}(?=\s{1,9}\d{1,5}\s{1,9}R)/g) ?? []).map(Number);
   const refs = (dict, key) => {
