@@ -178,7 +178,7 @@ export const usedRigs = (doc) => {
   for (const scene of doc.timeline?.scenes ?? []) {
     for (const layer of scene.layers ?? []) {
       if (layer.type !== 'character') continue;
-      const who = resolveActor(doc, layer.actorId ?? layer.character);
+      const who = resolveActor(doc, layer.actorId ?? layer.character, scene);
       if (who.kind === 'rig') rigs.set(who.rig.id, who.rig);
     }
   }

@@ -237,6 +237,15 @@ export const OPERATIONS = {
   speedRamp,
   updateBrief: (doc, {changes}) => patch(doc.brief, changes),
   setCast: (doc, {cast}) => { doc.cast = structuredClone(cast); },
+  /** What one cast member wears in one scene; null goes back to the cast's own outfit. */
+  setWardrobe: (doc, {sceneId, castId, name}) => {
+    const {scene} = sceneAt(doc, sceneId);
+    if (!(doc.cast ?? []).some((m) => m.id === castId)) fail(`"${castId}" is not in the cast`);
+    if (name !== null && typeof name !== 'string') fail('name the outfit, or give null to go back to the usual one');
+    const wardrobe = {...scene.wardrobe};
+    if (name === null) delete wardrobe[castId]; else wardrobe[castId] = name;
+    if (Object.keys(wardrobe).length) scene.wardrobe = wardrobe; else delete scene.wardrobe;
+  },
   setCharacters: (doc, {characters}) => { doc.characters = structuredClone(characters); },
   setSets: (doc, {sets}) => { doc.sets = structuredClone(sets); },
   setStoryboard: (doc, {storyboard}) => { doc.storyboard = structuredClone(storyboard); },

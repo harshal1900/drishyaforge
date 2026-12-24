@@ -59,6 +59,32 @@ const checkPalette = (c, value, path, palette) => {
   }
 };
 
+const structured = (outfit) => isObject(outfit?.palette) || isObject(outfit?.parts);
+
+/**
+ * The rig and colours of one outfit. Only the drawing changes: parts keep their ids, places and joints, so
+ * poses, anchors and movement are the same in every outfit.
+ */
+const dressed = (rig, name) => {
+  const outfit = name ? rig.wardrobe[name] : undefined;
+  if (!outfit) return {rig, colors: {}};
+  if (!structured(outfit)) return {rig, colors: outfit};
+  const parts = outfit.parts ? rig.parts.map((part) => {
+    const change = own(outfit.parts, part.id) ? outfit.parts[part.id] : undefined;
+    if (!change) return part;
+    const {shapes, sprite, ...kept} = part;
+    if (change.hidden) return kept;
+    return {...kept, ...(change.shapes ? {shapes: change.shapes} : {}), ...(change.sprite ? {sprite: change.sprite} : {})};
+  }) : rig.parts;
+  return {rig: {...rig, parts}, colors: outfit.palette ?? {}};
+};
+
+/** The outfit a cast member wears in a scene: the scene's own choice, else the first of the member's wardrobe. */
+export const outfitIn = (doc, scene, castId) => {
+  const chosen = isObject(scene?.wardrobe) && own(scene.wardrobe, castId) ? scene.wardrobe[castId] : (doc.cast ?? []).find((m) => m.id === castId)?.wardrobe?.[0];
+  return typeof chosen === 'string' && chosen ? chosen : undefined;
+};
+
 /** Problems with one rig, as {path, message}. An empty list means it is safe to draw. */
 export const validateRig = (rig, path = 'rig') => {
   const problems = [];
@@ -142,7 +168,20 @@ export const validateRig = (rig, path = 'rig') => {
     if (e.eyes !== undefined) c.need(isObject(rig.eyes) && own(rig.eyes, e.eyes), `${at}.eyes`, 'names unknown eyes');
     if (e.mouth !== undefined) c.need(isObject(rig.mouths) && own(rig.mouths, e.mouth), `${at}.mouth`, 'names an unknown mouth');
   }
-  for (const [name, w] of c.entries(rig.wardrobe, `${path}.wardrobe`, RIG_LIMITS.variants)) checkPalette(c, w, `${path}.wardrobe.${name}`, palette);
+  // An outfit is either colours from the palette, or {palette?, parts?} which also redraws or hides parts.
+  for (const [name, w] of c.entries(rig.wardrobe, `${path}.wardrobe`, RIG_LIMITS.variants)) {
+    const at = `${path}.wardrobe.${name}`;
+    if (!structured(w)) { checkPalette(c, w, at, palette); continue; }
+    if (!c.object(w, at, ['palette', 'parts'])) continue;
+    checkPalette(c, w.palette, `${at}.palette`, palette);
+    for (const [id, change] of c.entries(w.parts, `${at}.parts`, RIG_LIMITS.parts)) {
+      const where = `${at}.parts.${id}`;
+      c.need(parts.has(id), where, 'names an unknown part');
+      if (!c.object(change, where, ['shapes', 'sprite', 'hidden'])) continue;
+      c.need(change.hidden === undefined || typeof change.hidden === 'boolean', `${where}.hidden`, 'must be true or false');
+      drawable(change, where);
+    }
+  }
   return problems;
 };
 
@@ -151,7 +190,7 @@ export const validateRig = (rig, path = 'rig') => {
  * and throws for anything unknown: one character is never drawn in place of another.
  * Rigs are project data in `doc.characters`; a cast entry points at one with `rig`.
  */
-export const resolveActor = (doc, ref) => {
+export const resolveActor = (doc, ref, scene) => {
   const cast = doc.cast ?? [];
   const rigs = doc.characters ?? [];
   // Older projects have neither a cast nor a character on the layer; those were always Pip.
@@ -163,12 +202,16 @@ export const resolveActor = (doc, ref) => {
   if (rig) {
     const problems = validateRig(rig);
     if (problems.length) throw new Error(`Rig "${key}" is invalid: ${problems[0].path} ${problems[0].message}`);
-    const wardrobe = typeof entry?.wardrobe?.[0] === 'string' ? entry.wardrobe[0] : undefined;
+    const wardrobe = outfitIn(doc, scene, id);
     if (wardrobe && !own(rig.wardrobe ?? {}, wardrobe)) throw new Error(`Rig "${key}" has no wardrobe "${wardrobe}"`);
     const overrides = isObject(entry?.palette) ? Object.fromEntries(Object.entries(entry.palette).filter(([k, v]) => own(rig.palette ?? {}, k) && HEX.test(v))) : {};
-    return {kind: 'rig', id, rig, palette: {...rig.palette, ...(wardrobe ? rig.wardrobe[wardrobe] : {}), ...overrides}};
+    const worn = dressed(rig, wardrobe);
+    return {kind: 'rig', id, rig: worn.rig, palette: {...rig.palette, ...worn.colors, ...overrides}, ...(wardrobe ? {outfit: wardrobe} : {})};
   }
-  if (EXAMPLE_CHARACTERS.includes(key)) return {kind: 'example', id: key};
+  if (EXAMPLE_CHARACTERS.includes(key)) {
+    if (isObject(scene?.wardrobe) && own(scene.wardrobe, id)) throw new Error(`"${id}" is an example figure with one outfit; give the character a rig with a wardrobe to change clothes`);
+    return {kind: 'example', id: key};
+  }
   if (entry) throw new Error(`Cast member "${id}" has no rig "${key}"; add it to characters or set cast rig to one that exists`);
   throw new Error(`Unknown character "${id}"; add it to cast with a rig (examples: ${EXAMPLE_CHARACTERS.join(', ')})`);
 };
@@ -194,7 +237,7 @@ export const castProblems = (doc) => {
       if (!(doc.assets ?? []).some((a) => a.id === atlas?.assetId && a.kind === 'image')) problems.push({path: `characters.${i}.atlases`, message: `needs an imported image asset "${atlas?.assetId}"`});
     }
   }
-  const check = (ref, path) => { try { resolveActor(doc, ref); } catch (error) { problems.push({path, message: error.message}); } };
+  const check = (ref, path, scene) => { try { resolveActor(doc, ref, scene); } catch (error) { problems.push({path, message: error.message}); } };
   // A voice-only member, such as a narrator, needs no rig until a character layer draws them.
   for (const [i, member] of (doc.cast ?? []).entries()) if (member?.rig !== undefined) check(member.id, `cast.${i}`);
   for (const [i, scene] of (doc.timeline?.scenes ?? []).entries()) {
@@ -206,7 +249,16 @@ export const castProblems = (doc) => {
       }
     }
     for (const [j, layer] of (scene?.layers ?? []).entries()) {
-      if (layer?.type === 'character') check(layer.actorId ?? layer.character, `timeline.scenes.${i}.layers.${j}`);
+      if (layer?.type === 'character') check(layer.actorId ?? layer.character, `timeline.scenes.${i}.layers.${j}`, scene);
+    }
+    if (scene?.wardrobe === undefined) continue;
+    const at = `timeline.scenes.${i}.wardrobe`;
+    if (!isObject(scene.wardrobe)) { problems.push({path: at, message: 'maps cast ids to outfit names'}); continue; }
+    for (const [castId, name] of Object.entries(scene.wardrobe)) {
+      const member = (doc.cast ?? []).find((m) => m.id === castId);
+      const rig = member && (doc.characters ?? []).find((r) => r?.id === (member.rig ?? member.id));
+      if (!member) problems.push({path: `${at}.${castId}`, message: 'is not in the cast'});
+      else if (typeof name !== 'string' || !rig || !own(rig.wardrobe ?? {}, name)) problems.push({path: `${at}.${castId}`, message: `no rig of "${castId}" has an outfit "${name}"`});
     }
   }
   return problems;
