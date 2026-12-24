@@ -74,3 +74,19 @@ Latin choices such as Arial or Georgia are still system fonts. The `noto` family
 Cloud acceptance: render a preview and a final with Hindi, Gujarati, Arabic, Hebrew, Chinese (SC and TC), Japanese and
 Korean captions and titles on a machine with no system fonts for them, and read the frames for missing glyphs, broken
 conjuncts, joining, direction and line breaks.
+
+## Measurement, wrapping and layout checks
+
+In the picture, text is sized and broken into lines with widths measured by the browser in the loaded fonts
+(`src/timeline/measure.ts`); captions are balanced over their two lines. Outside a browser the same rules use the font
+files' own metrics with shaping (`engine/fonts/measure.mjs`, fontkit). There, system fonts cannot be read, so Noto
+stands in for them and a line may differ slightly from the picture.
+
+`layout_get` (CLI `df layout`, REST `GET projects/:id/layout`) answers for one moment, plus `everywhere`: the whole
+video in that shape. Problem codes: `LAYERS_OVERLAP`, `SUBJECT_COVERED` and `CAPTION_COVERS_SUBJECT` (where subject
+boxes are recorded on the layer beneath), `OUTSIDE_SAFE_AREA`, `COVERS_CAPTION`, `TEXT_OVERFLOWS`,
+`CAPTION_TOO_LONG`; `missingFonts` lists scripts no installed font draws. A render records the same problems for its
+shapes in the manifest's warnings. They are warnings: a person decides.
+
+Cloud acceptance: compare `layout_get` with rendered frames for long captions in each script, uppercase captions, a
+brand font and large titles, in all four shapes.

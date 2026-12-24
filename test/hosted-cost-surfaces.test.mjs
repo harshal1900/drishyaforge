@@ -95,6 +95,7 @@ POST projects/:/restore
 POST projects/:/propose
 POST projects/:/edits
 POST projects/:/plan
+POST projects/:/subjects
 POST projects/:/template
 POST projects/:/transcript
 POST projects/:/cuts
