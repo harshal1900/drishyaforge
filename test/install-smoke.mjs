@@ -54,7 +54,7 @@ for (const name of ${JSON.stringify(modules)}) await import(pathToFileURL(proces
   step('every bin starts');
   const bin = (name, args, options) => node([path.join(installed, manifest.bin[name]), ...args], options);
   assert.ok(JSON.parse(npm('exec --no -- drishyaforge capabilities', project)).operations.length);
-  assert.match(bin('drishyaforge', ['setup', '--dry-run']), /npm ci --prefix tts/);
+  assert.match(bin('drishyaforge', ['setup', '--dry-run']), /addon\.mjs install tts/);
   assert.doesNotMatch(bin('drishyaforge', ['setup', '--dry-run']), /^npm ci$/m);
   let doctor;
   try { doctor = bin('drishyaforge', ['doctor', '--json']); } catch (error) { doctor = error.stdout; } // exit 1: something is not ready
@@ -93,8 +93,13 @@ for (const name of ${JSON.stringify(modules)}) await import(pathToFileURL(proces
   assert.throws(() => node([path.join(installed, 'tts', 'narrate.mjs')], {stdio: 'pipe'}), /Give the episode\.json file/);
 
   step('the MCP server, with its own dependencies');
-  assert.throws(() => bin('drishyaforge-mcp', [], {input: '', stdio: 'pipe'}), /npm ci --ignore-scripts --prefix/);
-  npm('ci --ignore-scripts --no-audit --no-fund --prefer-offline --prefix mcp', installed);
+  assert.throws(() => bin('drishyaforge-mcp', [], {input: '', stdio: 'pipe'}), /setup --addon mcp/);
+  env.npm_config_prefer_offline = 'true';
+  bin('drishyaforge', ['setup', '--addon', 'mcp']);
+  // Reinstalling the package, as an upgrade does, keeps the add-on: it is beside the work, not inside the package.
+  npm(`install --no-audit --no-fund --prefer-offline "${path.join(dir, filename)}"`, project);
+  rmSync(path.join(installed, 'mcp', 'node_modules'), {recursive: true, force: true});
+  assert.ok(existsSync(path.join(project, 'drishyaforge-workspace', 'addons', 'mcp', 'node_modules')));
   const messages = [
     {jsonrpc: '2.0', id: 1, method: 'initialize', params: {protocolVersion: '2025-06-18', capabilities: {}, clientInfo: {name: 'smoke', version: '1'}}},
     {jsonrpc: '2.0', method: 'notifications/initialized'},

@@ -68,6 +68,7 @@
   "scripts": {
     "setup": "node scripts/setup.mjs",
     "doctor": "node scripts/doctor.mjs",
+    "bench": "node scripts/bench/timeline-bench.mjs",
     "new": "node scripts/new-episode.mjs",
     "history": "node scripts/history.mjs",
     "validate": "node scripts/validate.mjs",

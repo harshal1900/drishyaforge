@@ -16,6 +16,18 @@ jobs:
       - uses: actions/setup-node@v4
         with: {node-version: 22.18.0}
       - run: node test/install-smoke.mjs
+  container: # builds the image the devcontainer and cloud use, from the lockfiles; publishes and renders nothing
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build (the build ends with the doctor)
+        run: docker build -f integrations/cloud/Dockerfile -t drishyaforge:ci .
+      - name: Runs as an ordinary user and is ready
+        run: |
+          test "$(docker run --rm drishyaforge:ci id -u)" != 0
+          docker run --rm drishyaforge:ci node scripts/doctor.mjs
+          docker run --rm drishyaforge:ci node engine/cli.mjs capabilities > /dev/null
   lightweight:
     strategy:
       fail-fast: false

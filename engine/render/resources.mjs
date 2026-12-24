@@ -1,11 +1,35 @@
 // How many frames are drawn at once when the person has not said, and where a render's time went.
 import {execFile} from 'node:child_process';
 import {readdirSync, readFileSync} from 'node:fs';
-import {availableParallelism, totalmem} from 'node:os';
+import {availableParallelism, cpus, totalmem} from 'node:os';
+import {freeBytes} from '../limits.mjs';
 
 const GB = 2 ** 30;
+/** The memory this process may use: a container's limit where there is one, which the machine's total ignores. */
+export const memoryLimit = ({total = totalmem(), limit = process.constrainedMemory?.()} = {}) => (limit > 0 && limit < total ? limit : total);
+
+/** What a measurement was made on. */
+export const hostInfo = () => ({
+  platform: process.platform, arch: process.arch, node: process.versions.node,
+  cpus: availableParallelism(), cpuModel: cpus()[0]?.model?.trim() ?? null, memoryBytes: memoryLimit(),
+});
+
+/**
+ * Watches the whole machine until stop(): the least memory available and the least free space on the disk holding
+ * `dir`. A figure the system cannot give is null.
+ */
+export const hostMeter = ({dir, intervalMs = 1000, available = () => process.availableMemory?.() ?? null, free = freeBytes} = {}) => {
+  const lowest = (a, b) => (b === null ? a : a === null ? b : Math.min(a, b));
+  let memory = null, disk = null;
+  const sample = () => { memory = lowest(memory, available()); if (dir) disk = lowest(disk, free(dir)); };
+  sample();
+  const timer = setInterval(sample, intervalMs);
+  timer.unref?.();
+  return {sample, stop: () => { clearInterval(timer); sample(); return {minAvailableMemoryBytes: memory, minFreeDiskBytes: disk}; }};
+};
+
 /** Half the processors, and one browser tab per 1.5 GB of memory beyond 2 GB left for everything else. */
-export const defaultConcurrency = ({cpus = availableParallelism(), memory = totalmem()} = {}) =>
+export const defaultConcurrency = ({cpus = availableParallelism(), memory = memoryLimit()} = {}) =>
   Math.max(1, Math.min(Math.ceil(cpus / 2), Math.floor((memory - 2 * GB) / (1.5 * GB))));
 
 /** Adds up milliseconds by stage. */

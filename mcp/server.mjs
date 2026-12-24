@@ -2,13 +2,10 @@
 // DrishyaForge over MCP, on stdio only: no port is opened. Usage: node mcp/server.mjs
 import {mkdirSync, realpathSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
-import {Server} from '@modelcontextprotocol/sdk/server/index.js';
-import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js';
-import {CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError} from '@modelcontextprotocol/sdk/types.js';
-import {z} from 'zod';
 import {sweepAtStart} from '../engine/recovery.mjs';
 import {createEngine, EngineError} from '../engine/index.mjs';
 import {redact} from '../scripts/lib/jobs.mjs';
+import {CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError, Server, StdioServerTransport, z} from './deps.mjs';
 import {importRoots} from './files.mjs';
 import {loadModule} from './modules.mjs';
 import {DATA_NOTE, TOOLS} from './tools.mjs';

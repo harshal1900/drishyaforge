@@ -1,7 +1,7 @@
 // One small typed tool per engine operation. No engine logic lives here, and there is deliberately no tool that
 // approves anything: approval is a person's act (engine/cli.mjs in their terminal, or an application built on the API).
 import {setTimeout as delay} from 'node:timers/promises';
-import {z} from 'zod';
+import {z} from './deps.mjs';
 import {emptyDocument, EngineError, FORMATS, ID, validateDocument} from '../engine/schema.mjs';
 import {FINISHED} from '../engine/jobs.mjs';
 import {canvasSize, outputSettings} from '../engine/output.mjs';

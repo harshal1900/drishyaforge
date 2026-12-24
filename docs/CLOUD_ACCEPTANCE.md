@@ -12,26 +12,26 @@ node integrations/tooling/validate-packages.mjs
 node integrations/tooling/package-plugins.mjs
 ```
 
-`--check-only` is the default in Codespaces and prints paths plus validation without installing packages. `--install` runs `npm ci` and `npm ci --ignore-scripts --prefix mcp` only; it does not download voice weights or a browser. `df-cloud-doctor.sh` checks Node 22.18+, git, engine/MCP entry points, dependencies, workspace writability, `.githooks` presence, plugin manifests and optional Docker/voice; it exits non-zero on required misses.
+`df-cloud-setup.sh` alone (`--check-only`) prints paths and validation without installing. `--install` runs `npm ci` and installs the MCP add-on from its lockfile; it does not download voice weights or a browser. `df-cloud-doctor.sh` checks Node 22.18+, git, engine/MCP entry points, dependencies, workspace writability, `.githooks` presence, plugin manifests and optional Docker/voice; it exits non-zero on required misses. `npm run doctor` is the full readiness report, and `npm run doctor -- --hosted` the one for [serving other people](HOSTED_READINESS.md).
 
 ## GitHub Codespaces and development container
 
-`.devcontainer/devcontainer.json` builds `integrations/cloud/Dockerfile` (Node 22 bookworm slim with headless Chromium libraries, `git`, `zip`/`unzip`, non-root user `dev`). `DRISHYAFORGE_WORKSPACE` defaults to `/workspaces/.drishyaforge`, outside the checked-out repo but inside the persistent `/workspaces` area; the npm cache uses a named Docker volume. Port 4317 (REST API) is forwarded. `postCreateCommand` runs the check-only setup.
+`.devcontainer/devcontainer.json` builds the `base` stage of `integrations/cloud/Dockerfile` (a Node image pinned by version and digest, headless Chromium libraries and fonts, non-root user `dev`). `postCreateCommand` installs from the lockfiles and runs the doctor. `DRISHYAFORGE_WORKSPACE` is `/workspaces/.drishyaforge`, outside the repository but in the persistent `/workspaces` area; the npm cache uses a named Docker volume. Port 4317 (REST API) is forwarded.
 
 In Codespaces, download results with `gh codespace cp` from `/workspaces/.drishyaforge/outputs/` and `integrations/dist/`. To run full acceptance, approve `npm run setup` explicitly inside the Codespace; it is not automatic.
 
-Standalone container use: build the Dockerfile, mount a checkout at `/workspaces/drishyaforge` and a persistent workspace at `/workspaces/.drishyaforge`.
+Standalone container: `docker build -f integrations/cloud/Dockerfile -t drishyaforge .` copies the repository in, installs from the lockfiles and ends with the doctor; add `--build-arg WITH_BROWSER=1` before rendering and `--build-arg WITH_CLAMAV=1` for the scanner. CI builds the default image on every push and checks that it runs as an ordinary user. Nothing is published to a registry.
 
 ## Google Colab and Kaggle notebooks
 
-`integrations/cloud/colab/drishyaforge_acceptance.ipynb` and `integrations/cloud/kaggle/drishyaforge_acceptance.ipynb` clone a configurable `DRISHYAFORGE_REF` (default `main`; pin a reviewed commit for acceptance), run lightweight setup, diagnostics, package validation and deterministic packaging, and archive `integrations/dist/` plus any existing outputs.
+`integrations/cloud/colab/drishyaforge_acceptance.ipynb` and `integrations/cloud/kaggle/drishyaforge_acceptance.ipynb` clone a configurable `DRISHYAFORGE_REF` (default `main`; pin a reviewed commit for acceptance), install from the lockfiles, run the doctor, validate and package the plugins, and archive `integrations/dist/` plus any outputs. Acceptance scenarios (`RUN_SCENARIOS`, written to `outputs/acceptance/results.json`) and benchmarks (`RUN_BENCHMARK`) are behind switches that start off.
 
 - Colab: `USE_DRIVE = False` uses `/content/drishyaforge-workspace` (session-scoped); `True` mounts Drive at `/content/drive/MyDrive/drishyaforge-workspace` for cache persistence. Downloads use `google.colab.files.download`.
 - Kaggle: `/kaggle/working` is saved as downloadable notebook output; `/kaggle/input` can supply acceptance media via `DRISHYAFORGE_IMPORT_ROOTS`.
 
 Both notebooks check for Node 22.18+ first (set `INSTALL_NODE = True` to install it) and have separate cells for installing the renderer, planning, preview, status and final render, each behind a flag that starts off. Final approval is typed by a person in a terminal; a cell cannot do it, so without a terminal stop at the preview.
 
-Neither notebook renders a video or downloads weights by default. Do not put secrets in notebook cells or share a notebook containing them.
+As shipped, neither notebook renders a video or downloads weights. Do not put secrets in notebook cells or share a notebook containing them.
 
 ## Manually triggered GitHub Actions workflow
 
@@ -60,9 +60,39 @@ Reading a repository is not the same as running it. A chat that can only browse 
 
 No such product has been tried with this repository. Free tiers have their own limits and terms; do not work around them.
 
+## Benchmarks
+
+```bash
+npm run bench                                        # plan only
+npm run bench -- --run --minutes 1,3,5,15            # renders: cloud only
+npm run bench -- --run --formats landscape,portrait --voice
+npm run bench -- compare baseline.json current.json  # exit 1 on a regression (more than 20 % worse)
+```
+
+Each length is rendered from nothing, again, after one changed line and after one changed shot, at 1080p. Results are written after every row to `outputs/bench/` with the commit, machine, stage times, processor time, peak memory, output and cache size, and the least free memory and disk seen. Child-process figures are sampled, so they are lower bounds. Compare only runs from the same kind of machine; `compare` says when they differ. The harness is tested with a fake renderer; no real benchmark has been run with it. Earlier figures for the episode renderer are in [LONGFORM_BENCHMARK.md](LONGFORM_BENCHMARK.md).
+
+## Checks to run
+
+One row per thing that only a real run can show. Add rows for new features under your area; write the result, commit and environment in the last column. Everything is NOT RUN until someone records it. The creative scenarios are in the [acceptance guide](ACCEPTANCE.md).
+
+### Installation, cloud and performance
+
+| Id | Check | Command or place | Must show | Result |
+| --- | --- | --- | --- | --- |
+| CL-01 | Clean install | [INSTALL.md](INSTALL.md) on Linux, macOS and Windows | doctor says ready; a preview renders | NOT RUN |
+| CL-02 | Codespace | create one from the commit | opens as `dev`, doctor ready, persistent workspace survives a rebuild | NOT RUN |
+| CL-03 | Container | `docker build --build-arg WITH_BROWSER=1`, then a preview | the headless browser starts and renders | NOT RUN |
+| CL-04 | Colab | notebook, switches one at a time | setup, doctor, fixture scenario, download | NOT RUN |
+| CL-05 | Kaggle | notebook, switches one at a time | the same, outputs in the Output tab | NOT RUN |
+| CL-06 | Add-on upgrade | install add-ons, upgrade the engine | add-ons still load; doctor names one that is behind; the capture browser installs | NOT RUN |
+| CL-07 | Voice add-on from the workspace | [VA-001.md](VA-001.md) after `setup --addon tts` | speech is produced and sounds right | NOT RUN |
+| CL-08 | Benchmarks | `npm run bench -- --run` on two machines | every row completes; a rerun compares without regressions | NOT RUN |
+| CL-09 | Hosted readiness | [HOSTED_READINESS.md](HOSTED_READINESS.md) with real ClamAV | passes when configured, fails with signatures removed; a real upload is scanned | NOT RUN |
+| CL-10 | Resource limits | a container with a memory limit | concurrency follows the limit; no out-of-memory kill | NOT RUN |
+
 ## Safety
 
 - Repository safety hooks in `.githooks/` are preserved; the container checks for them and never disables them.
 - No secrets, provider credentials or tokens are stored in manifests, notebooks or workflow files.
-- No workflow runs on `push` or `pull_request`.
+- No workflow that renders runs on `push` or `pull_request`; CI installs, tests and builds the container only.
 - Human approval still gates preview exports and publishing is disabled in the engine.

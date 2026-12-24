@@ -9,11 +9,11 @@ import {planSetup} from '../scripts/lib/setup-plan.mjs';
 import {ffmpegResult} from '../scripts/lib/studio.mjs';
 
 test('setup installs only what was asked for', () => {
-  assert.deepEqual(planSetup(), ['npm ci', 'npm ci --prefix tts', 'npx remotion browser ensure']);
+  assert.deepEqual(planSetup(), ['npm ci', 'node scripts/addon.mjs install tts', 'npx remotion browser ensure']);
   assert.deepEqual(planSetup(['--no-voice']), ['npm ci', 'npx remotion browser ensure']);
   assert.deepEqual(planSetup(['--light']), ['npm ci']);
-  assert.deepEqual(planSetup(['--light', '--mcp']), ['npm ci', 'npm ci --ignore-scripts --prefix mcp']);
-  assert.ok(planSetup(['--capture']).some((c) => c.includes('playwright install')));
+  assert.deepEqual(planSetup(['--light', '--mcp']), ['npm ci', 'node scripts/addon.mjs install mcp']);
+  assert.ok(planSetup(['--capture']).includes('node scripts/addon.mjs install capture'));
   assert.throws(() => planSetup(['--no-voise']), /unknown option/);
   assert.throws(() => planSetup(['--light', '--capture']), /opposite/);
 });

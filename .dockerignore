@@ -1,0 +1,20 @@
+# Keeps personal work, settings and installed packages out of the image.
+.git
+.claude
+**/node_modules
+workspace
+episodes
+history
+preferences
+outputs
+public
+out
+tts/models
+integrations/dist
+drishyaforge.local.json
+**/.env*
+publish/publish.json
+**/google-client*.json
+**/client_secret*.json
+**/live.json
+**/.DS_Store

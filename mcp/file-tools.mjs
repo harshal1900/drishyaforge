@@ -1,5 +1,5 @@
 // Remote-only tools that hand out signed links. They replace paths: a remote client never sees one.
-import {z} from 'zod';
+import {z} from './deps.mjs';
 import {uploadName} from '../api/http.mjs';
 import {MAX_TTL_SECONDS} from '../api/signed.mjs';
 import {EngineError, ID} from '../engine/schema.mjs';
