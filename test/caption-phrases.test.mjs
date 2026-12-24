@@ -63,6 +63,13 @@ test('without a take, or without stored phrases, a line is split by the legacy r
   assert.deepEqual(captionPhrases('One. Two?'), ['One.', 'Two?']);
 });
 
+test('subtitle times that cannot be used are dropped, and the episode still converts', async (t) => {
+  const {project} = await episode(t, {cues: [{text: PHRASES[0].text, start: 0}, PHRASES[1]]});
+  const {doc} = project();
+  assert.deepEqual(validateDocument(doc), []);
+  assert.deepEqual(captionCues(doc).map((c) => c.text), captionPhrases(LINE));
+});
+
 test('an ordinary line keeps one cue, and a reworded or re-recorded line drops old times', async (t) => {
   const {project, edit} = await episode(t);
   edit([{op: 'updateNarration', sceneId: 'a', lineId: 'a-n1', changes: {text: 'Something else entirely was said here instead, much later that day.'}}]);

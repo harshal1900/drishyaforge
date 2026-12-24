@@ -4,7 +4,7 @@ import {spawn} from 'node:child_process';
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import path from 'node:path';
-import {root, ws} from '../../scripts/lib/workspace.mjs';
+import {root, voiceModelDir, ws} from '../../scripts/lib/workspace.mjs';
 import {evenCanvas} from '../output.mjs';
 import {EngineError} from '../schema.mjs';
 import {bundleKey, prepareBundle} from './bundle.mjs';
@@ -97,7 +97,7 @@ export const synthesize = async ({spec, project, workDir, signal}) => {
   const specFile = path.join(workDir, 'episode.json'), projectFile = path.join(workDir, 'project.json');
   writeFileSync(specFile, JSON.stringify(spec, null, 2) + '\n');
   writeFileSync(projectFile, JSON.stringify(project, null, 2) + '\n');
-  await run(['tts/narrate.mjs', specFile, projectFile], {signal, code: 'TTS_FAILED', env: {...process.env, DRISHYAFORGE_WORKSPACE: workDir}});
+  await run(['tts/narrate.mjs', specFile, projectFile], {signal, code: 'TTS_FAILED', env: {...process.env, DRISHYAFORGE_MODELS: voiceModelDir(), DRISHYAFORGE_WORKSPACE: workDir}});
   const dir = path.join(workDir, 'cache/public/episodes', spec.episode, spec.take);
   return {dir, narration: JSON.parse(readFileSync(path.join(dir, 'narration.json'), 'utf8'))};
 };

@@ -6,6 +6,7 @@ import path from 'node:path';
 import {ws} from '../../scripts/lib/workspace.mjs';
 import {safeFetch} from '../assets/net.mjs';
 import {screeningFromEnv} from '../assets/screen.mjs';
+import {kokoroInstalled} from '../audio/voice.mjs';
 import {narrationEstimate} from '../render/narration.mjs';
 import {sourcePath} from '../render/preflight.mjs';
 import {EngineError} from '../schema.mjs';
@@ -130,7 +131,7 @@ export const createMediaService = ({env = process.env, dir, billing, fetch, asse
         voice: [...VOICE_IDS.map((id) => {
           const p = voiceFromEnv(id, env, {});
           return {id, configured: !!p, ...(p ? {remote: p.remote, model: p.model, deliveries: p.deliveries, priced: Number.isFinite(p.cost('x'))} : {})};
-        }), {id: 'kokoro', configured: true, remote: false, deliveries: ['conversational'], note: 'built-in local voice, used last'}],
+        }), {id: 'kokoro', configured: kokoroInstalled(), remote: false, deliveries: ['conversational'], note: 'built-in local voice, used last'}],
         voiceOrder: String(env.DRISHYAFORGE_VOICE_PROVIDERS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
         generation: GENERATOR_KINDS.map((kind) => {
           const a = generatorFromEnv(kind, env, {});

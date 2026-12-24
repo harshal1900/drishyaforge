@@ -33,6 +33,12 @@ export const workspaceDir = (env = process.env) => {
 export const ws = (p = '.') => path.resolve(workspaceDir(), p);
 /** Narration, sounds and copied pictures: everything the renderer reads. Safe to delete. */
 export const publicDir = () => ws('cache/public');
+/**
+ * The downloaded voice model (about 330 MB). A checkout keeps it in tts/models; an installed package keeps it with your
+ * work, where reinstalling or upgrading the package does not delete it. DRISHYAFORGE_MODELS names another folder.
+ */
+export const voiceModelDir = (env = process.env, {isInstalled = installed, engine = root} = {}) => (env.DRISHYAFORGE_MODELS ? path.resolve(env.DRISHYAFORGE_MODELS)
+  : isInstalled ? path.join(workspaceDir(env), 'models') : path.join(engine, 'tts', 'models'));
 /** Finished videos, subtitles, thumbnails and checkpoints of one episode. */
 export const outputDir = (id) => ws(`outputs/${id}`);
 

@@ -23,6 +23,12 @@ const MEDIA = {'.png': 'image', '.jpg': 'image', '.jpeg': 'image', '.webp': 'ima
 const round = (t) => Math.round(t * 1000) / 1000;
 const plain = (s) => String(s ?? '').replace(/\*\*/g, '').trim();
 const words = (s) => s.split(/\s+/).filter(Boolean).length;
+/** A take's subtitle times for the project, or none of them when one could not be used: the episode is still converted. */
+const recordedPhrases = (cues) => {
+  const all = Array.isArray(cues) ? cues : [];
+  const usable = all.every((c, i) => typeof c?.text === 'string' && Number.isFinite(c.start) && Number.isFinite(c.end) && c.end >= c.start && c.start >= (i ? all[i - 1].start : 0));
+  return usable ? all.map(({text, start, end}) => ({text, start, end})) : [];
+};
 const decibels = (gain) => Math.max(-60, Math.min(12, round(20 * Math.log10(Math.max(gain, 0.001)))));
 /** The settings of each story view that have an equivalent in the project engine; any other is reported. */
 const VIEWS = {headline: ['big', 'sub', 'small'], tree: ['rows', 'note'], compare: ['sides'], map: ['nodes', 'messages', 'active', 'banner', 'code', 'note'],
@@ -130,7 +136,7 @@ export const readEpisode = (folder, {sounds: cache = publicDir(), look = 'legacy
     const say = linesOf(scene), found = recorded[scene.id] ?? [];
     const usable = say.length && found.length === say.length && found.every((t, i) => t.say === say[i].say && t.seconds > 0 && /^[\w.-]+\.wav$/.test(t.file) && inside(takeDir, t.file));
     if (found.length && !usable) note(`recorded narration of scene "${scene.id}" does not match its words, so it is not carried over`);
-    return [scene.id, usable ? found.map((t) => ({...t, recorded: true, phrases: (t.cues ?? []).map(({text, start, end}) => ({text, start, end})), cues: t.cues ?? [{text: t.say, start: 0, end: t.seconds}]}))
+    return [scene.id, usable ? found.map((t) => ({...t, recorded: true, phrases: recordedPhrases(t.cues), cues: t.cues ?? [{text: t.say, start: 0, end: t.seconds}]}))
       : say.map((line) => {
         const seconds = Math.max(0.6, words(line.say) / (WORDS_PER_SECOND * speedOf(line.who)));
         return {say: line.say, file: '', seconds, phrases: [], cues: [{text: line.say, start: 0, end: seconds}]};

@@ -4,7 +4,7 @@
 import {createHash} from 'node:crypto';
 import {existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
-import {publicDir, root} from '../scripts/lib/workspace.mjs';
+import {publicDir, root, voiceModelDir} from '../scripts/lib/workspace.mjs';
 import {source} from '../engine/ts.mjs';
 
 const {withSpokenLines} = await source('studio/dialogue.ts');
@@ -93,7 +93,7 @@ const load = async () => {
   if (silent) return {generate: async (text) => quietTake(text)};
   const {env} = await import('@huggingface/transformers');
   const {KokoroTTS} = await import('kokoro-js');
-  env.cacheDir = path('tts/models/');
+  env.cacheDir = `${voiceModelDir()}/`;
   const model = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {dtype: 'fp32', device: 'cpu'});
   for (const v of [config.voice, ...Object.values(spec.cast ?? {}).map((c) => c.voice)]) if (!(v in model.voices)) throw new Error(`Unknown voice: ${v}`);
   return model;

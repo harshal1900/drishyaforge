@@ -8,6 +8,12 @@ export const SETUP_FLAGS = {
   '--help': 'show this list',
 };
 
+/**
+ * Remotion keeps its browser beside the package.json of the folder it is run from. An installed engine renders from the
+ * consuming project, so the browser is fetched there, where upgrading the engine does not delete it.
+ */
+export const commandFolder = (command, {installed, root, project}) => (installed && command.endsWith(' browser ensure') ? project : root);
+
 /** `installed`: the engine is a dependency of another project, which has installed its own packages already. */
 export const planSetup = (flags = [], {installed = false, remotionCli} = {}) => {
   const unknown = flags.find((f) => !Object.hasOwn(SETUP_FLAGS, f));

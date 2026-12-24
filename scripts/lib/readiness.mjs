@@ -3,7 +3,7 @@ import {accessSync, constants, existsSync, readFileSync, statfsSync} from 'node:
 import os from 'node:os';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {root, workspaceDir} from './workspace.mjs';
+import {root, voiceModelDir, workspaceDir} from './workspace.mjs';
 
 /** VA-001: the first patched releases of the voice add-on's two affected libraries. */
 export const VOICE_FLOORS = {sharp: '0.35.6', tar: '8.0.2'};
@@ -80,7 +80,10 @@ export const readiness = async ({repo = root, env = process.env, ffmpeg, nodeVer
     });
     need('voice', 'voice add-on advisories', !old.length, old.length ? `vulnerable versions installed: ${old.join(', ')}` : 'installed versions are patched; runtime compatibility unverified', 'npm ci --prefix tts');
   }
-  optional('voice', 'voice model', existsSync(at('tts/models')), existsSync(at('tts/models')) ? 'downloaded' : 'about 330 MB, downloads on the first narrated video');
+  await attempt('voice', 'voice model', () => {
+    const models = voiceModelDir(env, {isInstalled: hoisted, engine: repo});
+    optional('voice', 'voice model', existsSync(models), existsSync(models) ? 'downloaded' : 'about 330 MB, downloads on the first narrated video');
+  });
   optional('engine', 'browser capture', !!version('capture/node_modules/playwright'), version('capture/node_modules/playwright') ? 'installed' : 'not installed', 'npm run setup -- --capture');
 
   await attempt('providers', 'outside services', async () => {
@@ -88,7 +91,8 @@ export const readiness = async ({repo = root, env = process.env, ffmpeg, nodeVer
     const status = createMediaService({env, dir: path.join(workspaceDir(env), 'providers')}).status();
     add('providers', 'paid and remote use', 'ok', status.consent ? 'consent is set: configured services may be used within the limits' : 'consent is not set, so nothing is sent');
     for (const kind of ['stock', 'voice']) {
-      const ready = status[kind].filter((p) => p.configured).map((p) => p.id);
+      // The built-in voice counts only where its add-on is installed.
+      const ready = status[kind].filter((p) => (p.id === 'kokoro' ? !!voice : p.configured)).map((p) => p.id);
       optional('providers', `${kind} services`, ready.length > 0, ready.join(', ') || 'none configured', 'see docs/PROVIDERS.md');
     }
   });
