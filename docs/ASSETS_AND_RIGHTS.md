@@ -62,7 +62,7 @@ An upload must have an accepted extension, a declared content type that is absen
 
 `DRISHYAFORGE_SCAN=clamav` checks imports with a `clamscan` you already have (on `PATH`, or `DRISHYAFORGE_CLAMSCAN`); without one they are not scanned. `strict` refuses every import that `clamscan` has not reported clean, including when it is absent or fails, and files over 2 GB. The provider status reports which of these is in force. A `deps.scan` of your own replaces it. Nothing is installed or updated, and this has not been run against a real ClamAV.
 
-Fonts are parsed at import (restricted embedding is refused), and a `.json` sprite atlas must fit an image already in the project. A refused file is kept in the project's `quarantine/` folder (at most 20 files, 512 MB), listed by `df quarantine`. Uploads for remote or hosted clients are refused unless a scanner clears them, whatever `DRISHYAFORGE_SCAN` says.
+Fonts are parsed at import (restricted embedding is refused), and a `.json` sprite atlas must fit an image already in the project. A refused file is kept in the project's `quarantine/` folder (at most 20 files, 512 MB), listed by `df quarantine`. Uploads for remote or hosted clients are refused unless a scanner clears them, whatever `DRISHYAFORGE_SCAN` says. `df quarantine <project>` lists what is kept; a person can inspect one (`--inspect <id>`), delete (`--purge [id]`) or release it (`--release <id> rights.json`, only when a malware scanner is there and the whole import passes again).
 
 ## SVG
 

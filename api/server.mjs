@@ -11,6 +11,7 @@ import {createEngine} from '../engine/index.mjs';
 import {redactCosts} from '../engine/costs.mjs';
 import {EngineError} from '../engine/schema.mjs';
 import {handleApi} from './api.mjs';
+import {createAudit} from './audit.mjs';
 import {drain, fail, SECURITY_HEADERS, sendJson} from './http.mjs';
 import {defaultModules} from './modules.mjs';
 
@@ -63,6 +64,7 @@ export const configure = async (env = process.env, {hosted} = {}) => {
 export const createApiServer = (config, {engine, modules = defaultModules(), uiDir, extension, webhook} = {}) => {
   const {hosted, limits, csrfKey} = config;
   const localEngine = hosted ? null : engine ?? createEngine();
+  const audit = hosted?.audit ?? createAudit();
   const sign = (...parts) => createHmac('sha256', csrfKey).update(parts.join('\0')).digest('base64url');
 
   const server = createServer(async (req, res) => {
@@ -112,6 +114,8 @@ export const createApiServer = (config, {engine, modules = defaultModules(), uiD
       // Who may see provider costs is the server's configuration alone. A tenant's own "admin" role is not enough.
       const costAdmin = !hosted || await Promise.resolve().then(() => hosted.isCostAdmin?.(user)).catch(() => false) === true;
       if (!costAdmin) res.redact = redactCosts;
+      // Who may manage refused files is also the server's configuration alone; by default nobody.
+      const quarantineAdmin = !hosted || await Promise.resolve().then(() => hosted.isQuarantineAdmin?.(user)).catch(() => false) === true;
       if (!sid) {
         if (url.pathname !== '/api/v1/session' || req.method !== 'GET') fail('FORBIDDEN', 'reload the page to start a session');
         issue();
@@ -137,7 +141,7 @@ export const createApiServer = (config, {engine, modules = defaultModules(), uiD
       }
       await handleApi({
         req, res, url, user, csrf, canWrite, modules, limits, env: config.env, mode: config.mode, hosted: !!hosted,
-        engine: tenantEngine, costsHidden: !costAdmin, credits: hosted?.credits, entitlements: hosted?.entitlements, startWorkers: hosted?.startWorkers !== false,
+        engine: tenantEngine, quarantineAdmin, audit, costsHidden: !costAdmin, credits: hosted?.credits, entitlements: hosted?.entitlements, startWorkers: hosted?.startWorkers !== false,
         recordDownload: hosted?.recordDownload, billingFor: hosted?.billingFor,
         plan: hosted?.plan && ((projectId, request, options) => hosted.plan(user.tenantId, projectId, request, options)),
       });

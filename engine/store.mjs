@@ -1,16 +1,18 @@
 // Projects on disk: immutable sources, one file per revision, and approvals bound to a revision's content hash.
 //   <dir>/<projectId>/meta.json, revisions/000001.json, approvals.json, sources/, jobs/, exports/
 import {createHash, randomBytes} from 'node:crypto';
-import {chmodSync, constants, copyFileSync, createReadStream, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
+import {chmodSync, copyFileSync, createReadStream, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {checkAtlas, checkFont} from './assets/data.mjs';
-import {quarantine, QUARANTINE_CODES} from './assets/quarantine.mjs';
+import {quarantine, QUARANTINE_CODES, QUARANTINE_LIMITS} from './assets/quarantine.mjs';
 import {screeningFromEnv} from './assets/screen.mjs';
 import {sanitizeSvg, SVG_LIMITS} from './assets/svg.mjs';
 import {approvalBinding, approvalMatches} from './contracts.mjs';
 import {outputSettings} from './output.mjs';
 import {assertValid, emptyDocument, EngineError, FORMATS, ID, SCHEMA_VERSION} from './schema.mjs';
 import {applyOps, diffDocuments} from './ops.mjs';
+import {copyExactly} from './quota.mjs';
+import {acquireSync} from './render/lock.mjs';
 import {normalizeRights, tightenRights} from './assets/rights.mjs';
 
 const now = () => new Date().toISOString();
@@ -133,9 +135,20 @@ export const openStore = (dir) => {
       const source = revision(id);
       const copy = store.create({name: name ?? `${meta(id).name} copy`});
       const from = path.join(folder(id), 'sources');
-      if (existsSync(from)) {
-        mkdirSync(path.join(folder(copy.id), 'sources'), {recursive: true});
-        for (const file of readdirSync(from)) copyFileSync(path.join(from, file), path.join(folder(copy.id), 'sources', file));
+      try {
+        if (existsSync(from)) {
+          const to = path.join(folder(copy.id), 'sources');
+          mkdirSync(to, {recursive: true});
+          // Copied under a partial name, so a killed copy leaves nothing that passes for a source.
+          for (const file of readdirSync(from).filter((f) => !f.includes('.partial'))) {
+            const partial = path.join(to, `${file}.${process.pid}-${randomBytes(3).toString('hex')}.partial${path.extname(file)}`);
+            copyFileSync(path.join(from, file), partial);
+            renameSync(partial, path.join(to, file));
+          }
+        }
+      } catch (error) {
+        rmSync(folder(copy.id), {recursive: true, force: true});
+        throw error;
       }
       commit(copy.id, source.doc, {baseRevision: 1, summary: `Duplicated from ${id}`});
       return store.get(copy.id);
@@ -222,8 +235,10 @@ export const openStore = (dir) => {
     /**
      * Copies a file into the project as an immutable source. The original is only read.
      * `inspect` returns media facts and rejects broken or unsupported files (engine/media).
+     * `admit(bytes, paths)` holds room for the copy and answers the function that lets it go.
+     * `keepRefused: false` does not quarantine a refused file (it is one that is already there).
      */
-    async importAsset(id, file, {rights, inspect, scan, origin = 'supplied', maxBytes = 4 * 1024 ** 3, requireScanner = false, admit, name = path.basename(path.resolve(file))} = {}) {
+    async importAsset(id, file, {rights, inspect, scan, origin = 'supplied', maxBytes = 4 * 1024 ** 3, requireScanner = false, admit, keepRefused = true, name = path.basename(path.resolve(file))} = {}) {
       const source = path.resolve(file);
       const stat = existsSync(source) ? lstatSync(source) : null;
       if (!stat?.isFile()) throw new EngineError('BAD_SOURCE', 'the source must be a regular file (not a link or folder)');
@@ -232,17 +247,27 @@ export const openStore = (dir) => {
       if (!/^\.[a-z0-9]{1,5}$/.test(extension)) throw new EngineError('BAD_SOURCE', 'the source needs a simple file extension');
       // An SVG is stored only as the cleaner rewrites it; its hash and size are those of the stored file.
       if (extension === '.svg' && stat.size > SVG_LIMITS.bytes) throw new EngineError('BAD_SOURCE', 'the SVG file is too large');
+      /** A refused file is kept for a person, within the quota: with no room only the refusal is recorded. */
+      const refused = (from, error, copy) => {
+        if (!keepRefused || !QUARANTINE_CODES.includes(error.code)) return;
+        let release, record = false;
+        try { if (copy) release = admit?.(stat.size, []); } catch (full) { if (!['QUOTA_EXCEEDED', 'DISK_FULL'].includes(full.code)) throw full; record = true; }
+        try { quarantine(folder(id), from, {name, error, origin, copy}, record ? {...QUARANTINE_LIMITS, bytes: 0} : undefined); } finally { release?.(); }
+      };
       let cleaned = null;
       try {
         if (extension === '.svg') cleaned = sanitizeSvg(readFileSync(source)).data;
       } catch (error) {
-        if (QUARANTINE_CODES.includes(error.code)) quarantine(folder(id), source, {name, error, origin, copy: true});
+        meta(id);
+        refused(source, error, true);
         throw error;
       }
       const digest = cleaned ? createHash('sha256').update(cleaned).digest('hex') : await hashFile(source);
-      const current = revision(id);
-      const known = current.doc.assets.find((a) => a.sha256 === digest);
-      if (known) {
+      /** The answer when the project already has these bytes, or null. */
+      const reuse = () => {
+        const current = revision(id);
+        const known = current.doc.assets.find((a) => a.sha256 === digest);
+        if (!known) return null;
         // The same bytes declared again with stricter terms must not inherit the looser record. Nothing is relaxed.
         const tightened = tightenRights(known.rights, rights === undefined ? undefined : normalizeRights(rights));
         if (!tightened) return {asset: known, project: store.get(id), reused: true};
@@ -251,39 +276,61 @@ export const openStore = (dir) => {
         asset.rights = tightened;
         commit(id, doc, {baseRevision: current.revision, summary: `Recorded stricter rights of ${asset.name ?? asset.id}`});
         return {asset, project: store.get(id), reused: true};
-      }
-      admit?.(cleaned?.length ?? stat.size);
+      };
+      const already = reuse();
+      if (already) return already;
+      const size = cleaned?.length ?? stat.size;
       const relative = `sources/${digest.slice(0, 16)}${extension}`;
       const target = path.join(folder(id), relative);
-      mkdirSync(path.dirname(target), {recursive: true});
-      if (!existsSync(target)) {
+      // Checked under a partial name: a killed import leaves nothing that passes for a source.
+      const partial = path.join(folder(id), 'sources', `${digest.slice(0, 16)}.${process.pid}-${randomBytes(3).toString('hex')}.partial${extension}`);
+      const release = admit?.(size, [partial, target]);
+      try {
+        mkdirSync(path.dirname(target), {recursive: true});
+        if (cleaned) writeFileSync(partial, cleaned, {flag: 'wx'});
+        else copyExactly(source, partial, size);
+        const doc = revision(id).doc;
+        let facts;
         try {
-          if (cleaned) writeFileSync(target, cleaned, {flag: 'wx'});
-          else copyFileSync(source, target, constants.COPYFILE_EXCL);
+          facts = checkData(partial, await inspect(partial), doc);
+          // A caller's own check replaces the configured one.
+          const check = scan ?? screeningFromEnv(process.env, {remote: requireScanner}).scan;
+          if (check) await screen(check, partial, {projectId: id, name, kind: facts.kind, origin});
         } catch (error) {
-          // Half a file would count against the quota and be taken for the whole one by the next try.
-          if (error.code !== 'EEXIST') rmSync(target, {force: true});
+          refused(partial, error, false);
           throw error;
         }
+        // One import of a project is saved at a time, so two of the same bytes cannot remove each other's file.
+        const unlock = acquireSync(folder(id), 'import');
+        try {
+          const meanwhile = reuse();
+          if (meanwhile) return meanwhile;
+          // A file of another size is what an import killed before it was saved left behind.
+          const created = lstatSync(target, {throwIfNoEntry: false})?.size !== size;
+          if (created) {
+            rmSync(target, {force: true});
+            renameSync(partial, target);
+            chmodSync(target, 0o444);
+          }
+          const asset = {
+            id: `a-${digest.slice(0, 12)}`, ...facts, file: relative, sha256: digest, bytes: size, origin,
+            name: name.slice(0, 120), importedAt: now(), rights: normalizeRights(rights),
+          };
+          const current = revision(id);
+          try {
+            commit(id, applyOps(current.doc, [{op: 'addAsset', asset}]), {baseRevision: current.revision, summary: `Imported ${asset.name}`});
+          } catch (error) {
+            if (created) rmSync(target, {force: true});
+            throw error;
+          }
+          return {asset, project: store.get(id), reused: false};
+        } finally {
+          unlock();
+        }
+      } finally {
+        rmSync(partial, {force: true});
+        release?.();
       }
-      let facts;
-      try {
-        facts = checkData(target, await inspect(target), current.doc);
-        // A caller's own check replaces the configured one.
-        const check = scan ?? screeningFromEnv(process.env, {remote: requireScanner}).scan;
-        if (check) await screen(check, target, {projectId: id, name, kind: facts.kind, origin});
-      } catch (error) {
-        if (QUARANTINE_CODES.includes(error.code)) quarantine(folder(id), target, {name, error, origin});
-        rmSync(target, {force: true});
-        throw error;
-      }
-      chmodSync(target, 0o444);
-      const asset = {
-        id: `a-${digest.slice(0, 12)}`, ...facts, file: relative, sha256: digest, bytes: cleaned?.length ?? stat.size, origin,
-        name: name.slice(0, 120), importedAt: now(), rights: normalizeRights(rights),
-      };
-      commit(id, applyOps(current.doc, [{op: 'addAsset', asset}]), {baseRevision: current.revision, summary: `Imported ${asset.name}`});
-      return {asset, project: store.get(id), reused: false};
     },
   };
   return store;

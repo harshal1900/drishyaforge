@@ -15,6 +15,23 @@ export const editorialRoutes = ({route, body, P, shape, proposal}) => {
   /** A planner's answer with what its operations would change, in the form every other proposal takes. */
   const shown = (ctx, id, result) => (result.ops?.length ? {...result, ...proposal(ctx, id, result.ops), baseRevision: result.baseRevision} : result);
 
+  /** Hosted: allowed only to a quarantine administrator, and every attempt is logged. */
+  const administered = async (ctx, action, projectId, entry, work) => {
+    if (!ctx.hosted) return work();
+    const event = {action, tenant: ctx.user.tenantId, subject: ctx.user.userId, projectId, entry};
+    if (!ctx.quarantineAdmin) {
+      ctx.audit({...event, outcome: 'denied'});
+      fail('FORBIDDEN', 'quarantined files are managed by an administrator of this service');
+    }
+    let result;
+    try { result = await work(); } catch (error) {
+      ctx.audit({...event, outcome: 'error', reason: error.code ?? 'INTERNAL'});
+      throw error;
+    }
+    ctx.audit({...event, outcome: 'ok'});
+    return result;
+  };
+
   return [
     route('POST', `projects/${P}/asset-plan`, async (ctx, id) => {
       const {needs, intent} = await body(ctx, {needs: 'array', 'intent?': 'object'});
@@ -27,7 +44,16 @@ export const editorialRoutes = ({route, body, P, shape, proposal}) => {
       const {file, ...shown} = asset;
       return {asset: shown, revision: project.revision, reused};
     }),
-    route('GET', `projects/${P}/quarantine`, (ctx, id) => ctx.engine.listQuarantine(id)),
+    // Refused files are for whoever runs the installation: in hosted mode an account the server names, and no other.
+    route('GET', `projects/${P}/quarantine`, (ctx, id) => administered(ctx, 'quarantine_list', id, undefined, () => ctx.engine.listQuarantine(id))),
+    route('GET', `projects/${P}/quarantine/${P}`, (ctx, id, entry) => administered(ctx, 'quarantine_inspect', id, entry, () => ctx.engine.inspectQuarantine(id, entry))),
+    route('POST', `projects/${P}/quarantine/purge`, async (ctx, id) => {
+      const {entry, confirm} = await body(ctx, {'entry?': 'string', confirm: 'boolean'});
+      return administered(ctx, 'quarantine_purge', id, entry, () => {
+        if (confirm !== true) fail('BAD_REQUEST', 'confirm that the files are to be deleted');
+        return ctx.engine.purgeQuarantine(id, {entry, by: String(ctx.user.userId)});
+      });
+    }),
     route('GET', `projects/${P}/deliverable`, (ctx, id) => ctx.engine.deliverableReport(id, {use: ctx.url.searchParams.get('use') ?? undefined, modify: ctx.url.searchParams.get('modify') !== '0'})),
     route('POST', `projects/${P}/assets/${P}/confirmations`, async (ctx, id, assetId) => {
       const input = await body(ctx, {use: 'string', accepts: 'array', note: 'string', 'permission?': 'string', 'by?': 'string', confirm: 'boolean'});

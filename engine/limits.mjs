@@ -1,5 +1,5 @@
 // What one installation lets renders and uploads use: renders at once across workers, free disk, and bytes per
-// project and per tenant. A tenant is one engine's projects folder. An unset limit does not apply.
+// project and per tenant (enforced by quota.mjs). A tenant is one engine's projects folder. An unset limit does not apply.
 import {lstatSync, readdirSync, statfsSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -32,18 +32,6 @@ export const folderBytes = (dir) => {
 export const isInside = (dir, file) => {
   const relative = path.relative(path.resolve(dir), path.resolve(file));
   return relative !== '' && relative !== '..' && !relative.startsWith(`..${path.sep}`) && !path.isAbsolute(relative);
-};
-
-/**
- * Refuses when `adding` more bytes would not fit, or when a full quota leaves no room for anything new. A `temporary`
- * file is the one being added and will be removed, so where it already lies in a folder it is counted once.
- */
-export const checkQuota = ({limits, tenantDir, projectDir, adding = 0, temporary}) => {
-  for (const [scope, dir, limit] of [['project', projectDir, limits.projectBytes], ['tenant', tenantDir, limits.tenantBytes]]) {
-    if (!limit || !dir) continue;
-    const used = folderBytes(dir) - (temporary && isInside(dir, temporary) ? lstatSync(temporary).size : 0);
-    if (used >= limit || used + adding > limit) throw new EngineError('QUOTA_EXCEEDED', `the ${scope} storage quota of ${limit} bytes is full (${used} used); remove old exports or projects`);
-  }
 };
 
 /** Bytes this user may still write on the disk holding `dir`, or null where the system cannot say. */

@@ -1,10 +1,11 @@
 // A lock between renders on one machine. Each contender writes a file of its own name, then looks at the others, so
 // clearing a dead holder's file can never remove a live holder's.
 import {randomBytes} from 'node:crypto';
-import {mkdirSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
+import {mkdirSync, readdirSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
+import {alive, ownedBy, writtenAt} from '../owner.mjs';
 
-export const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
+export {alive};
 
 const contend = (dir, name) => {
   mkdirSync(dir, {recursive: true});
@@ -13,7 +14,10 @@ const contend = (dir, name) => {
   const held = () => readdirSync(dir).some((other) => {
     const pid = other !== mine && other.startsWith(`${name}.`) && /\.(\d+)-[0-9a-f]{8}\.lock$/.exec(other)?.[1];
     if (!pid) return false;
-    if (alive(Number(pid))) return true;
+    const seen = statSync(path.join(dir, other), {throwIfNoEntry: false});
+    if (!seen) return false;
+    // Not merely a live process id: one given to another program since the lock was written holds nothing.
+    if (ownedBy(Number(pid), writtenAt(seen))) return true;
     rmSync(path.join(dir, other), {force: true});
     return false;
   });

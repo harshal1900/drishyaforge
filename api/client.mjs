@@ -55,6 +55,8 @@ export const OPERATIONS = {
   getCredits: ['GET', 'credits'],
   addFromCatalog: ['POST', 'projects/:id/catalog'],
   listQuarantine: ['GET', 'projects/:id/quarantine'],
+  inspectQuarantine: ['GET', 'projects/:id/quarantine/:entry'],
+  purgeQuarantine: ['POST', 'projects/:id/quarantine/purge'],
   listVoiceConsents: ['GET', 'projects/:id/voice-consents'],
   recordVoiceConsent: ['POST', 'projects/:id/voice-consents'],
   deliverableReport: ['GET', 'projects/:id/deliverable'],

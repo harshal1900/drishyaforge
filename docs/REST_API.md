@@ -254,7 +254,13 @@ createApiServer(config, {uiDir, extension}).listen(config.port, config.host);
 | `plan(tenantId, projectId, request, {consent, context})` | optional; replaces the built-in planner call so the application can apply its own model policy |
 | `startWorkers` | optional; `false` leaves jobs queued for separate workers |
 | `isCostAdmin(user)` | optional; only `true` shows that user provider costs. Without it nobody sees them |
+| `isQuarantineAdmin(user)` | optional; only `true` lets that user see and purge the refused files of their own tenant. Without it nobody can |
+| `audit(event)` | optional; receives every quarantine attempt (`action`, `outcome`, `tenant`, `subject`, `projectId`, `entry`). Default: one JSON line on stderr |
 | `credits` | optional; `{consumption(tenantId), quote(tenantId, {kind, provider, estimatedUsd})}`, see below |
+
+Storage quotas apply to every hosted engine: 10 GiB a project and 50 GiB a tenant unless the environment or the engine's own `limits` say otherwise (see [MCP.md](MCP.md#render-and-storage-limits)). A write that does not fit answers 402 `QUOTA_EXCEEDED`.
+
+Quarantine: `GET /projects/:p/quarantine`, `GET /projects/:p/quarantine/:entry` (the record, size and hash, never the file) and `POST /projects/:p/quarantine/purge` `{entry?, confirm: true}` (all entries without `entry`). In local mode they are the owner's. There is no release route: upload the file again, or the owner runs `df quarantine <project> --release` on the server.
 
 Every upload in hosted mode must be cleared by a scanner (`deps.scan` or ClamAV). An engine from `engineFor` without `requireScanning` is refused.
 

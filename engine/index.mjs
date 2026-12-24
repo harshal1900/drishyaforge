@@ -2,13 +2,16 @@
 import {constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
+import {screeningFromEnv} from './assets/screen.mjs';
 import {assertContinuity, checkContinuity} from './continuity.mjs';
 import {assertStoryboardApproved} from './editorial-approval.mjs';
 import {cancelJob, createJob, listJobs, readJob, resumeJob, startWorker} from './jobs.mjs';
 import {hashFile, openStore, writeJson} from './store.mjs';
 import {sourceTimeMap} from './timing.mjs';
 import {sourcePath} from './render/preflight.mjs';
-import {checkDisk, checkQuota, folderBytes, limitsFromEnv} from './limits.mjs';
+import {checkDisk, folderBytes, limitsFromEnv, REMOTE_LIMITS} from './limits.mjs';
+import {reserve} from './quota.mjs';
+import {autoRecovery, recover} from './recovery.mjs';
 import {CLIENT_OPERATIONS} from './ops.mjs';
 import {ANIMATIONS, DELIVERIES, EngineError, FORMATS, GENRES, LAYER_TYPES, NARRATION_MODES, SCHEMA_VERSION, SHOT_ROLES, STYLES, TRANSITIONS} from './schema.mjs';
 import {editingCapabilities} from './editing.mjs';
@@ -39,15 +42,21 @@ const outlineOf = (slides) => {
  * `localVoiceOnly` marks every render so that no outside voice service reads its narration, for callers who must not
  * spend the operator's money. `catalogDir` is the asset catalogue; only the default single-user engine gets the workspace's, so tenants never share it.
  */
-export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets') : undefined, localVoiceOnly = false, limits = limitsFromEnv(), remote = false, deps = {}} = {}) => {
+export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets') : undefined, localVoiceOnly = false, limits: given, remote = false, deps = {}} = {}) => {
   dir ??= ws('projects');
   const store = openStore(dir);
   const projectDir = (id) => store.projectDir(id);
   const inspect = deps.inspect ?? (async (file) => (await import('./media/probe.mjs')).probe(file));
-  // One-way: once an engine serves remote clients, every import it makes needs a scanner.
-  let strict = remote;
+  // One-way: once an engine serves remote clients, every import it makes needs a scanner, and storage is bounded
+  // unless whoever made the engine gave its limits (an empty object is a decision to have none).
+  let strict = false, limits = given ?? limitsFromEnv();
+  const serveRemote = () => {
+    strict = true;
+    limits = given ?? limitsFromEnv(process.env, REMOTE_LIMITS);
+  };
+  if (remote) serveRemote();
   const take = async (id, file, {derived = false, ...options} = {}) => {
-    const result = await addFile(id, file, {...options, inspect, scan: deps.scan, requireScanner: strict});
+    const result = await addFile(id, file, {...options, inspect, scan: deps.scan, requireScanner: strict || options.requireScanner === true});
     if (!derived) await remember(id, result);
     return result;
   };
@@ -82,17 +91,27 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
     }
   };
 
-  /** Room for `adding` more bytes in a project (none yet for a new one) and in this engine's folder. */
-  const room = (id, adding = 0, temporary) => {
-    checkQuota({limits, tenantDir: dir, projectDir: id === undefined ? undefined : projectDir(id), adding, temporary});
-    if (adding) checkDisk(id === undefined ? dir : projectDir(id), {need: adding, free: deps.freeBytes});
+  /** Quota room in a project (none yet for a new one) and in this engine's folder, held until released. */
+  const hold = (id, {bytes = 0, paths, temporary} = {}) => reserve({limits, tenantDir: dir, projectDir: id === undefined ? undefined : projectDir(id), bytes, paths, temporary,
+    // Before refusing, what killed processes left behind is cleared.
+    recover: autoRecovery() ? () => recover(dir) : undefined});
+  /** As `hold`, and the disk must have the bytes too. Answers the function that lets the room go. */
+  const admit = (id, {bytes = 0, ...options} = {}) => {
+    const held = hold(id, {bytes, ...options});
+    try {
+      if (bytes) checkDisk(id === undefined ? dir : projectDir(id), {need: bytes, free: deps.freeBytes});
+    } catch (error) {
+      held.release();
+      throw error;
+    }
+    return held.release;
   };
   /**
    * Room is asked only for bytes that will really be added: nothing for a file the project already has. A `temporary`
    * source (a derived or generated file waiting inside these folders) is removed afterwards, so it is not counted twice.
    */
   const addFile = async (id, file, {temporary, ...options}) =>
-    store.importAsset(id, file, {...options, admit: (bytes) => room(id, bytes, temporary ? file : undefined)});
+    store.importAsset(id, file, {...options, admit: (bytes, paths) => admit(id, {bytes, paths, temporary: temporary ? file : undefined})});
 
   const held = () => {
     if (!catalogDir) throw new EngineError('NOT_AVAILABLE', 'this engine has no asset catalogue');
@@ -176,8 +195,8 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
     },
     renameProject: (id, name) => store.rename(id, name),
     duplicateProject: (id, name) => {
-      room(undefined, folderBytes(path.join(projectDir(id), 'sources')));
-      return store.duplicate(id, name);
+      const release = admit(undefined, {bytes: folderBytes(path.join(projectDir(id), 'sources'))});
+      try { return store.duplicate(id, name); } finally { release(); }
     },
     archiveProject: (id, archived) => store.archive(id, archived),
     listRevisions: (id) => store.revisions(id),
@@ -191,10 +210,43 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       return store.apply(id, clientOps(ops), {author, summary, ...(baseRevision === undefined ? {} : {baseRevision})});
     },
     importAsset: (id, file, {rights, origin, maxBytes, temporary} = {}) => take(id, file, {rights, origin, maxBytes, temporary}),
-    requireScanning: () => { strict = true; },
+    requireScanning: serveRemote,
+    /** Removes what killed renders and derivations left behind (recovery.mjs). `cache` also drops what can be remade. */
+    recover: (id, {cache} = {}) => {
+      if (id !== undefined) store.get(id);
+      return recover(dir, {projectId: id, cache});
+    },
+    // Quarantine: surfaces for agents must not offer these, and hosted ones only to a named administrator.
     listQuarantine: async (id) => (await import('./assets/quarantine.mjs')).listQuarantine(projectDir(id)),
-    /** A person's deletion, like the catalogue's. */
-    purgeQuarantine: async (id) => ({removed: (await import('./assets/quarantine.mjs')).purgeQuarantine(projectDir(id))}),
+    inspectQuarantine: async (id, entry) => (await import('./assets/quarantine.mjs')).inspectQuarantine(projectDir(id), entry),
+    /** A person's deletion, like the catalogue's: one `entry`, or all. */
+    purgeQuarantine: async (id, {entry, by} = {}) => ({removed: (await import('./assets/quarantine.mjs')).purgeQuarantine(projectDir(id), {entry, by})}),
+    /**
+     * A person's request to try a refused file again. It goes through the whole import once more, and a scanner must
+     * be there to clear it; anything short of that leaves it where it was. Never on an engine serving remote clients.
+     */
+    async releaseQuarantine(id, entry, {rights, by = 'local', confirm} = {}) {
+      localOnly('releasing quarantined files');
+      if (confirm !== true) throw new EngineError('BAD_REQUEST', 'a person must confirm');
+      if (!deps.scan && !screeningFromEnv(deps.env ?? process.env, {remote: true}).report.available) {
+        throw new EngineError('NOT_AVAILABLE', 'releasing needs a malware scanner to check the file again, and none was found');
+      }
+      const quarantine = await import('./assets/quarantine.mjs');
+      const {name, origin, extension = path.extname(name).toLowerCase()} = await quarantine.inspectQuarantine(projectDir(id), entry);
+      const file = quarantine.heldFile(projectDir(id), entry);
+      if (!file) throw new EngineError('ASSET_MISSING', 'no file is held for this entry; import the original again');
+      if (!/^\.[a-z0-9]{1,5}$/.test(extension)) throw new EngineError('BAD_SOURCE', 'the file type of this entry is not known; import the original again');
+      const folder = mkdtempSync(path.join(tmpdir(), 'df-release-'));
+      try {
+        const copy = path.join(folder, `released${extension}`);
+        copyFileSync(file, copy);
+        const {asset, reused} = await take(id, copy, {rights, origin, name, requireScanner: true, keepRefused: false});
+        quarantine.releasedQuarantine(projectDir(id), entry, by);
+        return {asset, reused, revision: store.get(id).revision};
+      } finally {
+        rmSync(folder, {recursive: true, force: true});
+      }
+    },
     setAssetRights(id, assetId, rights, options) {
       const project = store.setAssetRights(id, assetId, rights, options);
       const asset = project.doc.assets.find((a) => a.id === assetId);
@@ -213,6 +265,7 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       if (!asset) throw new EngineError('NOT_FOUND', 'no such asset');
       const {derive} = await import('./media/derive.mjs');
       return derive({projectDir: projectDir(id), asset, type, options, signal, maxBytes, run: deps.ffmpeg, filters: deps.filters, fullTool: deps.fullFfmpeg,
+        reserve: (folder) => hold(id, {paths: [folder]}),
         importFile: (file, info) => take(id, file, {...info, maxBytes, derived: true, temporary: true})});
     },
     /** By default the approval covers, for the final render, the shapes of the previews that were finished. */
@@ -468,6 +521,7 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
      */
     requestRender(id, {formats, quality = 'preview', revision, start = true, media, resume} = {}) {
       // A retry renders what the stopped job asked for, and passes every check below again.
+      if (resume && autoRecovery()) recover(dir, {projectId: id});
       const old = resume ? readJob(projectDir(id), resume) : undefined;
       if (old) ({formats, quality, revision} = old);
       const project = store.get(id, revision);
@@ -481,10 +535,11 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
         store.assertFinalApproved(id, {revision: project.revision, formats: chosen});
       }
       if (old && old.hash !== project.hash) throw new EngineError('STALE_APPROVAL', 'the revision this job rendered has changed; start a new render');
-      room(id);
+      admit(id)();
+      const quota = limits.projectBytes || limits.tenantBytes ? {projectBytes: limits.projectBytes, tenantBytes: limits.tenantBytes} : undefined;
       // Consent to paid voices is only ever the one given with this request.
-      const jobId = old ? resumeJob(projectDir(id), resume, {media: consented(media), localVoiceOnly, maxRenders: limits.maxRenders})
-        : createJob(projectDir(id), {projectId: id, revision: project.revision, hash: project.hash, formats: [...new Set(chosen)], quality, media: consented(media), localVoiceOnly, maxRenders: limits.maxRenders});
+      const jobId = old ? resumeJob(projectDir(id), resume, {media: consented(media), localVoiceOnly, maxRenders: limits.maxRenders, quota})
+        : createJob(projectDir(id), {projectId: id, revision: project.revision, hash: project.hash, formats: [...new Set(chosen)], quality, media: consented(media), localVoiceOnly, maxRenders: limits.maxRenders, quota});
       if (start) (deps.startWorker ?? startWorker)(projectDir(id), jobId);
       return readJob(projectDir(id), jobId);
     },
