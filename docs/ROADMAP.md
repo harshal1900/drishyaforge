@@ -4,7 +4,7 @@ Everything under "Next" is a plan, not a feature. No step here allows spending, 
 
 ## Before the first public release (target 2026-12-27)
 
-Consolidate and push the work, pass CI on three systems, verify voice synthesis or ship without the add-on, run cloud acceptance, and decide the package version and `private` flag. Details: [release readiness](ENGINE_COMPLETION_MATRIX.md#release-readiness). Everything below the table is for later.
+Verify voice synthesis or ship without the add-on, run cloud acceptance, and decide the package version and `private` flag. Details: [release readiness](ENGINE_COMPLETION_MATRIX.md#release-readiness). Everything below the table is for later.
 
 ## Today
 

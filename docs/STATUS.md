@@ -20,7 +20,7 @@ CI runs on Ubuntu, macOS and Windows on every push to `main` and every pull requ
 | Media spending record | `DRISHYAFORGE_MEDIA_BUDGET_USD` counts all time unless `DRISHYAFORGE_MEDIA_BUDGET_PERIOD` is `month` or `day` |
 | Audio clean-up, proxy media, transcription, alignment | Tested with stand-ins at most; FFmpeg and the services have never run |
 | Stems, custom sizes, speed ramps, chapter file | New; no render has been watched or listened to |
-| Storage quotas and recovery | Unit-tested on macOS; Windows and Linux await CI. A writer can overshoot by 250 ms of writing; shared folders need synchronised clocks |
+| Storage quotas and recovery | Unit tests pass in CI on three systems. A writer can overshoot by 250 ms of writing; shared folders need synchronised clocks |
 | Package | `private`, 0.1.0-alpha; tarball and Git installs only |
 | Scanning uploads | No scanner ships; ClamAV is used only if you install it and set `DRISHYAFORGE_SCAN` |
 | Creative defects CRE-001, CRE-002, AUD-001 to AUD-003, AGT-001, QA-001 | Not re-tested; scenario A |

@@ -18,7 +18,6 @@ Target: Sunday 2026-12-27. The source is written as tabled below; a release is n
 
 | Item | State |
 | --- | --- |
-| CI on this work | Not run. It last passed on `main` at `9b96f4b`. Windows and Linux behaviour of the new quota, recovery, lock and response-filter code is unverified until it runs, as is the oldest-Node (22.18) install job |
 | Runtime acceptance | Not started |
 | VA-001 voice add-on | Audit clean and imports on macOS; synthesis output not verified, so the finding stays open |
 | Package metadata | `package.json` is still `private` at version 0.1.0-alpha. Tarball and Git installs work; publication to the npm registry would be refused. Changing either is the owner's decision |
@@ -183,7 +182,7 @@ IDs (not individually mappable): SEC-06, SEC-07, SEC-10–SEC-12.
 | Audio, rights, offline planner, routing, provider consent | `test/audio-ducking.test.mjs`, `test/assets.test.mjs`, `test/brain.test.mjs`, `test/router-money.test.mjs`, `test/render-consent.test.mjs` | real audio and providers |
 | MCP, REST, CLI parity | `test/mcp.test.mjs`, `test/surfaces.test.mjs`, `test/parity.test.mjs` | real clients |
 
-Checked on 2026-12-24 at this work, on macOS only: the 554 tests affected by the changes (552 pass, 2 skipped), typecheck, the install smoke test and plugin package validation. CI has not run on it; its last passing run was on `main` at `9b96f4b`. Nothing rendered; no media FFmpeg, speech, model or provider run.
+CI run 51613481568 on `a24e596` (2026-12-24) passed on Ubuntu, macOS, Windows and Node 22.18: typecheck, the whole test suite, the install smoke test, plugin package validation and the voice add-on install and import. Nothing rendered; no media FFmpeg, speech, model or provider run.
 
 ## Unresolved external dependencies
 

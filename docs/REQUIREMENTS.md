@@ -56,7 +56,7 @@ The development requirements for the open engine, first checked at `3c3c314`; ro
 | MCP server (stdio and authenticated HTTP), AGENTS.md, quick start | Implemented | mock, static | No real client has connected |
 | Portable skill | Implemented | mock | `test/integration.test.mjs` checks that it names every client operation |
 | Upload checks: extension, declared type, signature | Implemented | mock | |
-| Atomic storage quotas, recovery of killed jobs, quarantine management | Implemented | mock | Windows and Linux await CI |
+| Atomic storage quotas, recovery of killed jobs, quarantine management | Implemented | mock | Unit tests pass in CI on three systems |
 | Installable package (tarball, Git URL) | Implemented | install test | Compositions compile; nothing rendered from an installed copy |
 | Provider costs for administrators only on hosted surfaces | Implemented | mock | No real host application |
 | Malware and moderation scanning | Partial | mock | A fail-closed hook; no scanner ships |
