@@ -44,6 +44,7 @@ df review <project> [jobId]              local checks of the current revision
 df footage <project> <assetId>           what is recorded about a picture or clip
      review and footage take --analyse --consent --max-usd <amount> [--audio] to have the configured model look
 df slides <project> <file.pptx|pdf|txt|md> [assetId...]
+df slidePages <project> <file.pdf>       import a picture of each page (needs DRISHYAFORGE_PDFTOPPM)
 df capture <input.json>                  plan a tutorial capture; nothing is run
 df captureScenes <project> <input.json>  {"manifest": ..., "assets": ...}
 df assets <project> <needs.json>         [{"id", "query", "kind"}] from held material
@@ -179,6 +180,7 @@ export const run = async (argv, engine = createEngine()) => {
     review: () => engine.reviewRender(a, outsideFlags([b, ...rest])),
     footage: () => engine.analyseFootage(a, b, outsideFlags(rest)),
     slides: () => engine.planSlides(a, {file: b, images: rest.length ? rest : undefined}),
+    slidePages: () => engine.importSlidePages(a, b),
     capture: () => engine.planCapture(json(a)),
     captureScenes: () => engine.planFromCapture(a, json(b)),
     assets: () => engine.planAssets(a, json(b)),

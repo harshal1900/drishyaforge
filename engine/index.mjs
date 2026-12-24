@@ -1,5 +1,6 @@
 // The one programmatic API. CLI, MCP server and REST API call this and hold no engine logic of their own.
-import {constants, copyFileSync, existsSync, mkdirSync, readFileSync, statSync} from 'node:fs';
+import {constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync} from 'node:fs';
+import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {assertContinuity, checkContinuity} from './continuity.mjs';
 import {assertStoryboardApproved} from './editorial-approval.mjs';
@@ -305,6 +306,20 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       return {format: read.format, ...intake.planSlides(doc, {slides: read.slides, images})};
     }),
     readPresentation: async (file) => (await import('./intake-slides.mjs')).readPresentation(file),
+    /** Imports a picture of each page of a local PDF, in order, for `planSlides({images})`. Needs the person's pdftoppm. */
+    async importSlidePages(id, file, {signal} = {}) {
+      localOnly('rendering presentation pages');
+      store.get(id);
+      const {renderPdfPages} = await import('./media/slide-pages.mjs');
+      const dir = mkdtempSync(path.join(tmpdir(), 'df-pages-'));
+      try {
+        const assetIds = [];
+        for (const page of await renderPdfPages(file, dir, {env: deps.env, run: deps.pdfRun, signal})) assetIds.push((await take(id, page, {})).asset.id);
+        return {assetIds, revision: store.get(id).revision};
+      } finally {
+        rmSync(dir, {recursive: true, force: true});
+      }
+    },
     planCapture: async (input) => (await import('./intake-capture.mjs')).planCapture(input),
     planFromCapture: (id, input) => onHead(id, async (doc) => (await import('./intake-capture.mjs')).planFromCapture(doc, input)),
 
