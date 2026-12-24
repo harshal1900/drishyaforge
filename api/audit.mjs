@@ -2,7 +2,7 @@
 // request bodies, project text, tokens, links and paths cannot end up in the log.
 import {redact} from '../scripts/lib/jobs.mjs';
 
-const FIELDS = ['action', 'outcome', 'reason', 'tenant', 'subject', 'projectId', 'jobId', 'bytes'];
+const FIELDS = ['action', 'outcome', 'reason', 'tenant', 'subject', 'projectId', 'jobId', 'entry', 'bytes'];
 
 export const scrubText = (value) => redact(String(value))
   .replace(/[\w-]{16,}\.[\w-]{16,}(?:\.[\w-]*)?/g, '<token>')

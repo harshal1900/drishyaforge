@@ -53,7 +53,10 @@ df sound <project> <music|ambience> "<mood>"
 df catalog ["<words>"] | catalog --remove <key> | catalog --purge   (a person removes)
 df catalogAdd <project> <key>            import a catalogued file with its recorded rights
 df voiceConsent <project> [<declaration.json>]   (a person records: voice, speaker, by, note, uses; or revoke: true)
-df quarantine <project> [--purge]        files refused at import (a person purges)
+df quarantine <project> [--inspect <id>]  files refused at import: list them, or see one's record
+df quarantine <project> --purge [<id>]   delete all, or one (a person runs this)
+df quarantine <project> --release <id> <rights.json>   scan and import one again (a person runs this)
+df recover [project] [--cache]           clear what killed renders and derivations left; --cache also drops what can be remade
 df deliverable <project> [noncommercial|commercial]
 df clearedImport <project> <file> <declaration.json>    (a person runs this)
 df confirmRights <project> <assetId> <input.json>       (a person runs this)
@@ -194,9 +197,19 @@ export const run = async (argv, engine = createEngine()) => {
     deliverable: () => engine.deliverableReport(a, {use: b}),
     catalogAdd: () => engine.addFromCatalog(a, b),
     quarantine: () => {
-      if (b !== '--purge') return engine.listQuarantine(a);
-      person('emptying the quarantine');
-      return engine.purgeQuarantine(a);
+      if (!b) return engine.listQuarantine(a);
+      if (b === '--inspect') return engine.inspectQuarantine(a, rest[0]);
+      if (b === '--purge') {
+        person('emptying the quarantine');
+        return engine.purgeQuarantine(a, {entry: rest[0]});
+      }
+      if (b !== '--release') throw Object.assign(new Error('use --inspect, --purge or --release'), {code: 'BAD_REQUEST'});
+      person('releasing a quarantined file');
+      return engine.releaseQuarantine(a, rest[0], {rights: rest[1] ? json(rest[1]) : undefined, confirm: true});
+    },
+    recover: () => {
+      const [project] = [a, b].filter((w) => w && w !== '--cache');
+      return engine.recover(project, {cache: [a, b].includes('--cache')});
     },
     voiceConsent: () => {
       if (!b) return engine.listVoiceConsents(a);

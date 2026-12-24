@@ -4,6 +4,10 @@ import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {readJob, updateJob} from './jobs.mjs';
 import {renderSlot} from './limits.mjs';
+import {reserve, watch} from './quota.mjs';
+import {autoRecovery, recoverProject} from './recovery.mjs';
+import {pruneCache} from './render/cache.mjs';
+import {EngineError} from './schema.mjs';
 import {redact} from '../scripts/lib/jobs.mjs';
 
 /**
@@ -25,9 +29,22 @@ const outsideVoicesRefused = async (job, doc, env) => {
 export const runJob = async (projectDir, id, {render, env = process.env} = {}) => {
   const job = readJob(projectDir, id);
   if (job.state !== 'queued') return job;
+  // Whatever a killed render or derive left in this project goes before more is written.
+  if (autoRecovery(env)) {
+    try { recoverProject(projectDir); } catch (error) { console.error(`recovery failed: ${error.message}`); }
+  }
   const controller = new AbortController();
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => controller.abort());
-  let release;
+  let release, hold, unwatch, full;
+  const outDir = path.join(projectDir, 'exports', id);
+  const cacheDir = path.join(projectDir, 'cache');
+  const failed = (error) => updateJob(projectDir, id, {state: 'failed', problems: [{code: error.code ?? 'RENDER_FAILED', message: redact(String(error.message)).slice(0, 2000)}]});
+  // Over quota: what can be made again is given up, then the render's own files.
+  const overQuota = (error) => {
+    discard();
+    pruneCache(cacheDir, {maxBytes: 0, maxAgeMs: 0, graceMs: 0});
+    return failed(error);
+  };
   // What a failed or cancelled render had written can never be downloaded, so it must not stay on the quota.
   const discard = () => rmSync(path.join(projectDir, 'exports', id), {recursive: true, force: true});
   const stopped = () => { discard(); return updateJob(projectDir, id, {state: 'cancelled'}); };
@@ -39,9 +56,12 @@ export const runJob = async (projectDir, id, {render, env = process.env} = {}) =
     const record = JSON.parse(readFileSync(path.join(projectDir, 'revisions', `${String(job.revision).padStart(6, '0')}.json`), 'utf8'));
     const claimed = updateJob(projectDir, id, {state: 'running', startedAt: new Date().toISOString(), pid: process.pid});
     if (claimed.state !== 'running') return claimed; // cancelled before it began
+    if (job.quota) {
+      hold = reserve({limits: job.quota, tenantDir: path.dirname(projectDir), projectDir, paths: [outDir, cacheDir]});
+      unwatch = watch(hold, (error) => { full = error; controller.abort(); });
+    }
     render ??= (await import('./render/index.mjs')).render;
     const localVoiceOnly = job.localVoiceOnly === true || await outsideVoicesRefused(job, record.doc, env);
-    const outDir = path.join(projectDir, 'exports', id);
     const artifacts = await render({
       ...(localVoiceOnly ? {localVoiceOnly} : {}),
       // A resumed job keeps the key of the job it continues, so a per-job spending cap is not reset by resuming.
@@ -53,6 +73,13 @@ export const runJob = async (projectDir, id, {render, env = process.env} = {}) =
       onProgress: (progress) => { if (updateJob(projectDir, id, {progress}).state === 'cancelled') controller.abort(); },
     });
     // The job is done when the files are made; what the technical checks found travels with it.
+    unwatch?.();
+    // A render quicker than the watch is measured once more; the cache is given up before the files are.
+    if (hold && !full && !hold.ensure(0)) {
+      pruneCache(cacheDir, {maxBytes: 0, maxAgeMs: 0, graceMs: 0});
+      if (!hold.ensure(0)) full = new EngineError('QUOTA_EXCEEDED', 'the finished files do not fit the storage quota; they were removed');
+    }
+    if (full) return overQuota(full);
     const report = path.join(outDir, 'qa.json');
     const qa = existsSync(report) ? JSON.parse(readFileSync(report, 'utf8')).status : undefined;
     if (controller.signal.aborted) return stopped();
@@ -60,10 +87,13 @@ export const runJob = async (projectDir, id, {render, env = process.env} = {}) =
     if (done.state !== 'done') discard(); // cancelled while the last files were written
     return done;
   } catch (error) {
+    if (full) return overQuota(full);
     if (controller.signal.aborted) return stopped();
     discard();
-    return updateJob(projectDir, id, {state: 'failed', problems: [{code: error.code ?? 'RENDER_FAILED', message: redact(String(error.message)).slice(0, 2000)}]});
+    return failed(error);
   } finally {
+    unwatch?.();
+    hold?.release();
     release?.();
   }
 };

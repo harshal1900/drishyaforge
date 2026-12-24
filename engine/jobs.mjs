@@ -2,10 +2,12 @@
 // so a client returns at once, can poll, and can cancel. A job whose worker died is reported as stale.
 import {spawn} from 'node:child_process';
 import {randomBytes} from 'node:crypto';
-import {existsSync, readdirSync, readFileSync, rmSync} from 'node:fs';
+import {existsSync, readdirSync, readFileSync, rmSync, statSync} from 'node:fs';
+import {hostname} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {acquireSync, alive} from './render/lock.mjs';
+import {ownedBy, writtenAt} from './owner.mjs';
+import {acquireSync} from './render/lock.mjs';
 import {EngineError, ID} from './schema.mjs';
 import {writeJson} from './store.mjs';
 
@@ -21,7 +23,8 @@ export const readJob = (projectDir, id) => {
   const file = jobFile(projectDir, id);
   if (!existsSync(file)) throw new EngineError('NOT_FOUND', `no job "${id}"`);
   const job = JSON.parse(readFileSync(file, 'utf8'));
-  return {...job, stale: !FINISHED.includes(job.state) && job.pid != null && !alive(job.pid)};
+  // Stale also when the worker's process id has since been given to another program.
+  return {...job, stale: !FINISHED.includes(job.state) && job.pid != null && !ownedBy(job.pid, writtenAt(statSync(file)), {host: job.host})};
 };
 
 export const listJobs = (projectDir) => {
@@ -41,6 +44,7 @@ export const updateJob = (projectDir, id, changes) => {
     const {stale, ...job} = readJob(projectDir, id);
     if (FINISHED.includes(job.state)) return job; // a finished job stays finished
     const next = {...job, ...(typeof changes === 'function' ? changes(job) : changes)};
+    if (next.pid !== job.pid) next.host = hostname();
     if (FINISHED.includes(next.state)) next.endedAt = new Date().toISOString();
     writeJson(jobFile(projectDir, id), next);
     return next;
@@ -49,9 +53,9 @@ export const updateJob = (projectDir, id, changes) => {
   }
 };
 
-export const createJob = (projectDir, {projectId, revision, hash, formats, quality = 'preview', media, localVoiceOnly, timeoutMs, resumedFrom, maxRenders, spendKey}) => {
+export const createJob = (projectDir, {projectId, revision, hash, formats, quality = 'preview', media, localVoiceOnly, timeoutMs, resumedFrom, maxRenders, spendKey, quota}) => {
   const id = `job-${Date.now().toString(36)}-${randomBytes(3).toString('hex')}`;
-  writeJson(jobFile(projectDir, id), {id, projectId, revision, hash, formats, quality, state: 'queued', progress: {}, artifacts: [], problems: [], pid: null, createdAt: new Date().toISOString(), ...(media ? {media} : {}), ...(localVoiceOnly ? {localVoiceOnly: true} : {}), ...(timeoutMs ? {timeoutMs} : {}), ...(resumedFrom ? {resumedFrom} : {}), ...(maxRenders ? {maxRenders} : {}), ...(spendKey ? {spendKey} : {})});
+  writeJson(jobFile(projectDir, id), {id, projectId, revision, hash, formats, quality, state: 'queued', progress: {}, artifacts: [], problems: [], pid: null, createdAt: new Date().toISOString(), ...(media ? {media} : {}), ...(localVoiceOnly ? {localVoiceOnly: true} : {}), ...(timeoutMs ? {timeoutMs} : {}), ...(resumedFrom ? {resumedFrom} : {}), ...(maxRenders ? {maxRenders} : {}), ...(spendKey ? {spendKey} : {}), ...(quota ? {quota} : {})});
   return id;
 };
 
@@ -67,9 +71,10 @@ export const cancelJob = (projectDir, id) => {
   const job = readJob(projectDir, id);
   if (FINISHED.includes(job.state)) return job;
   const next = updateJob(projectDir, id, {state: 'cancelled'});
-  // The worker leads its own process group, so the signal reaches the browser and ffmpeg it started.
+  // The worker leads its own process group, so the signal reaches the browser and ffmpeg it started. The id of a
+  // worker that has gone may belong to another program by now, which must not be signalled.
   // A job run inside this process stops through its own abort signal; on Windows the signal would end the process.
-  if (next.pid && next.pid !== process.pid) {
+  if (!job.stale && next.pid && next.pid !== process.pid) {
     try { process.kill(process.platform === 'win32' ? next.pid : -next.pid, 'SIGTERM'); } catch { /* already gone */ }
   }
   return next;
@@ -79,7 +84,7 @@ export const cancelJob = (projectDir, id) => {
  * Queues a stopped, failed or abandoned job again; answers the new job's id. Scenes it finished are still in the
  * cache, so only the rest is drawn. Consent to paid voices belonged to the old request and is not carried over.
  */
-export const resumeJob = (projectDir, id, {media, localVoiceOnly: localOnly, maxRenders} = {}) => {
+export const resumeJob = (projectDir, id, {media, localVoiceOnly: localOnly, maxRenders, quota} = {}) => {
   const job = readJob(projectDir, id);
   if (job.state === 'done') throw new EngineError('BAD_REQUEST', 'the job finished; there is nothing to resume');
   if (!FINISHED.includes(job.state)) {
@@ -89,5 +94,5 @@ export const resumeJob = (projectDir, id, {media, localVoiceOnly: localOnly, max
   // A worker that was killed could not remove its partial files.
   rmSync(path.join(projectDir, 'exports', id), {recursive: true, force: true});
   const {projectId, revision, hash, formats, quality, localVoiceOnly, timeoutMs} = job;
-  return createJob(projectDir, {projectId, revision, hash, formats, quality, media, localVoiceOnly: localOnly || localVoiceOnly, timeoutMs, resumedFrom: id, maxRenders: maxRenders ?? job.maxRenders, spendKey: job.spendKey ?? id});
+  return createJob(projectDir, {projectId, revision, hash, formats, quality, media, localVoiceOnly: localOnly || localVoiceOnly, timeoutMs, resumedFrom: id, maxRenders: maxRenders ?? job.maxRenders, spendKey: job.spendKey ?? id, quota: quota ?? job.quota});
 };

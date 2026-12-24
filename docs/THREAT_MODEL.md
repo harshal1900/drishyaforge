@@ -35,6 +35,6 @@ Assets: project documents, imported media, finished renders, the server's disk, 
 
 - Tokens are not checked for revocation: a stolen one works until it expires. Links likewise.
 - Limits, single-use links and cancellation are held in one process. Several instances need shared state.
-- No per-tenant storage quota or billing is built in.
+- No billing is built in. Storage quotas are per project and per tenant folder; a writer is measured every quarter second, so it can pass its limit by what it writes in that time before it is stopped and removed. Recovery and locks assume one machine's process ids.
 - Renders are not sandboxed per tenant beyond the engine's own checks; isolate workers at the operating system for untrusted users.
 - A loopback MCP or REST server trusts every program of the local user.

@@ -7,6 +7,7 @@ import path from 'node:path';
 import {cleanupFilter, derivedAudioArgs} from '../audio/filters.mjs';
 import {parseLicense} from '../assets/rights.mjs';
 import {EngineError} from '../schema.mjs';
+import {watch} from '../quota.mjs';
 import {lutArgs, parseCube, writeCube} from './lut.mjs';
 import {fullFfmpeg} from './system-ffmpeg.mjs';
 import {extractAudioArgs, normalizeArgs, proxyArgs} from './transform.mjs';
@@ -18,8 +19,11 @@ let running = false;
 
 export const proxyPath = (projectDir, asset) => path.join(projectDir, 'proxies', `${asset.id}.mp4`);
 
-/** `run(args, {signal})` runs FFmpeg (default: the bundled one); `filters` lists what that FFmpeg has. */
-export const derive = async ({projectDir, asset, type, options = {}, run, filters, fullTool, signal, maxBytes = 4 * 1024 ** 3, importFile}) => {
+/**
+ * `run(args, {signal})` runs FFmpeg (default: the bundled one); `filters` lists what that FFmpeg has. `reserve(folder)`
+ * holds quota room for what is written there (quota.mjs); the run is stopped when it outgrows it.
+ */
+export const derive = async ({projectDir, asset, type, options = {}, run, filters, fullTool, signal, maxBytes = 4 * 1024 ** 3, importFile, reserve}) => {
   if (!DERIVATIONS.includes(type)) throw bad(`type must be one of: ${DERIVATIONS.join(', ')}`);
   const video = asset.kind === 'video';
   if (type === 'lut') {
@@ -32,7 +36,7 @@ export const derive = async ({projectDir, asset, type, options = {}, run, filter
   const audio = type === 'cleanup' || type === 'extract-audio';
   // Building the arguments first means a refused request never starts anything.
   const stem = String(asset.name ?? asset.id).replace(/\.[^.]*$/, '').slice(0, 80);
-  const folder = path.join(projectDir, 'cache', `derive-${randomBytes(6).toString('hex')}`);
+  const folder = path.join(projectDir, 'cache', `derive-${process.pid}-${randomBytes(6).toString('hex')}`);
   const output = path.join(folder, `${stem}-${{cleanup: 'cleaned', normalize: 'normalized', 'extract-audio': 'sound', proxy: 'proxy', lut: 'graded'}[type]}.${audio ? 'wav' : type === 'lut' && !video ? 'png' : 'mp4'}`);
   // The LUT is parsed here and written out again, and needs a filter the bundled ffmpeg does not have.
   const cube = type === 'lut' ? writeCube(parseCube(options.cube)) : undefined;
@@ -43,12 +47,24 @@ export const derive = async ({projectDir, asset, type, options = {}, run, filter
       : (type === 'proxy' ? proxyArgs : normalizeArgs)(source, output, {height: options.height, fps: options.fps});
   if (running) throw new EngineError('BUSY', 'other media is being prepared; try again shortly');
   running = true;
+  let hold;
   try {
+    // Refuses before anything runs when the quota is already full.
+    hold = reserve?.(folder);
     mkdirSync(folder, {recursive: true});
     if (cube) writeFileSync(cubeFile, cube);
-    await (tool?.run ?? run ?? (await import('../render/heavy.mjs')).ffmpeg)(args, {signal});
+    const full = new AbortController();
+    const unwatch = hold ? watch(hold, (error) => full.abort(error)) : () => {};
+    try {
+      await (tool?.run ?? run ?? (await import('../render/heavy.mjs')).ffmpeg)(args, {signal: signal ? AbortSignal.any([signal, full.signal]) : full.signal});
+    } catch (error) {
+      throw full.signal.aborted ? full.signal.reason : error;
+    } finally {
+      unwatch();
+    }
     if (!existsSync(output) || !statSync(output).size) throw new EngineError('BAD_MEDIA', 'nothing was written');
-    if (statSync(output).size > maxBytes) throw new EngineError('QUOTA_EXCEEDED', 'the derived file is larger than the space allowed');
+    if (statSync(output).size > maxBytes || full.signal.aborted || (hold && !hold.ensure(0))) throw new EngineError('QUOTA_EXCEEDED', 'the derived file is larger than the space allowed');
+    hold?.settle();
     if (type === 'proxy') {
       const target = proxyPath(projectDir, asset);
       mkdirSync(path.dirname(target), {recursive: true});
@@ -61,5 +77,6 @@ export const derive = async ({projectDir, asset, type, options = {}, run, filter
   } finally {
     running = false;
     rmSync(folder, {recursive: true, force: true});
+    hold?.release();
   }
 };
