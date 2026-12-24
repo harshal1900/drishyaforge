@@ -49,6 +49,7 @@ POST projects/:/asset-plan
 POST projects/:/sound
 GET catalog
 POST projects/:/catalog
+POST projects/:/compose
 GET projects/:/quarantine
 GET projects/:/quarantine/:
 POST projects/:/quarantine/purge

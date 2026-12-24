@@ -64,6 +64,7 @@ export const OPERATIONS = {
   proposeMouthCues: ['POST', 'projects/:id/mouth-cues'],
   alignLine: ['POST', 'projects/:id/align'],
   proposeFraming: ['POST', 'projects/:id/framing'],
+  proposeComposition: ['POST', 'projects/:id/compose'],
   detectSubjects: ['POST', 'projects/:id/subjects'],
   transcribeLocal: ['POST', 'projects/:id/transcribe-local'],
   alignLocal: ['POST', 'projects/:id/align-local'],

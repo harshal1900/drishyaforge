@@ -572,6 +572,11 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       const {inspectLayout} = await import('./layout-report.mjs');
       return {revision: project.revision, format, output: outputSettings(doc, format), ...await inspectLayout(doc, {format, time, projectDir: projectDir(id), env: deps.env})};
     },
+    /** Each shape laid out on its own (compose.mjs); proposes per-shape boxes and applies nothing. */
+    proposeComposition: (id, {formats, sceneId, replace} = {}) => onHead(id, async (doc) => {
+      const [{composeShapes}, {fontMeasure}] = await Promise.all([import('./compose.mjs'), import('./fonts/measure.mjs')]);
+      return composeShapes(migrateDocument(doc), {formats, sceneId, replace, measure: fontMeasure({env: deps.env})});
+    }),
     getSourceTimeMap(id, assetId) {
       const {revision, doc} = store.get(id);
       assetOf(doc, assetId);

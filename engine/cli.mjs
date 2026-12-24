@@ -68,6 +68,7 @@ df rightsCheck <project> <assetId> [noncommercial]
 df assetSearch "<words>" [video|image|audio]   search the asset catalogue; nothing is downloaded
 df derive <project> <assetId> <type> [options.json]   new working media with local tools; the original stays
 df waveform <project> <assetId> [buckets]
+df compose <project> [format...]         propose a separate arrangement for each shape
 df layout <project> <format> [seconds]   where each layer sits, without rendering
 df export <project> <captions.srt|captions.vtt|transcript.txt|credits.txt|manifest.json>
 df rig <project> <rig.json> [replace]    propose adding a character rig
@@ -266,6 +267,7 @@ export const run = async (argv, engine = createEngine()) => {
       const {waveform} = await import('./media/waveform.mjs');
       return waveform({projectDir: engine.projectDir(a), asset, buckets: rest[0] ? Number(rest[0]) : undefined});
     },
+    compose: () => engine.proposeComposition(a, {formats: b ? [b, ...rest] : undefined}),
     layout: () => engine.getLayout(a, {format: b, time: Number(rest[0] ?? 0)}),
     export: async () => (await import('./text-export.mjs')).textExport(engine.getProject(a), b),
     rig: () => engine.importRig(a, readFileSync(b, 'utf8'), {replace: rest[0] === 'replace'}),

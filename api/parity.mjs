@@ -81,6 +81,7 @@ export const CAPABILITIES = [
   row('media.subjects', {cli: ['subjects'], rest: ['POST projects/:id/subjects'], mcp: ['subjects_detect']}),
   row('media.subject-detector', {cli: ['detector'], why: {rest: 'installed by the person on the machine that runs the engine', mcp: 'same'}}),
   row('fonts.status-install', {cli: ['fonts'], why: {rest: 'installed by the person on the machine that runs the engine; capabilities report what is there', mcp: 'same'}}),
+  row('layout.compose', {cli: ['compose'], rest: ['POST projects/:id/compose'], mcp: ['compose_propose']}),
   row('timing.source-map', {cli: ['timemap'], rest: ['GET projects/:id/assets/:id/timemap'], mcp: ['timemap_get']}),
   row('template.register', {why: {cli: 'put a JSON file in the workspace templates folder', rest: 'engine.registerTemplate, for an embedding application: the registry is shared by the whole process', mcp: 'same'}}),
   row('render.start', {cli: ['render'], rest: ['POST projects/:id/jobs'], mcp: ['render_start']}),

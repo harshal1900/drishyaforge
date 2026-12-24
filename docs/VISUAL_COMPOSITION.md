@@ -90,3 +90,14 @@ shapes in the manifest's warnings. They are warnings: a person decides.
 
 Cloud acceptance: compare `layout_get` with rendered frames for long captions in each script, uppercase captions, a
 brand font and large titles, in all four shapes.
+
+## Landscape and portrait, each composed
+
+Without any boxes, every shape already has its own defaults, safe edges, caption strip, type sizes and crop.
+`df compose <project> [format...]` (REST `POST projects/:id/compose`, MCP `compose_propose`) goes further and proposes
+per-shape boxes (`layer.formats[shape].box`): a contained picture beside its words in a wide frame and above or below
+them in a tall one; words over a full-frame picture placed where its recorded subject is not. Boxes set by hand stay
+unless `replace` is given. The answer lists what the layout check still finds. It arranges words, cards, diagrams and
+contained pictures; characters and full-frame pictures are not moved.
+
+Cloud acceptance: render the composed landscape and portrait previews of one mixed project and judge both as designs.

@@ -91,6 +91,7 @@ export const editorialRoutes = ({route, body, P, shape, proposal}) => {
     })),
     route('POST', `projects/${P}/beat-edits`, async (ctx, id) => shown(ctx, id, await ctx.engine.proposeBeatEdits(id, await body(ctx, {trackId: 'string', 'maxShift?': 'number', 'minGap?': 'number'})))),
     route('POST', `projects/${P}/music-cue`, async (ctx, id) => shown(ctx, id, await ctx.engine.cueMusic(id, await body(ctx, {trackId: 'string', 'cueSeconds?': 'number', 'atSeconds?': 'number', 'sceneId?': 'string'})))),
+    route('POST', `projects/${P}/compose`, async (ctx, id) => shown(ctx, id, await ctx.engine.proposeComposition(id, await body(ctx, {'formats?': 'array', 'sceneId?': 'string', 'replace?': 'boolean'})))),
     route('POST', `projects/${P}/framing`, async (ctx, id) => {
       const input = await body(ctx, {sceneId: 'string', layerId: 'string', 'subjects?': 'array', 'detect?': 'boolean', 'motion?': 'array', 'analyse?': 'boolean', 'smoothing?': 'number', 'rate?': 'number'});
       // Like sound analysis, measuring motion runs a program on the operator's machine.
