@@ -24,3 +24,11 @@ jobs:
       - run: npm test
       - run: node integrations/tooling/validate-packages.mjs
       - run: node --test integrations/tooling/test-packages.test.mjs
+      # VA-001: the voice add-on installs with its patched overrides and imports. No voice model, no synthesis.
+      - name: Voice add-on install and import
+        shell: bash
+        env: {ONNXRUNTIME_NODE_INSTALL_CUDA: skip}
+        run: |
+          npm ci --prefix tts
+          npm ls --prefix tts sharp tar
+          cd tts && node --input-type=module -e "await import('sharp'); await import('kokoro-js')"
