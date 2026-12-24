@@ -78,7 +78,9 @@ df alignLocal <project> <lineId>         propose word times of a recorded line w
 df beats <project> <assetId>             propose beat markers for a sound file
 df beatEdits <project> <trackId> [maxShift]   propose cuts on the marked beats
 df cueMusic <project> <input.json>       {"trackId", "cueSeconds", "atSeconds" | "sceneId"}
-df frame <project> <plan.json>           {sceneId, layerId, subjects|motion|analyse} to reframing or stabilisation
+df frame <project> <plan.json>           {sceneId, layerId, subjects|detect|motion|analyse} to reframing or stabilisation
+df subjects <project> <assetId> [from] [to]   find faces, people and objects on this computer
+df detector [install]                    state of the optional subject detector; install is typed by a person
 df timemap <project> <assetId>           where source times land after the edit
 df plan <project> "<request>" [--context file.json]
                                          propose a plan with the offline planner or a configured model
@@ -131,7 +133,7 @@ const models = async (args) => {
 
 // Where each command's required file or folder sits among its words.
 const NEEDS_FILE = {import: 2, propose: 2, apply: 2, storyboardPlan: 2, episode: 1, variant: 2, slides: 2, slidePages: 2, capture: 1, captureScenes: 2, assets: 2,
-  transcript: 3, rig: 2, mouth: 2, align: 3, cueMusic: 2, frame: 2, rights: 3, confirmRights: 3, clearedImport: 3, estimate: 2, generate: 2};
+  transcript: 3, rig: 2, mouth: 2, align: 3, cueMusic: 2, frame: 2, subjects: 2, rights: 3, confirmRights: 3, clearedImport: 3, estimate: 2, generate: 2};
 
 const requireFileArgument = (argv) => {
   const words = argv.filter((w, i) => w !== '--consent' && w !== '--max-usd' && argv[i - 1] !== '--max-usd');
@@ -282,6 +284,13 @@ export const run = async (argv, engine = createEngine()) => {
     cueMusic: () => engine.cueMusic(a, json(b)),
     timemap: () => engine.getSourceTimeMap(a, b),
     frame: () => engine.proposeFraming(a, json(b)),
+    subjects: () => engine.detectSubjects(a, {assetId: b, from: rest[0] === undefined ? undefined : Number(rest[0]), to: rest[1] === undefined ? undefined : Number(rest[1])}),
+    detector: async () => {
+      const {detectorStatus, installDetector} = await import('./subjects/models.mjs');
+      if (a !== 'install') return detectorStatus();
+      person('installing the subject detector');
+      return installDetector();
+    },
     plan: async () => (await import('./brain/index.mjs')).planRequest({project: engine.getProject(a), ...asked([b, ...rest]), onUsage: (await import('./usage.mjs')).planningUsage(engine.projectDir(a))}),
     route: async () => (await import('./brain/index.mjs')).explainRoute({project: engine.getProject(a), ...asked([b, ...rest])}),
     models: () => models(argv.slice(1)),

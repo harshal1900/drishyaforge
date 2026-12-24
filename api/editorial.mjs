@@ -84,16 +84,18 @@ export const editorialRoutes = ({route, body, P, shape, proposal}) => {
     ...[['transcribe-local', {assetId: 'string', 'language?': 'string'}, (engine, id, i) => engine.transcribeLocal(id, i.assetId, {language: i.language})],
       ['align-local', {lineId: 'string'}, (engine, id, i) => engine.alignLocal(id, i.lineId)],
       ['beats', {assetId: 'string'}, (engine, id, i) => engine.detectBeats(id, i.assetId)],
+      ['subjects', {assetId: 'string', 'from?': 'number', 'to?': 'number', 'rate?': 'number'}, (engine, id, i) => engine.detectSubjects(id, i)],
     ].map(([name, fields, call]) => route('POST', `projects/${P}/${name}`, async (ctx, id) => {
-      if (ctx.hosted) fail('NOT_ENTITLED', 'sound analysis is not offered on this service');
+      if (ctx.hosted) fail('NOT_ENTITLED', 'local analysis of media is not offered on this service');
       return shown(ctx, id, await call(ctx.engine, id, await body(ctx, fields)));
     })),
     route('POST', `projects/${P}/beat-edits`, async (ctx, id) => shown(ctx, id, await ctx.engine.proposeBeatEdits(id, await body(ctx, {trackId: 'string', 'maxShift?': 'number', 'minGap?': 'number'})))),
     route('POST', `projects/${P}/music-cue`, async (ctx, id) => shown(ctx, id, await ctx.engine.cueMusic(id, await body(ctx, {trackId: 'string', 'cueSeconds?': 'number', 'atSeconds?': 'number', 'sceneId?': 'string'})))),
     route('POST', `projects/${P}/framing`, async (ctx, id) => {
-      const input = await body(ctx, {sceneId: 'string', layerId: 'string', 'subjects?': 'array', 'motion?': 'array', 'analyse?': 'boolean', 'smoothing?': 'number'});
+      const input = await body(ctx, {sceneId: 'string', layerId: 'string', 'subjects?': 'array', 'detect?': 'boolean', 'motion?': 'array', 'analyse?': 'boolean', 'smoothing?': 'number', 'rate?': 'number'});
       // Like sound analysis, measuring motion runs a program on the operator's machine.
       if (ctx.hosted && input.analyse) fail('NOT_ENTITLED', 'motion analysis is not offered on this service; supply the motion');
+      if (ctx.hosted && input.detect) fail('NOT_ENTITLED', 'subject detection is not offered on this service; supply the boxes');
       return shown(ctx, id, await ctx.engine.proposeFraming(id, input));
     }),
     route('GET', `projects/${P}/assets/${P}/timemap`, (ctx, id, assetId) => ctx.engine.getSourceTimeMap(id, assetId)),

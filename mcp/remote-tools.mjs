@@ -28,6 +28,7 @@ export const LOCAL_ONLY = {
   revision_propose: 'same',
   slides_read: 'reads a path on the server; remote clients send an outline to slides_propose',
   transcribe_local: 'runs programs the operator installed; needs a worker queue and per-tenant quota',
+  subjects_detect: 'runs a model on the operator machine; needs a worker queue and per-tenant quota',
   align_local: 'same',
   beats_detect: 'long media processing on the server; needs a worker queue and per-tenant quota',
 };

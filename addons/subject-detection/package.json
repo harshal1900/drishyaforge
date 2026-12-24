@@ -1,0 +1,9 @@
+{
+  "name": "drishyaforge-addon-subject-detection",
+  "private": true,
+  "description": "Optional local subject detection: the WebAssembly ONNX runtime. The models are fetched and checked by engine/subjects/models.mjs.",
+  "license": "MIT",
+  "dependencies": {
+    "onnxruntime-web": "1.22.0"
+  }
+}

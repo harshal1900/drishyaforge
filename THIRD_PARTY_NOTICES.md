@@ -13,6 +13,10 @@ The MIT licence in `LICENSE` covers DrishyaForge's own code and documentation on
 | mediabunny (inside Remotion) | media handling | MPL-2.0 | |
 | caniuse-lite | build tool data | CC-BY-4.0 | |
 | [Playwright](https://github.com/microsoft/playwright) and its Chromium (optional) | screen capture | Apache-2.0 / Chromium licences | |
+| [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) 1.22.0 (optional, `df detector install`) | runs the subject-detection models | MIT (its npm dependencies are MIT, BSD-3-Clause, Apache-2.0, ISC) | About 95 MB in the workspace. |
+| [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) (optional) | face detection | MIT | 233 KB, fetched and checked by SHA-256. Its authors trained it on the WIDER FACE research data set. |
+| [YOLOX-Nano](https://github.com/Megvii-BaseDetection/YOLOX) (optional) | object and person detection | Apache-2.0 | 3.7 MB, fetched and checked by SHA-256. Trained on COCO. |
+| [U^2-Net-p](https://github.com/xuebinqin/U-2-Net), ONNX export published by [rembg](https://github.com/danielgatis/rembg) (optional) | salient region | Apache-2.0 | 4.6 MB, fetched and checked by SHA-256. Its authors trained it on the DUTS research data set. |
 | React, TypeScript and other npm packages | | MIT, ISC, BSD, Apache-2.0 and similar | |
 
 Project logo (`assets/`): DrishyaForge's own identity files, **not** covered by the MIT licence; do not use them to suggest your work is DrishyaForge or endorsed by it. The wordmark outlines were drawn from the Poppins typeface (SIL Open Font License 1.1); no font file is included.
