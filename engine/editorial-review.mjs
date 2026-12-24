@@ -88,10 +88,13 @@ export const modelAnalyser = (provider, {maxOutputTokens = 2000} = {}) => ({
   },
 });
 
+/** A rough count of what one analysis sends, for the input token cap and the price. */
+export const reviewTokens = ({frames = [], audio = [], context}) => Math.ceil(Buffer.byteLength(JSON.stringify(context)) / 3 + frames.length * IMAGE_TOKENS + audio.reduce((n, a) => n + a.seconds * 100, 0));
+
 /** The worst-case price of one analysis. Refused when the model has no known price. */
 export const reviewCost = (analyser, {frames = [], audio = [], context}) => {
   if (!analyser.price) throw new EngineError('BRAIN_BUDGET', 'the price of this model is unknown, so it is not called');
-  const input = Buffer.byteLength(JSON.stringify(context)) / 3 + frames.length * IMAGE_TOKENS + audio.reduce((n, a) => n + a.seconds * 100, 0);
+  const input = reviewTokens({frames, audio, context});
   return (input * analyser.price.prompt + analyser.maxOutputTokens * analyser.price.completion) / 1e6 + frames.length * (analyser.price.image ?? 0) + (analyser.price.request ?? 0);
 };
 

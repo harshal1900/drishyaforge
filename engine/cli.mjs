@@ -247,7 +247,7 @@ export const run = async (argv, engine = createEngine()) => {
     cueMusic: () => engine.cueMusic(a, json(b)),
     timemap: () => engine.getSourceTimeMap(a, b),
     frame: () => engine.proposeFraming(a, json(b)),
-    plan: async () => (await import('./brain/index.mjs')).planRequest({project: engine.getProject(a), ...asked([b, ...rest])}),
+    plan: async () => (await import('./brain/index.mjs')).planRequest({project: engine.getProject(a), ...asked([b, ...rest]), onUsage: (await import('./usage.mjs')).planningUsage(engine.projectDir(a))}),
     route: async () => (await import('./brain/index.mjs')).explainRoute({project: engine.getProject(a), ...asked([b, ...rest])}),
     models: () => models(argv.slice(1)),
   };

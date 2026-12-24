@@ -115,7 +115,7 @@ export const render = async (options, deps = {}) => {
       onProgress({step: 'narration', fraction: 0.02});
       // The recorder reads and writes fixed names in cache/tts, so one render of a project records at a time.
       const release = await acquire(cacheDir, 'tts', {signal: control.signal});
-      const recording = addNarration({doc, workDir: path.join(cacheDir, 'tts'), stageDir, files, synthesize: d.synthesize, signal: control.signal, localOnly: options.localVoiceOnly,
+      const recording = addNarration({doc, workDir: path.join(cacheDir, 'tts'), stageDir, files, synthesize: d.synthesize, signal: control.signal, localOnly: options.localVoiceOnly, scope: options.spendScope,
         permit: quality === 'final' ? (voice) => Boolean(consentFor(recorded('voice-consents.json'), voice, doc.brief.intendedUse ?? 'commercial')) : undefined});
       // Let go when the recorder has stopped, which after a cancellation can be later than this render gives up.
       recording.then(release, release);

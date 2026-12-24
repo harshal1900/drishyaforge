@@ -8,6 +8,7 @@ import {buildContext, scrub} from './context.mjs';
 import {editorContext} from './editor.mjs';
 import {planOffline} from './offline.mjs';
 import {budgetFromEnv, CONSENT, limitsFromEnv, providerFromEnv} from './providers.mjs';
+import {ledgerDirFromEnv, openLedger, sharedCapsFromEnv} from '../providers/budget.mjs';
 import {cacheKey, classifyTask, createRouter, IMAGE_TOKENS, loadRouterConfig, memoryCache} from './router.mjs';
 import {circuitOpen, fileState, memoryState, record, reserve as hold, spentToday} from './state.mjs';
 import {parseReply} from './validate.mjs';
@@ -67,6 +68,16 @@ const sharedCache = memoryCache();
  */
 const holdFunds = async (step, worst, {attempt, task, money, deadline, stopped, log}) => {
   const daily = hold(money.state, {usd: worst, key: money.key, limits: money.daily});
+  // The per-project cap covers every paid call, so planning is held in the same record as voices and pictures.
+  let entry;
+  if (step.provider.remote && money.ledger && worst > 0) {
+    try {
+      entry = money.ledger.reserve({provider: step.provider.id, kind: 'planning', usd: worst, project: money.project, pool: 'model'}, {maxRequestUsd: Infinity, budgetUsd: Infinity, ...money.caps});
+    } catch (error) {
+      daily.settle(0);
+      throw new EngineError('BRAIN_BUDGET', error.message);
+    }
+  }
   let credit;
   if (step.provider.remote && money.reserve) {
     const pending = Promise.resolve().then(() => money.reserve({amountUsd: worst, provider: step.provider.id, model: step.model, task, attempt, key: money.key}));
@@ -75,6 +86,7 @@ const holdFunds = async (step, worst, {attempt, task, money, deadline, stopped, 
       if (typeof credit?.commit !== 'function' || typeof credit.release !== 'function') throw new Error('no reservation');
     } catch {
       daily.settle(0);
+      if (entry) money.ledger.release(entry);
       // A reservation that arrives after we stopped waiting is given back.
       pending.then((late) => late?.release?.()).catch(() => {});
       if (deadline.aborted) throw stopped();
@@ -85,6 +97,10 @@ const holdFunds = async (step, worst, {attempt, task, money, deadline, stopped, 
     // A failure to record leaves the worst case held, which errs on the side of not overspending.
     try {
       daily.settle(usd);
+      if (entry) {
+        if (usd > 0) money.ledger.settle(entry, usd);
+        else money.ledger.release(entry);
+      }
       if (credit) await (usd > 0 ? credit.commit(usd) : credit.release());
     } catch { log({provider: step.provider.id, model: step.model, task, attempt, outcome: 'reconcile_failed'}); }
   };
@@ -331,8 +347,10 @@ export const planRequest = async ({project, request, provider, router, policy = 
   }
   const fromEnv = budgetFromEnv(env), daily = {...routed?.limits};
   for (const [k, v] of Object.entries(fromEnv)) daily[k] = Math.min(v, daily[k] ?? Infinity);
+  const caps = sharedCapsFromEnv(env);
   const money = {
     reserve: hook, daily, key: String(budgetKey ?? project.id ?? ''),
+    ...(caps.projectUsd === undefined ? {} : {caps, project: String(project.id ?? ''), ledger: openLedger(ledgerDirFromEnv(env))}),
     state: routed?.state ?? state ?? (Object.keys(daily).length ? stateFromEnv(env) : memoryState()),
   };
 

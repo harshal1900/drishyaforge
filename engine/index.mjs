@@ -263,7 +263,7 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       return (await import('./editorial-broll.mjs')).planBroll(doc, {catalog, intent, perMoment});
     }),
     /** A follow-up such as "shorten the part where I say ...". May use a model the person configured (`options.provider`). */
-    proposeRevision: async (id, input = {}) => (await import('./editorial-revision.mjs')).proposeRevision({...input, project: store.get(id)}),
+    proposeRevision: async (id, input = {}) => (await import('./editorial-revision.mjs')).proposeRevision({onUsage: (await import('./usage.mjs')).planningUsage(projectDir(id)), ...input, project: store.get(id)}),
     planVariant: (id, input = {}) => onHead(id, async (doc) => (await import('./editorial-variants.mjs')).planVariant(doc, input)),
     /**
      * Local checks only, unless `analyse` asks a configured model to look (consent, accepted price and budget as for

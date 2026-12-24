@@ -1,11 +1,13 @@
 // Connects the review's sampler and analyser for the CLI, REST and MCP, under the rules of every other paid
 // service: the person's switch in the environment, consent for this request, an accepted price, the local
-// limits and the billing hook. Nothing is extracted or sent before all of them pass.
+// limits (the media budget and the model caps of the planner) and the billing hook. Nothing is sent before all pass.
 import path from 'node:path';
 import {ws} from '../scripts/lib/workspace.mjs';
-import {limitsFromEnv as brainLimits, providerFromEnv} from './brain/providers.mjs';
-import {ffmpegSampler, modelAnalyser, reviewCost} from './editorial-review.mjs';
-import {ledgerDirFromEnv, limitsFromEnv, openLedger, requireConsent, spend} from './providers/budget.mjs';
+import {routerFromEnv, stateFromEnv} from './brain/index.mjs';
+import {budgetFromEnv, limitsFromEnv as brainLimits, providerFromEnv} from './brain/providers.mjs';
+import {memoryState, reserve} from './brain/state.mjs';
+import {ffmpegSampler, modelAnalyser, reviewCost, reviewTokens} from './editorial-review.mjs';
+import {hasBillingHook, ledgerDirFromEnv, limitsFromEnv, openLedger, requireConsent, spend} from './providers/budget.mjs';
 import {EngineError} from './schema.mjs';
 import {recordUsage} from './usage.mjs';
 
@@ -22,9 +24,20 @@ export const connectReview = ({env = process.env, projectDir, consent, maxUsd, a
     if (consent !== true) throw new EngineError('CONSENT_REQUIRED', 'confirm that picture samples, and sound samples if asked for, may be sent to the provider');
     requireConsent(env, 'picture and sound samples');
   }
-  const analyser = modelAnalyser(provider);
+  // The DRISHYAFORGE_BRAIN_* caps, and a router config's budget, hold for a review as they do for planning.
+  const model = brainLimits(env);
+  const routed = provider.remote && env.DRISHYAFORGE_BRAIN_CONFIG ? routerFromEnv(env) : undefined;
+  const daily = {...routed?.limits};
+  for (const [k, v] of Object.entries(budgetFromEnv(env))) daily[k] = Math.min(v, daily[k] ?? Infinity);
+  const perRequest = Math.min(model.maxCostUsd, routed?.requestCapUsd ?? Infinity);
+  const state = routed?.state ?? (Object.keys(daily).length ? stateFromEnv(env) : memoryState());
+  const project = path.basename(projectDir);
+  if (provider.remote && (routed?.requireReservation || env.DRISHYAFORGE_BRAIN_REQUIRE_RESERVATION === 'yes') && !hasBillingHook(billing)) {
+    throw new EngineError('BRAIN_CREDITS', 'a credit reservation is required, and no billing hook is connected');
+  }
+  const analyser = modelAnalyser(provider, {maxOutputTokens: Math.min(2000, model.maxOutputTokens)});
   const account = {ledger: openLedger(ledgerDir ?? ledgerDirFromEnv(env) ?? ws('providers')), limits: limitsFromEnv(env), billing, env};
-  const signal = AbortSignal.timeout(brainLimits(env).timeoutMs);
+  const signal = AbortSignal.timeout(model.timeoutMs);
   return {
     consent: {frames: consent === true, text: consent === true, audio: consent === true && audio === true, maxUsd},
     signal,
@@ -32,14 +45,27 @@ export const connectReview = ({env = process.env, projectDir, consent, maxUsd, a
     analyser: {
       ...analyser,
       async analyse(input) {
+        if (reviewTokens(input) > model.maxInputTokens) throw new EngineError('BRAIN_BUDGET', 'these samples are over the configured input token cap');
         const usd = analyser.remote ? reviewCost(analyser, input) : 0;
-        const made = await spend(account, {provider: provider.id, kind: 'review', usd}, async () => {
-          try { return await analyser.analyse(input); } catch (error) {
-            if (error.billed === false) error.billable = false;
-            throw error;
-          }
-        });
-        if (analyser.remote) recordUsage(projectDir, {kind: 'review', provider: provider.id, model: provider.model('review'), estimatedUsd: usd, costUsd: made.costUsd});
+        if (usd > perRequest) throw new EngineError('BRAIN_BUDGET', `this review could cost ${usd.toFixed(4)} USD, over the per-request cap of ${perRequest}`);
+        const held = reserve(state, {usd, key: project, limits: daily});
+        const count = (costUsd) => recordUsage(projectDir, {kind: 'review', provider: provider.id, model: provider.model('review'), estimatedUsd: usd, costUsd});
+        let made;
+        try {
+          made = await spend(account, {provider: provider.id, kind: 'review', usd, project}, async () => {
+            try { return await analyser.analyse(input); } catch (error) {
+              if (error.billed === false) error.billable = false;
+              throw error;
+            }
+          });
+        } catch (error) {
+          // `spent` is set only when the call was made and may be charged; otherwise the day gets its hold back.
+          held.settle(error.spent ? usd : 0);
+          if (error.spent && analyser.remote) count(undefined);
+          throw error;
+        }
+        held.settle(made.costUsd >= 0 && Number.isFinite(made.costUsd) ? made.costUsd : usd);
+        if (analyser.remote) count(made.costUsd);
         return made;
       },
     },

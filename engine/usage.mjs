@@ -29,6 +29,10 @@ export const recordUsage = (projectDir, {kind, provider, model, jobId, estimated
   }
 };
 
+/** For planRequest's `onUsage`: what a planning model consumed, whether or not its answer was used. */
+export const planningUsage = (projectDir) => ({provider, costUsd, unconfirmedUsd}) =>
+  recordUsage(projectDir, {kind: 'planning', provider, estimatedUsd: costUsd + unconfirmedUsd, costUsd: unconfirmedUsd ? undefined : costUsd});
+
 /** Counts and sums by kind, or undefined when nothing was recorded. */
 export const usageSummary = (projectDir) => {
   let calls;

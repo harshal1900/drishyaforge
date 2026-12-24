@@ -3,6 +3,7 @@ import {existsSync} from 'node:fs';
 import {mkdtemp, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
+import {planningUsage} from '../engine/usage.mjs';
 import {creditsText} from '../engine/assets/rights.mjs';
 import {editorContext} from '../engine/brain/editor.mjs';
 import {canvasSize, outputSettings} from '../engine/output.mjs';
@@ -210,7 +211,7 @@ export const ROUTES = [
       // A hosted service plans through its tenant wrapper, which meters and caps model use. Without one, only the
       // offline planner runs there, so no customer request can spend the operator's money unmetered.
       plan = ctx.plan ? await ctx.plan(id, request.trim(), {consent: consent === true, context: editor})
-        : await (await ctx.modules.brain()).planRequest({project, request: request.trim(), context: editor, ...(ctx.hosted ? {provider: 'offline'} : {})});
+        : await (await ctx.modules.brain()).planRequest({project, request: request.trim(), context: editor, ...(ctx.hosted ? {provider: 'offline'} : {onUsage: planningUsage(ctx.engine.projectDir(id))})});
     } catch (error) {
       if (error instanceof EngineError) throw error;
       console.error(`planner failed: ${error.message}`);
