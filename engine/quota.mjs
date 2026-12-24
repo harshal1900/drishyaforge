@@ -49,7 +49,7 @@ const UNLIMITED = Object.freeze({limited: false, written: () => 0, ensure: () =>
  * what is already on disk is not counted twice. `temporary` is a file being copied that will then be removed.
  * `recover()` is tried once before refusing. Answers {written, ensure, settle, release}; always release.
  */
-export const reserve = ({limits, tenantDir, projectDir, bytes = 0, paths = [], temporary, recover}) => {
+export const reserve = ({limits, tenantDir, projectDir, bytes = 0, paths = [], temporary, recover, sizeFolder = folderBytes}) => {
   const scopes = [['project', projectDir, limits.projectBytes], ['tenant', tenantDir, limits.tenantBytes]].filter(([, where, limit]) => where && limit);
   if (!scopes.length) return UNLIMITED;
   const dir = path.join(tenantDir, QUOTA_DIR), name = `r-${randomBytes(8).toString('hex')}.json`, file = path.join(dir, name);
@@ -70,10 +70,13 @@ export const reserve = ({limits, tenantDir, projectDir, bytes = 0, paths = [], t
   /** Each scope with what is used: files on disk and what others have yet to write. */
   const measure = () => {
     const others = reservations(tenantDir).filter((r) => r.name !== name);
+    // What others have yet to write is read before the files are counted. They write without the lock, so bytes that
+    // land in between are then counted twice (refusing early) and never missed (admitting past the quota).
+    const owed = others.map((r) => ({project: r.project, bytes: outstanding(tenantDir, r)}));
     return scopes.map(([scope, where, limit]) => ({scope, limit,
       // The reservations' own records are bookkeeping, not the tenant's storage.
-      used: folderBytes(where) - (scope === 'tenant' ? folderBytes(dir) : 0) - (temporary && isInside(where, temporary) ? sizeOf(temporary) : 0)
-        + others.filter((r) => scope === 'tenant' || r.project === project).reduce((sum, r) => sum + outstanding(tenantDir, r), 0)}));
+      used: sizeFolder(where, {skip: dir}) - (temporary && isInside(where, temporary) ? sizeOf(temporary) : 0)
+        + owed.filter((r) => scope === 'tenant' || r.project === project).reduce((sum, r) => sum + r.bytes, 0)}));
   };
   const take = () => locked(() => {
     for (const {scope, used, limit} of measure()) {
