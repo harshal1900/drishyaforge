@@ -22,7 +22,18 @@ export const writeJson = (file, value) => {
   mkdirSync(path.dirname(file), {recursive: true});
   const temporary = `${file}.${TAG}.${randomBytes(3).toString('hex')}.tmp`;
   writeFileSync(temporary, JSON.stringify(value, null, 2) + '\n');
-  renameSync(temporary, file);
+  replaceFile(temporary, file);
+};
+
+/** Windows refuses to replace a file another process has open just then, so the rename waits for the reader. */
+const replaceFile = (from, to) => {
+  const until = Date.now() + 5000;
+  for (let wait = 1; ; wait = Math.min(wait * 2, 50)) {
+    try { return renameSync(from, to); } catch (error) {
+      if (process.platform !== 'win32' || !['EPERM', 'EACCES', 'EBUSY'].includes(error.code) || Date.now() > until) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, wait);
+    }
+  }
 };
 
 /** Keys sorted, so the same content always has the same hash. */

@@ -23,7 +23,7 @@ test('availability is reported honestly and strict or mistyped modes refuse when
 test('only a clean exit is allowed', async (t) => {
   const dir = temp(t), file = path.join(dir, 'a.txt');
   writeFileSync(file, 'x');
-  writeFileSync(path.join(dir, 'clamscan'), '', {mode: 0o755});
+  writeFileSync(path.join(dir, process.platform === 'win32' ? 'clamscan.exe' : 'clamscan'), '', {mode: 0o755});
   let code = 0, seen;
   const run = (binary, args, options, done) => { seen = [binary, args]; done(code === 0 ? null : {code}); };
   const {scan, report} = screeningFromEnv({PATH: dir, DRISHYAFORGE_SCAN: 'strict'}, {run});
