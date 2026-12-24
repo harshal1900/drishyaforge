@@ -1,8 +1,8 @@
 // Says whether this computer is ready to make videos. `npm run doctor -- --json` prints the same as data.
 import {readiness} from './lib/readiness.mjs';
-import {remotionResult} from './lib/studio.mjs';
+import {ffmpegResult} from './lib/studio.mjs';
 
-const result = await readiness({ffmpeg: remotionResult});
+const result = await readiness({ffmpeg: ffmpegResult});
 if (process.argv.includes('--json')) console.log(JSON.stringify(result, null, 2));
 else {
   const mark = {ok: 'OK  ', missing: 'MISS', optional: '--  '};

@@ -14,6 +14,8 @@ export const config = () => readJson('config/studio.json');
 const cli = () => path.join(path.dirname(createRequire(import.meta.url).resolve('@remotion/cli/package.json')), 'remotion-cli.js');
 export const remotion = (args, options = {stdio: 'inherit'}) => execFileSync(process.execPath, [cli(), ...args], {cwd: root, ...options});
 export const remotionResult = (args) => spawnSync(process.execPath, [cli(), ...args], {cwd: root, encoding: 'utf8', maxBuffer: 1 << 26});
+/** The bundled FFmpeg is a subcommand of the Remotion command line: `args` are FFmpeg's own, without the program name. */
+export const ffmpegResult = (args, run = remotionResult) => run(['ffmpeg', ...args]);
 export const node = (args) => execFileSync(process.execPath, args, {cwd: root, stdio: 'inherit'});
 
 // An episode is a folder holding project.json and episode.json.
