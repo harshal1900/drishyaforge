@@ -12,9 +12,9 @@ export const parseDeshakeLog = (text, {fps, width, height}) => String(text).spli
   .filter((row) => row.length >= 6 && row.every((v, i) => i >= 6 || Number.isFinite(v)))
   .map((row, i) => ({t: Math.round(((i + 1) / fps) * 10000) / 10000, dx: row[0] / width, dy: row[3] / height}));
 
-export const analyseMotion = async ({file, fps, width, height, given, signal}) => {
+export const analyseMotion = async ({file, fps, width, height, given, env, signal}) => {
   if (![fps, width, height].every((v) => v > 0)) throw new EngineError('UNSUPPORTED', 'the clip\'s size and frame rate were not recorded at import; supply the motion instead');
-  const tool = await fullFfmpeg(['deshake'], {given});
+  const tool = await fullFfmpeg(['deshake'], {given, env});
   const dir = mkdtempSync(path.join(tmpdir(), 'df-motion-'));
   try {
     const log = path.join(dir, 'motion.log');

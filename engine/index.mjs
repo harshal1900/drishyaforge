@@ -279,7 +279,7 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       const asset = store.get(id).doc.assets.find((a) => a.id === assetId);
       if (!asset) throw new EngineError('NOT_FOUND', 'no such asset');
       const {derive} = await import('./media/derive.mjs');
-      return derive({projectDir: projectDir(id), asset, type, options, signal, maxBytes, run: deps.ffmpeg, filters: deps.filters, fullTool: deps.fullFfmpeg,
+      return derive({projectDir: projectDir(id), asset, type, options, signal, maxBytes, run: deps.ffmpeg, filters: deps.filters, fullTool: deps.fullFfmpeg, env: deps.env,
         reserve: (folder) => hold(id, {paths: [folder]}),
         importFile: (file, info) => take(id, file, {...info, maxBytes, derived: true, temporary: true})});
     },
@@ -516,7 +516,7 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
         const asset = assetOf(doc, layer.assetId);
         const {sourcePath} = await import('./render/preflight.mjs');
         const {analyseMotion} = await import('./media/motion.mjs');
-        measured = await analyseMotion({file: sourcePath(projectDir(id), asset), fps: asset.fps, width: asset.width, height: asset.height, given: deps.fullFfmpeg});
+        measured = await analyseMotion({file: sourcePath(projectDir(id), asset), fps: asset.fps, width: asset.width, height: asset.height, given: deps.fullFfmpeg, env: deps.env});
       }
       const {keys, warnings} = framing.planStabilisation(measured, {smoothing});
       return change({stabilize: {keys}}, warnings);

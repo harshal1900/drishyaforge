@@ -7,6 +7,7 @@ import {assertDeliverable, deliverableReport, obligationsText} from '../assets/g
 import {creditsText} from '../assets/rights.mjs';
 import {consentFor} from '../assets/voice.mjs';
 import {detectFilters} from '../audio/ffmpeg-mix.mjs';
+import {mixTool} from '../audio/mix-tool.mjs';
 import {runMix} from '../audio/ffmpeg-command.mjs';
 import {planRenderAudio} from '../audio/render-plan.mjs';
 import {chapterManifest} from '../chapters.mjs';
@@ -197,15 +198,18 @@ export const render = async (options, deps = {}) => {
     const listFilters = deps.listFilters ?? (deps.ffmpeg ? null : d.ffmpeg);
     const detected = !deps.filters && listFilters ? await step(() => detectFilters((args) => listFilters(args, {signal: control.signal}))) : undefined;
     if (detected?.warning) warnings = [...warnings, {code: 'AUDIO_MIX', message: detected.warning}];
+    // Clean-up the bundled FFmpeg cannot do is done by the person's own when it can; otherwise the mix says what it left out.
+    const sounding = await step(() => mixTool(heard.audio.mix?.processing, deps.filters ?? detected?.filters, {given: deps.fullFfmpeg, env: deps.env}));
+    const mixRun = sounding.run ?? d.ffmpeg;
     const planned = planRenderAudio(heard, {
       files: Object.fromEntries(Object.entries(files).map(([id, file]) => [id, path.join(stageDir, file)])),
-      hashes: staged, outputDir: workDir, filters: deps.filters ?? detected?.filters,
+      hashes: staged, outputDir: workDir, filters: sounding.filters,
     });
     // The mix key covers the whole filter graph, so a change to the mixing rules is not answered with an old mix.
     const audioKey = cacheKey({doc: timed, files, staged, engine, mix: planned.mix.key});
     warnings = [...warnings, ...planned.warnings.map((w) => (typeof w === 'string' ? {code: 'AUDIO_MIX', message: w} : w))];
     const [soundFile, soundInfo] = await kept(soundDir, audioKey, ['wav', 'json'], async () => {
-      await step(() => runMix(planned.mix, d.ffmpeg, {signal: control.signal}));
+      await step(() => runMix(planned.mix, mixRun, {signal: control.signal}));
       const {file, loudness} = await step(() => normalize(planned.mix.output, timed.audio.mix, d.ffmpeg, control.signal));
       const info = path.join(workDir, 'sound.json');
       writeFileSync(info, JSON.stringify({loudness}));
@@ -218,7 +222,7 @@ export const render = async (options, deps = {}) => {
     if (doc.brief.export?.stems) {
       for (const made of planned.stems) {
         const name = `stem-${made.name}.wav`;
-        await step(() => runMix(made, d.ffmpeg, {signal: control.signal}));
+        await step(() => runMix(made, mixRun, {signal: control.signal}));
         copyFileSync(made.output, path.join(outDir, name));
         await add(name, 'stem');
       }

@@ -67,6 +67,7 @@ df rights <project> <assetId> <rights.json>             (a person declares an as
 df rightsCheck <project> <assetId> [noncommercial]
 df assetSearch "<words>" [video|image|audio]   search the asset catalogue; nothing is downloaded
 df derive <project> <assetId> <type> [options.json]   new working media with local tools; the original stays
+     lut also takes <look.cube> [strength]; stabilize needs DRISHYAFORGE_FFMPEG with vidstab
 df waveform <project> <assetId> [buckets]
 df layout <project> <format> [seconds]   where each layer sits, without rendering
 df export <project> <captions.srt|captions.vtt|transcript.txt|credits.txt|manifest.json>
@@ -257,7 +258,8 @@ export const run = async (argv, engine = createEngine()) => {
       const {ws} = await import('../scripts/lib/workspace.mjs');
       return searchAssets(a ?? '', {kind: b, catalog: openCatalog(ws('assets'))});
     },
-    derive: () => engine.deriveAsset(a, b, {type: rest[0], options: json(rest[1])}),
+    // A .cube file may be given as it is, with a strength after it.
+    derive: () => engine.deriveAsset(a, b, {type: rest[0], options: /\.cube$/i.test(rest[1] ?? '') ? {cube: readFileSync(rest[1], 'utf8'), ...(rest[2] ? {strength: Number(rest[2])} : {})} : json(rest[1])}),
     waveform: async () => {
       const asset = assetIn(engine, a, b);
       const {waveform} = await import('./media/waveform.mjs');
