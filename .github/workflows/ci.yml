@@ -22,5 +22,6 @@ jobs:
       - run: npm ci --ignore-scripts --prefix mcp
       - run: npm run typecheck
       - run: npm test
+      - run: node test/install-smoke.mjs # packs, installs into an empty project and uses it
       - run: node integrations/tooling/validate-packages.mjs
       - run: node --test integrations/tooling/test-packages.test.mjs

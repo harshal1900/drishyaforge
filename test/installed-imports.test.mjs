@@ -1,10 +1,11 @@
-// Node refuses to load TypeScript from under node_modules, so what an installed copy uses to mix and derive sound must
-// not import it, directly or through another module. Only the source is read.
+// Node refuses to load TypeScript from under node_modules. An installed copy strips the types with a hook that does not
+// exist yet while static imports load, so TypeScript is imported through engine/ts.mjs. Only the source is read.
 import assert from 'node:assert/strict';
 import {readdirSync, readFileSync} from 'node:fs';
 import path from 'node:path';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
+import {planSetup} from '../scripts/lib/setup-plan.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const imports = (file) => [...readFileSync(file, 'utf8').matchAll(/^(?:import|export)\b[^;]*?from\s*'(\.[^']*)'|^import\s*'(\.[^']*)'/gm)]
@@ -16,9 +17,13 @@ const typescriptBehind = (file, seen = new Set()) => {
   return imports(file).flatMap((next) => typescriptBehind(next, seen));
 };
 
-test('the mixer and media tools reach no TypeScript through their imports', () => {
-  // The episode plan reads the episode templates' own sound list and is only used from a checkout (npm run video).
-  const modules = ['audio', 'media'].flatMap((dir) => readdirSync(path.join(root, 'engine', dir))
-    .filter((f) => f.endsWith('.mjs') && f !== 'soundtrack-plan.mjs').map((f) => path.join(root, 'engine', dir, f)));
+test('no module imports TypeScript statically, directly or through another', () => {
+  const modules = ['api', 'bin', 'capture', 'engine', 'mcp', 'scripts', 'tts'].flatMap((dir) => readdirSync(path.join(root, dir), {recursive: true})
+    .filter((f) => f.endsWith('.mjs') && !/node_modules|\.test\.mjs$/.test(f)).map((f) => path.join(root, dir, f)));
   for (const file of modules) assert.deepEqual(typescriptBehind(file), [], path.relative(root, file));
+});
+
+test('an installed package sets up its add-ons without reinstalling itself', () => {
+  const commands = planSetup(['--mcp'], {installed: true, remotionCli: '/x y/remotion-cli.js'});
+  assert.deepEqual(commands, ['npm ci --prefix tts', 'npm ci --ignore-scripts --prefix mcp', 'node "/x y/remotion-cli.js" browser ensure']);
 });

@@ -1,4 +1,7 @@
 #!/usr/bin/env node
 import {boot} from './boot.mjs';
 
-await boot('../engine/cli.mjs');
+// An installed package has no `npm run setup` of its own, so these two are reached from here.
+const script = {setup: '../scripts/setup.mjs', doctor: '../scripts/doctor.mjs'}[process.argv[2]];
+if (script) process.argv.splice(2, 1);
+await boot(script ?? '../engine/cli.mjs');

@@ -58,7 +58,8 @@
     "./redact": "./scripts/lib/jobs.mjs",
     "./timeline/*": "./src/timeline/*",
     "./package.json": "./package.json",
-    "./client": "./api/client.mjs"
+    "./client": "./api/client.mjs",
+    "./register": "./engine/ts.mjs"
   },
   "engines": {"node": ">=22.18"},
   "scripts": {

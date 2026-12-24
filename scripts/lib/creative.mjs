@@ -1,10 +1,12 @@
 // Turns an episode plus its profile and cast into the plain files the narrator and renderer read.
 import {existsSync, mkdirSync, readdirSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
-import {sceneProblems} from '../../src/registry.ts';
-import {dialogueProblems, withSpokenLines} from '../../src/studio/dialogue.ts';
-import {merge, videoProblems} from '../../src/studio/profile.ts';
 import {at, config, formatsFor, outputDir, readJson} from './studio.mjs';
+import {source} from '../../engine/ts.mjs';
+
+const {sceneProblems} = await source('registry.ts');
+const {dialogueProblems, withSpokenLines} = await source('studio/dialogue.ts');
+const {merge, videoProblems} = await source('studio/profile.ts');
 
 export const profileNames = () => readdirSync(at('profiles')).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5));
 const named = (folder, id) => {

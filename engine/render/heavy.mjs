@@ -42,13 +42,16 @@ export const ffmpeg = (args, options) => tool('ffmpeg', args, options);
 export const ffprobe = async (file, options) => JSON.parse((await tool('ffprobe',
   ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', '-show_chapters', '-count_packets', file], options)).stdout);
 
+const fromCli = () => createRequire(createRequire(import.meta.url).resolve('@remotion/cli/package.json'));
+
+/** Compiles the compositions into `outDir`. No browser is started and nothing is drawn. */
+export const bundleCompositions = (where) => fromCli()('@remotion/bundler').bundle({entryPoint: path.join(root, 'src/index.ts'), rootDir: root, ...where});
+
 /** One browser for a whole job, serving a copy of the kept bundle with this job's files. */
 export const createRenderer = async ({publicDir, bundleDir, signal, concurrency, timeoutInMilliseconds}) => {
-  const fromCli = createRequire(createRequire(import.meta.url).resolve('@remotion/cli/package.json'));
-  const renderer = fromCli('@remotion/renderer');
-  const {bundle} = fromCli('@remotion/bundler');
+  const renderer = fromCli()('@remotion/renderer');
   await prepareBundle({cacheRoot: ws('cache/bundles'), key: bundleKey(), publicDir, dest: bundleDir,
-    build: (where) => bundle({entryPoint: path.join(root, 'src/index.ts'), ...where})});
+    build: bundleCompositions});
   const serveUrl = bundleDir;
   if (signal.aborted) throw new EngineError('CANCELLED', 'cancelled');
   const browser = await renderer.openBrowser('chrome', {logLevel: 'error'});

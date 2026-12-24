@@ -1,5 +1,5 @@
 // Brand colours and font laid over the engine's defaults. Document values are untrusted, so both are checked.
-import config from '../../config/studio.json';
+import config from '../../config/studio.json' with {type: 'json'};
 import type {Doc} from './types.ts';
 // @ts-ignore plain JavaScript module shared with Node
 import {fontStack} from '../../engine/style.mjs';

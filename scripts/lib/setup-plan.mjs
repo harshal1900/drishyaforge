@@ -8,17 +8,18 @@ export const SETUP_FLAGS = {
   '--help': 'show this list',
 };
 
-export const planSetup = (flags = []) => {
+/** `installed`: the engine is a dependency of another project, which has installed its own packages already. */
+export const planSetup = (flags = [], {installed = false, remotionCli} = {}) => {
   const unknown = flags.find((f) => !Object.hasOwn(SETUP_FLAGS, f));
   if (unknown) throw new Error(`unknown option ${unknown}; see npm run setup -- --help`);
   const wants = (f) => flags.includes(f);
   if (wants('--light') && wants('--capture')) throw new Error('--light and --capture ask for opposite things');
   const light = wants('--light');
   return [
-    'npm ci',
+    ...(installed ? [] : ['npm ci']),
     ...(light || wants('--no-voice') ? [] : ['npm ci --prefix tts']),
     ...(wants('--mcp') ? ['npm ci --ignore-scripts --prefix mcp'] : []),
     ...(wants('--capture') ? ['npm ci --prefix capture', 'npm exec --prefix capture -- playwright install chromium'] : []),
-    ...(light ? [] : ['npx remotion browser ensure']),
+    ...(light ? [] : [installed ? `node "${remotionCli}" browser ensure` : 'npx remotion browser ensure']),
   ];
 };

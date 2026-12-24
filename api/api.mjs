@@ -302,7 +302,7 @@ export const ROUTES = [
     if (!Number.isFinite(time) || time < 0) fail('BAD_REQUEST', 'time must be seconds from 0');
     const wanted = ctx.url.searchParams.get('revision');
     const project = ctx.engine.getProject(id, wanted ? Number(wanted) : undefined);
-    const {layerFrames} = await import('../src/timeline/boxes.ts');
+    const {layerFrames} = await (await import('../engine/ts.mjs')).source('timeline/boxes.ts');
     return {revision: project.revision, format, output: outputSettings(project.doc, format), ...layerFrames(project.doc, {format, time, size: canvasSize(format, project.doc)})};
   }),
   route('GET', `projects/${P}/jobs`, (ctx, id) => ctx.engine.listJobs(id).map(publicJob)),

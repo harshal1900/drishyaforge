@@ -1,10 +1,12 @@
 // Everything needed before rendering: resolve the profile, copy pictures, record narration and make sounds.
 import {cpSync, existsSync, readFileSync} from 'node:fs';
 import path from 'node:path';
-import {sceneProblems} from '../../src/registry.ts';
-import {buildTimeline} from '../../src/studio/timeline.ts';
 import {resolve, writeResolved} from './creative.mjs';
 import {config, loadEpisode, node, publicDir, readJson} from './studio.mjs';
+import {source} from '../../engine/ts.mjs';
+
+const {sceneProblems} = await source('registry.ts');
+const {buildTimeline} = await source('studio/timeline.ts');
 
 export const prepare = (folder, {only, music} = {}) => {
   const episode = loadEpisode(folder);

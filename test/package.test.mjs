@@ -1,11 +1,11 @@
 // What `npm pack` would ship. Offline and a dry run: nothing is written or published.
 import assert from 'node:assert/strict';
 import {execFileSync, execSync} from 'node:child_process';
-import {cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync} from 'node:fs';
+import {cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
@@ -34,8 +34,21 @@ test('every export and bin target is in the package', () => {
   for (const file of ['LICENSE', 'mcp/package.json', 'mcp/package-lock.json']) assert.ok(files.includes(file), file);
 });
 
+test('everything a packed file imports by a relative path is packed too', () => {
+  const packedFiles = new Set(files);
+  const missing = [];
+  for (const file of files.filter((f) => /\.(mjs|tsx?)$/.test(f) && !f.endsWith('.d.mts'))) {
+    const code = readFileSync(path.join(root, file), 'utf8');
+    for (const [, target] of code.matchAll(/^\s*(?:import\s+|(?:import|export)\b[^'"\n]*?\bfrom\s*)['"](\.{1,2}\/[^'"]+)['"]/gm)) {
+      const found = path.posix.join(path.posix.dirname(file), target);
+      if (!['', '.ts', '.tsx', '/index.ts'].some((end) => packedFiles.has(found + end))) missing.push(`${file} -> ${target}`);
+    }
+  }
+  assert.deepEqual(missing, []);
+});
+
 test('an unpacked copy loads its JavaScript entry points and its bins run', (t) => {
-  const dir = mkdtempSync(path.join(tmpdir(), 'df-pack-'));
+  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'df-pack-')));
   t.after(() => rmSync(dir, {recursive: true, force: true}));
   const installed = path.join(dir, 'node_modules', 'drishyaforge');
   for (const file of files) {
@@ -52,4 +65,16 @@ test('an unpacked copy loads its JavaScript entry points and its bins run', (t) 
   const made = JSON.parse(run([cli, 'create', 'Packed']));
   assert.ok(made.id);
   run(['-e', `require('node:fs').statSync(require('node:path').join('drishyaforge-workspace', 'projects'))`]);
+
+  // Node refuses TypeScript under node_modules, so these fail unless the engine strips the types of its own src/.
+  writeFileSync(path.join(dir, 'ops.json'), JSON.stringify([{op: 'setCast', cast: [{id: 'a', name: 'A', rig: 'pip'}]},
+    {op: 'addScene', scene: {id: 's', duration: 4, layers: [{id: 'c', type: 'character', actorId: 'a'}], narration: [{id: 'n1', text: 'ma moo', speakerId: 'a'}]}}]));
+  writeFileSync(path.join(dir, 'words.json'), JSON.stringify({n1: [{text: 'ma', start: 0, end: 0.4}]}));
+  run([cli, 'apply', made.id, 'ops.json']);
+  assert.equal(JSON.parse(run([cli, 'layout', made.id, 'landscape', '1'])).format, 'landscape');
+  assert.ok(JSON.parse(run([cli, 'mouth', made.id, 'words.json'])).ops.length);
+  cpSync(path.join(root, 'examples', 'solar-system'), path.join(dir, 'episode'), {recursive: true});
+  assert.ok(JSON.parse(run([cli, 'episode', 'episode'])).projectId);
+  run(['--input-type=module', '-e', "await import('drishyaforge/register'); await import('drishyaforge/timeline/boxes.ts'); await import('drishyaforge/timeline/brand.ts');"]);
+  run(['--input-type=module', '-e', `await import(${JSON.stringify(pathToFileURL(path.join(installed, 'engine', 'render', 'index.mjs')).href)});`]);
 });

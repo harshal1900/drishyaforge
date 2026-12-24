@@ -2,9 +2,11 @@
 // Usage: node scripts/soundtrack.mjs <resolved episode spec> <video>
 import {renameSync, rmSync} from 'node:fs';
 import path from 'node:path';
-import {buildTimeline} from '../src/studio/timeline.ts';
 import {mix} from './lib/mix.mjs';
 import {config, publicDir, readJson, remotion} from './lib/studio.mjs';
+import {source} from '../engine/ts.mjs';
+
+const {buildTimeline} = await source('studio/timeline.ts');
 
 const [specFile, video] = process.argv.slice(2);
 const spec = readJson(specFile);

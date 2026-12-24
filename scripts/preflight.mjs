@@ -2,11 +2,13 @@
 import {realpathSync, statSync} from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {buildTimeline, momentFrame} from '../src/studio/timeline.ts';
-import {soundtrack} from '../src/studio/soundtrack.ts';
 import {resolve} from './lib/creative.mjs';
 import {config, loadEpisode, publicDir, readJson} from './lib/studio.mjs';
 import {validate} from './validate.mjs';
+import {source} from '../engine/ts.mjs';
+
+const {buildTimeline, momentFrame} = await source('studio/timeline.ts');
+const {soundtrack} = await source('studio/soundtrack.ts');
 
 const manualChecks = [
   'Watch each format for readable text, caption clearance, framing and pacing.',

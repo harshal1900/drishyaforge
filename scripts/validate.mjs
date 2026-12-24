@@ -4,10 +4,12 @@
 import {existsSync, readFileSync} from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {sceneTypes} from '../src/registry.ts';
 import {resolve} from './lib/creative.mjs';
 import {mediaProblems} from './lib/media.mjs';
 import {config, loadEpisode, outputDir, readJson} from './lib/studio.mjs';
+import {source} from '../engine/ts.mjs';
+
+const {sceneTypes} = await source('registry.ts');
 
 const views = ['app', 'media', 'code', 'map', 'compare', 'tree', 'headline', 'transform', 'video'];
 

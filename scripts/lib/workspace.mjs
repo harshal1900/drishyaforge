@@ -1,11 +1,16 @@
 // Where your own work lives: episodes, outputs, history, preferences and cache. Never inside the engine's tracked folders.
 // Default: workspace/ in this folder (ignored by Git). To put it elsewhere, set DRISHYAFORGE_WORKSPACE
 // or write {"workspace": "/path/to/folder"} in drishyaforge.local.json (also ignored).
+// Installed under node_modules, the next install would delete anything in the package, so both belong to the folder the
+// first command ran in: drishyaforge-workspace/ there, and drishyaforge.local.json there.
 import {existsSync, mkdirSync, readFileSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 export const root = fileURLToPath(new URL('../../', import.meta.url));
+export const installed = root.split(path.sep).includes('node_modules');
+// Passed on in the environment, because the engine starts its own programs with the package as their current folder.
+if (installed) process.env.DRISHYAFORGE_PROJECT_DIR ||= process.cwd();
 
 /** True for workspace/ and for folders that neither contain the repository nor sit elsewhere inside it. */
 export const allowedWorkspace = (repo, dir, p = path) => {
@@ -17,10 +22,11 @@ export const allowedWorkspace = (repo, dir, p = path) => {
 };
 
 export const workspaceDir = (env = process.env) => {
-  const settings = path.join(root, 'drishyaforge.local.json');
-  const chosen = env.DRISHYAFORGE_WORKSPACE || (existsSync(settings) ? JSON.parse(readFileSync(settings, 'utf8')).workspace : '') || 'workspace';
-  const dir = path.resolve(root, chosen);
-  if (!allowedWorkspace(root, dir)) throw new Error(`The workspace must be workspace/ or a folder outside the repository, not ${dir}`);
+  const base = installed ? env.DRISHYAFORGE_PROJECT_DIR || process.env.DRISHYAFORGE_PROJECT_DIR : root;
+  const settings = path.join(base, 'drishyaforge.local.json');
+  const chosen = env.DRISHYAFORGE_WORKSPACE || (existsSync(settings) ? JSON.parse(readFileSync(settings, 'utf8')).workspace : '') || (installed ? 'drishyaforge-workspace' : 'workspace');
+  const dir = path.resolve(base, chosen);
+  if (!allowedWorkspace(root, dir)) throw new Error(`The workspace must be ${installed ? 'a folder outside the installed package' : 'workspace/ or a folder outside the repository'}, not ${dir}`);
   return dir;
 };
 
