@@ -25,6 +25,7 @@ You never write the document. You send operations; all apply or none do.
 | `setAnimation` / `setZoom` / `freezeFrame` | `sceneId, layerId, enter?, exit?` / `sceneId, layerId, keys` / `sceneId, layerId, at` |
 | `setTransition` / `setExport` | `sceneId, type?, seconds?, audio?` / `resolution?, fps?, sizes?, stems?` |
 | `speedRamp` | `sceneId, from?, to, steps?`; continuous unless `steps` is given |
+| `setWardrobe` | `sceneId`, `castId`, `name` (an outfit of the member's rig, or null for the usual one) |
 | `setCast` / `setCharacters` / `setSets` | `cast` / `characters` (rigs) / `sets`; each replaces the whole list |
 | `setStoryboard` / `setResearch` | `storyboard` / `research{sources,claims}`; each replaces the whole value |
 | `setContinuity` | `continuity{cast,wardrobe,sets,terms,chapters}`; replaces the whole value |
@@ -34,6 +35,8 @@ You never write the document. You send operations; all apply or none do.
 A video layer's `ramp` (`[{t,speed}]`, set with `updateLayer`, without `speed`) changes speed smoothly; sound keeps its pitch. A layer also takes `grading{contrast,brightness,saturation,temperature}` (-2 to 2, 0 is unchanged), `blend{mode}` (normal, screen, multiply, overlay, lighten, darken) and `mask` (circle, rounded, rect, ellipse, or `{type: rect|ellipse|polygon|feather, box?, points?, feather?}` in fractions of the layer's box). A LUT is applied to the media with asset derive type `lut` (`options.cube` is the .cube text, 1D or 3D; optional `strength`). Derive type `stabilize` makes a copy corrected for shake and rotation; then point the layer at the new asset. `framing_propose` writes a video layer's `focusTrack` (reframing around a supplied subject box) or `stabilize` (from supplied or measured camera motion). LUTs, `stabilize` and measured motion need the person's full ffmpeg (`DRISHYAFORGE_FFMPEG`) and are refused without it.
 
 Field rules for these are in `$DRISHYAFORGE_HOME/docs/REST_API.md`.
+
+A scene's `wardrobe{castId: outfit}` overrides the cast's outfit for that scene. A rig outfit is palette colours, or `{palette?, parts{partId: {shapes? | sprite? | hidden?}}}`; joints and anchors never change. A change of clothes between two scenes in one set warns unless the continuity `wardrobe` names the scene.
 
 Continuity entries: `cast{id,name?,voiceId?,rig?,wardrobe?}`, `wardrobe{castId,name,sceneIds?}`, `sets{id,name?,sceneIds?}`, `terms{term,avoid[]}`, `chapters{title,sceneIds}`. Check with `continuity_check` (CLI `continuity`); errors block a final render.
 
