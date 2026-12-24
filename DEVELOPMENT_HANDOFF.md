@@ -10,7 +10,7 @@ Public engine `https://github.com/harshal1900/drishyaforge`, primary checkout `/
 
 The five final-completion workstreams (visual composition; media intake and editing; voice, audio and characters; AI providers and research; cloud and installation) are merged on `engine-completion` (from `3b9695e`), and the documents are refreshed on top. On macOS: typecheck clean, 660 tests pass, install smoke test and plugin validation pass. Root dependencies changed, so run `npm ci` first. **CI has not run on it**; nothing was rendered, synthesised, built as a container or sent to a provider.
 
-Matrix: 53 rows implemented in source, 2 partial, 0 missing. Partial: headless setup/container/devcontainer (never built; a CI `container` job will) and the Colab and Kaggle notebooks (never executed).
+Matrix: 54 rows implemented in source, 1 partial, 0 missing. Partial: headless setup/container/devcontainer (never built). The security review is merged (it fixed a real quota race) and the notebooks' cells now run. Next: owner push, CI (the `container` job passing makes the last row implemented), worktree removal, cloud acceptance.
 
 Next, in order:
 

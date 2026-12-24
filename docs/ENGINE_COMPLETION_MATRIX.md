@@ -10,7 +10,7 @@ Updated 2026-12-24 (branch `engine-completion`, after the five final-completion 
 | 4. External providers | Does it need a service, server or product outside this computer's tools? | stated per row |
 | 5. Remaining limitations | What is genuinely not done or not known | stated per row |
 
-**Totals: 53 implemented in source, 2 partial, 0 missing, of 55.** Partial: headless setup/container/devcontainer (never built), and the Colab and Kaggle notebooks (never executed).
+**Totals: 54 implemented in source, 1 partial, 0 missing, of 55.** Partial: headless setup/container/devcontainer (the image has not been built).
 
 "Implemented" is not "complete": no media has been rendered, synthesised, mixed or sent to a provider. Acceptance will be run separately on cloud resources ([ACCEPTANCE.md](ACCEPTANCE.md)).
 
@@ -29,6 +29,7 @@ Target: Sunday 2026-12-27. The source is written as tabled below; a release is n
 
 **Qualifications to state with a release**
 
+- Low findings of the final security review, not fixed: local-page capture sends a redirect to a private address before failing and does not restrict WebRTC; with `DRISHYAFORGE_CAPTURE=on` an agent can click through pages served on this computer; research discovery does not re-check `robots.txt` after a same-host redirect and keeps invisible characters in fetched text; a hosted PDF upload can start a renderer of up to 2 GB with no concurrency limit seen.
 - A consuming project's `npm audit` reports moderate `semver` findings through Remotion's packages until it adds the documented override ([INTEGRATE.md](INTEGRATE.md)).
 - Optional add-ons installed the old way, inside an installed package, are lost on upgrade; add-ons in `<workspace>/addons/` are kept ([INSTALL.md](INSTALL.md)).
 - Hosted limits: a writer can overshoot its quota by what it writes within 250 ms; machines sharing a projects folder need synchronised clocks; what a removed machine or container left needs `df recover --elsewhere`; a provider call reserves room for the largest accepted answer, so it can be refused although the real file would fit; an asynchronous video that no longer fits stays pending and must be fetched after freeing room, within its two hours.
@@ -88,7 +89,7 @@ Target: Sunday 2026-12-27. The source is written as tabled below; a release is n
 
 ## Requirements by section
 
-Sections follow §3–§11 of the Final Development Master Prompt (53 rows implemented in source, 2 partial, 0 missing). The original per-ID audit text is not available, and the prompt states requirements per section, not per ID. So each section lists its IDs as **not individually mappable** and tracks them by the prompt's bullets. Unless marked as a retained regression item, a section's original audit status is red/orange (section-level only). **NOT RUN** marks what needs a real runtime, provider, browser or FFmpeg.
+Sections follow §3–§11 of the Final Development Master Prompt (54 rows implemented in source, 1 partial, 0 missing). The original per-ID audit text is not available, and the prompt states requirements per section, not per ID. So each section lists its IDs as **not individually mappable** and tracks them by the prompt's bullets. Unless marked as a retained regression item, a section's original audit status is red/orange (section-level only). **NOT RUN** marks what needs a real runtime, provider, browser or FFmpeg.
 
 Short names: `E` = `engine/index.mjs` `createEngine`, reached by `engine/cli.mjs`, `mcp/tools.mjs` and the REST API (`api/api.mjs`, `api/editorial.mjs`); `render` = `engine/render/index.mjs` `render`, run by `engine/worker.mjs`.
 
@@ -197,7 +198,7 @@ IDs (not individually mappable): CLD-02–CLD-10.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | Headless setup, doctor, container, devcontainer | partial | Docker and a Codespace: never built here | not started | `integrations/cloud/scripts/df-cloud-setup.sh`, `integrations/cloud/scripts/df-cloud-doctor.sh`, `integrations/cloud/Dockerfile`, `.devcontainer/devcontainer.json`; `test/cloud.test.mjs`; via manual | `test/cloud.test.mjs` (reads the files); a CI `container` job builds the image and runs the doctor in it, not yet run | Docker or GitHub Codespaces | **Partial:** no test has built the image or opened the devcontainer, so the files may not work as written; it flips to implemented when the CI container job passes (Codespaces still needs a person). Debian packages are not pinned |
 | Manual workflow with chosen scenario and format; cheap CI only on push | implemented | GitHub Actions; acceptance workflow never dispatched | not started | `.github/workflows/ci.yml`; `.github/workflows/acceptance.yml` (manual, media off by default); via `ci.yml` dispatch | `test/cloud.test.mjs` (triggers, inputs, gating, read from the file) | GitHub Actions | Never dispatched |
-| Colab and Kaggle notebooks; generic cloud agent workflow | partial | Those services: not tried | not started | `integrations/cloud/colab/drishyaforge_acceptance.ipynb`, `integrations/cloud/kaggle/drishyaforge_acceptance.ipynb`; `docs/CLOUD_ACCEPTANCE.md`; `test/cloud.test.mjs`; via user-run cells | `test/cloud.test.mjs` (cells parse; files and commands named exist; heavy cells are off), `test/docs.test.mjs` | Google Colab, Kaggle | **Partial:** no test or person has executed a cell, so "executable" is unproven; running them needs those services |
+| Colab and Kaggle notebooks; generic cloud agent workflow | implemented | Those services: not tried | not started | `integrations/cloud/colab/drishyaforge_acceptance.ipynb`, `integrations/cloud/kaggle/drishyaforge_acceptance.ipynb`; `docs/CLOUD_ACCEPTANCE.md`; `test/cloud.test.mjs`; via user-run cells | `integrations/cloud/scripts/run-notebook.py` executes every cell with rendering switched off (macOS, 2026-12-24; CI `notebooks` job); `test/cloud.test.mjs`, `test/docs.test.mjs` | Google Colab, Kaggle | Run here outside Colab and Kaggle with their helpers stubbed. Those services, the renderer install and the render cells have not been run |
 
 ## §11 Safety and docs
 
