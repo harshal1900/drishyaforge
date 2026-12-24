@@ -8,7 +8,7 @@ import {alive, beat, OWNER, ownedBy, QUIET_MS, TAG, writtenAt} from '../owner.mj
 export {alive};
 const HOLDER = new RegExp(String.raw`\.${OWNER}-[0-9a-f]{8}\.lock$`);
 
-const contend = (dir, name) => {
+const contend = (dir, name, {foreignMs = QUIET_MS} = {}) => {
   mkdirSync(dir, {recursive: true});
   const mine = `${name}.${TAG}-${randomBytes(4).toString('hex')}.lock`;
   const file = path.join(dir, mine);
@@ -18,7 +18,7 @@ const contend = (dir, name) => {
     const seen = statSync(path.join(dir, other), {throwIfNoEntry: false});
     if (!seen) return false;
     // Not merely a live process id: one given to another program since the lock was written holds nothing.
-    if (ownedBy(Number(found[1]), writtenAt(seen), {place: found[2], foreignMs: QUIET_MS})) return true;
+    if (ownedBy(Number(found[1]), writtenAt(seen), {place: found[2], foreignMs})) return true;
     rmSync(path.join(dir, other), {force: true});
     return false;
   });
@@ -52,9 +52,12 @@ export const acquire = async (dir, name, {signal, delayMs = 100} = {}) => {
   }
 };
 
-/** The same lock for short synchronous work, such as rewriting one record. */
-export const acquireSync = (dir, name, {delayMs = 5, timeoutMs = 30_000} = {}) => {
-  const attempt = contend(dir, name), until = Date.now() + timeoutMs;
+/**
+ * The same lock for short synchronous work, such as rewriting one record. `foreignMs` is how long a silent holder on
+ * another machine is believed; work that takes milliseconds need not wait as long as a render's.
+ */
+export const acquireSync = (dir, name, {delayMs = 5, timeoutMs = 30_000, foreignMs} = {}) => {
+  const attempt = contend(dir, name, {foreignMs}), until = Date.now() + timeoutMs;
   for (;;) {
     const release = attempt();
     if (release) return release;

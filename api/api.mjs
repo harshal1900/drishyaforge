@@ -256,7 +256,7 @@ export const ROUTES = [
     const folder = await mkdtemp(tempPrefix('upload'));
     try {
       const file = path.join(folder, name);
-      const size = await streamToFile(ctx.req, file, ctx.limits.maxUploadBytes);
+      const size = await streamToFile(ctx.req, file, ctx.limits.maxUploadBytes, {hold: (bytes) => ctx.engine.holdRoom?.(id, {bytes})});
       if (ctx.entitlements?.check) {
         const verdict = await ctx.entitlements.check(ctx.user, 'upload', {projectId: id, bytes: size});
         if (verdict?.allowed !== true) fail('QUOTA_EXCEEDED', verdict?.reason ?? 'your plan does not allow more storage');

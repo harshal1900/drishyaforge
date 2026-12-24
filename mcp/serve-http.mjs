@@ -6,6 +6,7 @@ import {z} from 'zod';
 import {createAudit} from '../api/audit.mjs';
 import {createSigner} from '../api/signed.mjs';
 import {requireScanning} from '../engine/assets/screen.mjs';
+import {sweepAtStart} from '../engine/recovery.mjs';
 import {creditConsumption} from '../engine/costs.mjs';
 import {createEngine} from '../engine/index.mjs';
 import {ws} from '../scripts/lib/workspace.mjs';
@@ -27,6 +28,7 @@ const INSTRUCTIONS = `DrishyaForge makes and edits videos. Call capabilities fir
  * which differs from the tenant id a REST sign-in gives: map both to one account here.
  */
 export const createHttpApp = (config, {load = loadModule, engineFor, audit = createAudit(), credits, creditTenant = (identity) => identity.tenant, ...options} = {}) => {
+  sweepAtStart();
   const tools = fromZodTools(TOOLS, z);
   if (config.mode === 'local') {
     const engine = engineFor?.('local') ?? createEngine();

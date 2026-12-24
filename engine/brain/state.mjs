@@ -1,8 +1,9 @@
 // What routing remembers between requests: money reserved and spent per day, how each model has done, and which
 // providers are failing. Counts and amounts only, never project text.
-import {mkdirSync, readFileSync, renameSync, rmSync, statSync} from 'node:fs';
+import {mkdirSync, readFileSync} from 'node:fs';
 import path from 'node:path';
 import {EngineError} from '../schema.mjs';
+import {acquireSync} from '../render/lock.mjs';
 import {writeJson} from '../store.mjs';
 
 export const OUTCOMES = ['ok', 'invalid', 'refused', 'truncated', 'lowConfidence', 'error'];
@@ -22,27 +23,14 @@ export const memoryState = () => {
   return {read: () => structuredClone(state), update: (change) => change(state)};
 };
 
-const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-
-/** A lock directory: creating it is atomic across processes. A holder that died is replaced after a while. */
-const withLock = (lock, run) => {
-  const deadline = Date.now() + LOCK_WAIT_MS;
-  for (;;) {
-    try { mkdirSync(lock); break; } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-      try {
-        if (Date.now() - statSync(lock).mtimeMs > STALE_LOCK_MS) {
-          const dead = `${lock}.${process.pid}.stale`;
-          renameSync(lock, dead); // only one process wins the rename
-          rmSync(dead, {recursive: true, force: true});
-          continue;
-        }
-      } catch { /* released or taken over meanwhile */ }
-      if (Date.now() > deadline) throw new EngineError('BRAIN_STATE', 'the routing state is locked by another process');
-      sleep(5 + Math.random() * 10);
-    }
+/** Held by one process at a time, and taken from a holder only once that one is known to be gone (render/lock.mjs). */
+const withLock = (file, run) => {
+  let unlock;
+  try { unlock = acquireSync(path.dirname(file), path.basename(file), {timeoutMs: LOCK_WAIT_MS, foreignMs: STALE_LOCK_MS}); } catch (error) {
+    if (error.code) throw error;
+    throw new EngineError('BRAIN_STATE', 'the routing state is locked by another process');
   }
-  try { return run(); } finally { rmSync(lock, {recursive: true, force: true}); }
+  try { return run(); } finally { unlock(); }
 };
 
 /** State shared by every process that uses `file`. A damaged file is an error, so spending is never forgotten. */
@@ -63,7 +51,7 @@ export const fileState = (file) => {
     read,
     update: (change) => {
       mkdirSync(path.dirname(file), {recursive: true});
-      return withLock(`${file}.lock`, () => {
+      return withLock(file, () => {
         const state = read();
         const result = change(state);
         writeJson(file, state);

@@ -3,17 +3,22 @@ import assert from 'node:assert/strict';
 import {fork, spawn} from 'node:child_process';
 import {existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync} from 'node:fs';
 import {request} from 'node:http';
+import {Readable} from 'node:stream';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {after, test} from 'node:test';
 import {fileURLToPath} from 'node:url';
+import {streamToFile} from '../api/http.mjs';
 import {configure, createApiServer} from '../api/server.mjs';
+import {fileState, reserve as reserveModel} from '../engine/brain/state.mjs';
+import {openLedger} from '../engine/providers/budget.mjs';
+import {createMediaService, projectMedia, pruneVoice} from '../engine/providers/index.mjs';
 import {run} from '../engine/cli.mjs';
 import {createEngine} from '../engine/index.mjs';
 import {folderBytes, REMOTE_LIMITS} from '../engine/limits.mjs';
 import {ownedBy, PLACE, startedAt, TAG, tempPrefix} from '../engine/owner.mjs';
 import {copyExactly, reservations, reserve} from '../engine/quota.mjs';
-import {recover} from '../engine/recovery.mjs';
+import {recover, sweepAtStart} from '../engine/recovery.mjs';
 import {tryAcquire} from '../engine/render/lock.mjs';
 import {clearWorkDirs, pinned} from '../engine/render/cache.mjs';
 import {runJob} from '../engine/worker.mjs';
@@ -373,4 +378,80 @@ test('a full quota refuses before anything is fetched or paid for, and emptying 
   const full = createEngine({dir: path.dirname(dir), limits: {projectBytes: 1}, deps: {inspect}});
   assert.throws(() => full.checkRoom(id), {code: 'QUOTA_EXCEEDED'});
   engine.checkRoom(id);
+});
+
+test('a paid result is only asked for when the largest answer has room, and then is not lost to the import', async () => {
+  const MB = 1024 ** 2, dir = temp();
+  const env = {DRISHYAFORGE_MEDIA_CONSENT: 'send-media-requests', ELEVENLABS_API_KEY: 'mock', DRISHYAFORGE_ELEVENLABS_MUSIC_USD_PER_MINUTE: '0.2'};
+  const audio = Buffer.concat([Buffer.from('ID3'), Buffer.alloc(100_000, 1)]);
+  let calls = 0;
+  const fetch = async () => { calls++; return new Response(audio, {headers: {'content-type': 'audio/mpeg'}}); };
+  const hearing = async () => ({kind: 'audio', duration: 1, hasAudio: true});
+  const run = async (tenantBytes) => {
+    const engine = createEngine({dir, limits: {tenantBytes}, deps: {inspect: hearing}});
+    const id = project(engine);
+    const service = createMediaService({env, dir: path.join(dir, '.providers'), fetch});
+    return projectMedia(service, engine, id).generate({kind: 'music', prompt: 'x', seconds: 10}, {consent: true, maxUsd: 1});
+  };
+  await assert.rejects(run(60 * MB), {code: 'QUOTA_EXCEEDED'});
+  assert.equal(calls, 0, 'refused before anything was sent or charged');
+  // Room for the bound and hardly more: the hold does not count against the import of what arrived.
+  const made = await run(folderBytes(dir) + 64 * MB + 20_000);
+  assert.deepEqual([calls, made.asset.bytes], [1, audio.length]);
+  assert.deepEqual(files(path.join(dir, '.providers', 'staging')), []);
+  assert.deepEqual(reservations(dir), []);
+});
+
+test('voice takes are evicted least recently used first, never leaving a note without its sound', () => {
+  const dir = temp(), voice = path.join(dir, 'voice');
+  for (const [i, name] of ['old', 'used', 'new'].entries()) {
+    put(voice, `ai-voice-${name}.wav`, 100);
+    writeFileSync(path.join(voice, `${name}.json`), JSON.stringify({file: `ai-voice-${name}.wav`}));
+    const at = new Date(Date.now() - (3 - i) * 60_000);
+    for (const file of [`ai-voice-${name}.wav`, `${name}.json`]) utimesSync(path.join(voice, file), at, at);
+  }
+  utimesSync(path.join(voice, 'used.json'), new Date(), new Date());
+  pruneVoice(voice, 200);
+  assert.deepEqual(readdirSync(voice).sort(), ['ai-voice-new.wav', 'ai-voice-used.wav', 'new.json', 'used.json']);
+  const engine = createEngine({dir: temp(), limits: {}, deps: {inspect}});
+  const tenant = path.dirname(engine.projectDir(project(engine)));
+  put(tenant, '.providers/voice/a.wav');
+  engine.recover(undefined, {cache: true});
+  assert.deepEqual(files(path.join(tenant, '.providers')), []);
+});
+
+test('an upload takes quota room before it fills the temporary disk', async () => {
+  const body = (bytes, declared) => Object.assign(Readable.from([Buffer.alloc(bytes)]), {headers: declared ? {'content-length': String(bytes)} : {}});
+  const engine = make({limits: {tenantBytes: 10 * 1024 ** 2}});
+  const id = project(engine), tenant = path.dirname(engine.projectDir(id));
+  const hold = (bytes) => engine.holdRoom(id, {bytes});
+  for (const declared of [true, false]) {
+    await assert.rejects(streamToFile(body(11 * 1024 ** 2, declared), path.join(temp(), 'a'), 2 ** 30, {hold}), {code: 'QUOTA_EXCEEDED'});
+  }
+  assert.equal(await streamToFile(body(1000, true), path.join(temp(), 'a'), 2 ** 30, {hold}), 1000);
+  assert.deepEqual(reservations(tenant), []);
+});
+
+test('the spending and routing locks are not taken from a live holder, and are from a dead one', async () => {
+  const dir = temp(), state = path.join(dir, 'state.json');
+  const spend = () => reserveModel(fileState(state), {usd: 1, limits: {perDayUsd: 5}});
+  put(dir, `state.json.${await deadPid()}_${PLACE}-0a1b2c3d.lock`);
+  put(dir, `ledger.${await deadPid()}_${PLACE}-0a1b2c3d.lock`);
+  spend();
+  openLedger(dir).reserve({provider: 'p', kind: 'voice', usd: 1}, {maxRequestUsd: 5, budgetUsd: 5});
+  const release = tryAcquire(dir, 'state.json');
+  const old = new Date(Date.now() - 3600_000);
+  for (const name of readdirSync(dir).filter((f) => f.endsWith('.lock'))) utimesSync(path.join(dir, name), old, old);
+  assert.throws(spend, {code: 'BRAIN_STATE'});
+  release();
+  spend();
+});
+
+test('starting up clears temporary folders of stopped processes, unless recovery is off', async () => {
+  const dead = mkdtempSync(tempPrefix('upload').replace(TAG, `${await deadPid()}_${PLACE}`));
+  temps.push(dead);
+  sweepAtStart({DRISHYAFORGE_AUTO_RECOVERY: 'off'});
+  assert.equal(existsSync(dead), true);
+  sweepAtStart({});
+  assert.equal(existsSync(dead), false);
 });

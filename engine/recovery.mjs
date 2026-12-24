@@ -112,6 +112,22 @@ export const recoverProject = (projectDir, {cache = false, elsewhere = false, pr
   return result;
 };
 
+/** What a killed process of this machine left in the system's temporary folder. Run when servers and workers start. */
+export const sweepTemporary = ({probe = {}, result = report()} = {}) => {
+  const drop = remover(tmpdir(), result);
+  for (const name of names(tmpdir())) {
+    const owner = TEMPORARY.exec(name), seen = owner && look(path.join(tmpdir(), name));
+    if (seen?.isDirectory() && !ownedBy(Number(owner[1]), writtenAt(seen), probe)) drop(path.join(tmpdir(), name), 'temporary files of a stopped process');
+  }
+  return result;
+};
+
+/** As above, for a caller that is starting up: never in the way of starting, and off with automatic recovery. */
+export const sweepAtStart = (env = process.env) => {
+  if (!autoRecovery(env)) return;
+  try { sweepTemporary(); } catch (error) { console.error(`temporary files were not cleared: ${error.message}`); }
+};
+
 /** Every project of a tenant folder (or one), its reservations, fetched files and this machine's temporary folders. */
 export const recover = (tenantDir, {projectId, cache = false, elsewhere = false, probe = {}} = {}) => {
   const result = report();
@@ -125,13 +141,14 @@ export const recover = (tenantDir, {projectId, cache = false, elsewhere = false,
     sweep(media, drop, probe, true, elsewhere);
     for (const name of names(staging)) {
       const seen = look(path.join(staging, name));
-      if (seen?.isFile() && (probe.now ?? Date.now()) - writtenAt(seen) > DAY) drop(path.join(staging, name), 'fetched file that was never imported');
+      if (seen && !seen.isSymbolicLink() && (probe.now ?? Date.now()) - newest(path.join(staging, name), seen) > DAY) drop(path.join(staging, name), 'fetched file that was never imported');
     }
   }
-  const temporary = remover(tmpdir(), result);
-  for (const name of names(tmpdir())) {
-    const owner = TEMPORARY.exec(name), seen = owner && look(path.join(tmpdir(), name));
-    if (seen?.isDirectory() && !ownedBy(Number(owner[1]), writtenAt(seen), probe)) temporary(path.join(tmpdir(), name), 'temporary files of a stopped process');
+  sweepTemporary({probe, result});
+  // Asked for, the reusable voice takes go too: the projects that used them hold their own copies.
+  if (cache) {
+    const drop = remover(tenantDir, result), voice = path.join(media, 'voice');
+    if (look(media)?.isDirectory() && look(voice)?.isDirectory()) for (const name of names(voice)) drop(path.join(voice, name), 'reusable voice take');
   }
   for (const id of projectId === undefined ? names(tenantDir) : [projectId]) {
     const dir = path.join(tenantDir, id);

@@ -41,7 +41,7 @@ export const fileRoutes = ({signer, engineFor, audit = () => {}}) => {
       try {
         folder = await mkdtemp(tempPrefix('remote'));
         const file = path.join(folder, uploadName(claims.name));
-        const bytes = await streamToFile(req, file, claims.maxBytes);
+        const bytes = await streamToFile(req, file, claims.maxBytes, {hold: (bytes) => engine.holdRoom?.(projectId, {bytes})});
         const {asset, project, reused} = await engine.importAsset(projectId, file, {rights: {...claims.rights, declaredBy: 'agent'}, origin: 'uploaded', maxBytes: claims.maxBytes});
         audit({action, outcome: 'ok', tenant, subject, projectId, bytes});
         const {file: _, ...shown} = asset;

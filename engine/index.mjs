@@ -211,6 +211,19 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
     },
     /** Throws when the quota is already full, for a caller about to pay for something it would then have to store. */
     checkRoom: (id) => admit(id)(),
+    /**
+     * Holds `bytes` of this project's quota for what a caller is about to receive (into `folder`, when it lies in this
+     * engine's folder), or throws. Answers {settle, release}: settle once it has arrived; always release.
+     */
+    holdRoom(id, {bytes = 0, folder} = {}) {
+      store.get(id);
+      const held = hold(id, {bytes, paths: folder ? [folder] : []});
+      try { if (bytes) checkDisk(projectDir(id), {need: bytes, free: deps.freeBytes}); } catch (error) {
+        held.release();
+        throw error;
+      }
+      return held;
+    },
     importAsset: (id, file, {rights, origin, maxBytes, temporary} = {}) => take(id, file, {rights, origin, maxBytes, temporary}),
     requireScanning: serveRemote,
     /** Removes what killed renders and derivations left behind (recovery.mjs). `cache` also drops what can be remade. */

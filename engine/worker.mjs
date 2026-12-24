@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url';
 import {readJob, updateJob} from './jobs.mjs';
 import {renderSlot} from './limits.mjs';
 import {reserve, watch} from './quota.mjs';
-import {autoRecovery, recoverProject} from './recovery.mjs';
+import {autoRecovery, recoverProject, sweepAtStart} from './recovery.mjs';
 import {pruneCache} from './render/cache.mjs';
 import {EngineError} from './schema.mjs';
 import {redact} from '../scripts/lib/jobs.mjs';
@@ -30,6 +30,7 @@ export const runJob = async (projectDir, id, {render, env = process.env} = {}) =
   const job = readJob(projectDir, id);
   if (job.state !== 'queued') return job;
   // Whatever a killed render or derive left in this project goes before more is written.
+  sweepAtStart(env);
   if (autoRecovery(env)) {
     try { recoverProject(projectDir); } catch (error) { console.error(`recovery failed: ${error.message}`); }
   }

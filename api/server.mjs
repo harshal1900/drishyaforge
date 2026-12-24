@@ -9,6 +9,7 @@ import {pathToFileURL} from 'node:url';
 import {requireScanning} from '../engine/assets/screen.mjs';
 import {createEngine} from '../engine/index.mjs';
 import {redactCosts} from '../engine/costs.mjs';
+import {sweepAtStart} from '../engine/recovery.mjs';
 import {EngineError} from '../engine/schema.mjs';
 import {handleApi} from './api.mjs';
 import {createAudit} from './audit.mjs';
@@ -66,6 +67,7 @@ export const configure = async (env = process.env, {hosted} = {}) => {
  */
 export const createApiServer = (config, {engine, modules = defaultModules(), uiDir, extension, webhook} = {}) => {
   const {hosted, limits, csrfKey} = config;
+  sweepAtStart(config.env);
   const localEngine = hosted ? null : engine ?? createEngine();
   const audit = hosted?.audit ?? createAudit();
   const sign = (...parts) => createHmac('sha256', csrfKey).update(parts.join('\0')).digest('base64url');

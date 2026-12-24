@@ -3,6 +3,7 @@ import {createReadStream, createWriteStream, lstatSync, realpathSync} from 'node
 import path from 'node:path';
 import {Transform} from 'node:stream';
 import {pipeline} from 'node:stream/promises';
+import {checkDisk, MIN_FREE_BYTES} from '../engine/limits.mjs';
 import {EngineError} from '../engine/schema.mjs';
 
 export const SECURITY_HEADERS = {
@@ -84,18 +85,41 @@ export const drain = (req, maxBytes = 8 * 1024 ** 2, ms = 5000) => new Promise((
   req.resume();
 });
 
-/** Streams an upload to `file`, stopping as soon as it passes the limit. */
-export const streamToFile = async (req, file, maxBytes) => {
-  if (Number(req.headers['content-length']) > maxBytes) fail('PAYLOAD_TOO_LARGE', `files are limited to ${maxBytes} bytes`);
-  let size = 0;
-  const limit = new Transform({
-    transform(chunk, _encoding, done) {
-      size += chunk.length;
-      done(size > maxBytes ? new EngineError('PAYLOAD_TOO_LARGE', `files are limited to ${maxBytes} bytes`) : null, chunk);
-    },
-  });
-  await pipeline(req, limit, createWriteStream(file, {flags: 'wx', mode: 0o600}));
-  return size;
+/** Room is taken this much at a time for an upload that does not say its size. */
+const UPLOAD_STEP = 8 * 1024 ** 2;
+
+/**
+ * Streams an upload to `file`, stopping as soon as it passes the limit. The temporary disk must keep its free space,
+ * and `hold(bytes)`, when given, takes quota room first, so uploads arriving together cannot pass it between them.
+ * The room is let go once the file has arrived: the import takes its own.
+ */
+export const streamToFile = async (req, file, maxBytes, {hold} = {}) => {
+  const declared = Number(req.headers['content-length']) || 0;
+  if (declared > maxBytes) fail('PAYLOAD_TOO_LARGE', `files are limited to ${maxBytes} bytes`);
+  const spare = Number(process.env.DRISHYAFORGE_MIN_FREE_BYTES ?? MIN_FREE_BYTES);
+  const held = [];
+  let size = 0, room = 0;
+  const take = (bytes) => {
+    checkDisk(path.dirname(file), {need: spare + bytes});
+    const taken = hold?.(bytes);
+    if (taken) held.push(taken);
+    room += bytes;
+  };
+  try {
+    take(declared);
+    const limit = new Transform({
+      transform(chunk, _encoding, done) {
+        size += chunk.length;
+        if (size > maxBytes) return done(new EngineError('PAYLOAD_TOO_LARGE', `files are limited to ${maxBytes} bytes`));
+        try { while (size > room) take(UPLOAD_STEP); } catch (error) { return done(error); }
+        return done(null, chunk);
+      },
+    });
+    await pipeline(req, limit, createWriteStream(file, {flags: 'wx', mode: 0o600}));
+    return size;
+  } finally {
+    for (const taken of held) taken.release();
+  }
 };
 
 /** A regular file that really lies inside `root`, or NOT_FOUND. Links are refused. */

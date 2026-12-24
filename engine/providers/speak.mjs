@@ -1,7 +1,7 @@
 // Speaks one line with the first configured service that can perform it, reusing a finished take for the same
 // text, voice and delivery. Returns {take: null} when only the built-in local voice is left.
 import {createHash} from 'node:crypto';
-import {existsSync, readFileSync, writeFileSync} from 'node:fs';
+import {existsSync, readFileSync, utimesSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {expressiveChain} from '../audio/voice.mjs';
 import {isPersonalVoice} from '../assets/voice.mjs';
@@ -59,6 +59,8 @@ export const createSpeaker = (options = {}) => {
     if (existsSync(known)) {
       const saved = JSON.parse(readFileSync(known, 'utf8'));
       const file = path.join(cacheDir, saved.file);
+      // Marked as used, so eviction takes others first.
+      if (existsSync(file)) utimesSync(known, new Date(), new Date());
       if (existsSync(file)) return {...saved, rights: voiced(saved.rights, provider, take.voice), file, seconds: readWav(readFileSync(file)).seconds, reused: true};
     }
     if (provider.remote) requireConsent(env, 'the narration text');
@@ -86,7 +88,9 @@ export const createSpeaker = (options = {}) => {
     estimate(line) {
       const first = plan(line).find((p) => p.voice);
       if (!first) return {provider: 'built-in', usd: 0};
-      if (cacheDir && existsSync(path.join(cacheDir, `${keyOf(first.provider, first)}.json`))) return {provider: first.provider.id, usd: 0, cached: true};
+      const note = cacheDir && path.join(cacheDir, `${keyOf(first.provider, first)}.json`);
+      // Free only while the sound is still there: a note alone would let a paid call pass as already paid for.
+      if (note && existsSync(note) && existsSync(path.join(cacheDir, JSON.parse(readFileSync(note, 'utf8')).file))) return {provider: first.provider.id, usd: 0, cached: true};
       const usd = first.provider.cost(first.text);
       return {provider: first.provider.id, usd: Number.isFinite(usd) ? usd : null};
     },

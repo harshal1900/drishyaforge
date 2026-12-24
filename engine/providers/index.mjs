@@ -1,7 +1,7 @@
 // The one service the REST API, MCP server and command line use for outside media. It enforces, in this order:
 // consent, an estimate the caller has accepted, the local limits, the billing hook, then the request.
 import {createHash, randomBytes} from 'node:crypto';
-import {existsSync, readFileSync, rmSync, statSync} from 'node:fs';
+import {existsSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync} from 'node:fs';
 import path from 'node:path';
 import {ws} from '../../scripts/lib/workspace.mjs';
 import {safeFetch} from '../assets/net.mjs';
@@ -11,6 +11,7 @@ import {sourcePath} from '../render/preflight.mjs';
 import {EngineError} from '../schema.mjs';
 import {writeJson} from '../store.mjs';
 import {isInside} from '../limits.mjs';
+import {TAG} from '../owner.mjs';
 import {recordUsage} from '../usage.mjs';
 import {acquire} from '../render/lock.mjs';
 import {close, hold, ledgerDirFromEnv, limitsFromEnv, MEDIA_CONSENT, openLedger, requireConsent, spend} from './budget.mjs';
@@ -36,6 +37,33 @@ const TYPES = {
   audio: {'audio/mpeg': '.mp3', 'audio/ogg': '.ogg', 'application/ogg': '.ogg', 'audio/wav': '.wav', 'audio/x-wav': '.wav', 'audio/flac': '.flac'},
 };
 const MAX_BYTES = {image: 32 * 1024 ** 2, video: 256 * 1024 ** 2, audio: 64 * 1024 ** 2};
+
+/** A voice service's largest answer, kept once as a reusable take and once staged for import. */
+const VOICE_ROOM = 2 * 64 * 1024 ** 2;
+/** What a hosted customer's reusable voice takes may occupy; they count against that customer's quota. */
+export const VOICE_CACHE_BYTES = 256 * 1024 ** 2;
+
+/** Drops the least recently used takes until the rest fit. A take's note goes before its sound, never after. */
+export const pruneVoice = (dir, maxBytes = VOICE_CACHE_BYTES) => {
+  if (!existsSync(dir)) return;
+  const takes = new Map();
+  for (const name of readdirSync(dir).filter((n) => n.endsWith('.json'))) {
+    try {
+      const file = path.join(dir, path.basename(JSON.parse(readFileSync(path.join(dir, name), 'utf8')).file));
+      const note = statSync(path.join(dir, name)), sound = statSync(file);
+      const take = takes.get(file) ?? {file, notes: [], bytes: sound.size, used: sound.mtimeMs};
+      take.notes.push(path.join(dir, name));
+      take.used = Math.max(take.used, note.mtimeMs);
+      takes.set(file, take);
+    } catch (error) { if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error; }
+  }
+  let total = [...takes.values()].reduce((sum, t) => sum + t.bytes, 0);
+  for (const take of [...takes.values()].sort((a, b) => a.used - b.used)) {
+    if (total <= maxBytes) break;
+    for (const file of [...take.notes, take.file]) rmSync(file, {force: true});
+    total -= take.bytes;
+  }
+};
 
 const bad = (message) => new EngineError('BAD_REQUEST', message);
 const read = (file, fallback) => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : fallback);
@@ -108,8 +136,8 @@ export const createMediaService = ({env = process.env, dir, billing, fetch, asse
   const rightsFor = (adapter, prompt) => generatedRights({provider: adapter.id, model: adapter.model, input: prompt, type: adapter.type,
     terms: termsFrom(env[adapter.terms.env]), termsUrl: adapter.terms.url, now: now()});
 
-  const result = (data, extension, kind, rights, costUsd) => ({
-    state: 'done', ...save(staging, data, {prefix: `ai-${kind}`, extension}), kind, rights, origin: 'ai-generated', aiGenerated: true, ...(costUsd >= 0 ? {costUsd} : {}),
+  const result = (data, extension, kind, rights, costUsd, into = staging) => ({
+    state: 'done', ...save(into, data, {prefix: `ai-${kind}`, extension}), kind, rights, origin: 'ai-generated', aiGenerated: true, ...(costUsd >= 0 ? {costUsd} : {}),
   });
 
   const jobs = () => read(jobsFile, {jobs: {}}).jobs;
@@ -117,6 +145,9 @@ export const createMediaService = ({env = process.env, dir, billing, fetch, asse
   const publicJob = ({remoteId, held, ...job}) => job;
 
   return {
+    dir,
+    /** Keeps the reusable voice takes of this folder within `maxBytes`. */
+    trim: (maxBytes) => pruneVoice(path.join(dir, 'voice'), maxBytes),
     // For estimates of a render's narration: a render has its own cache, so takes made here do not lower its price.
     speaker: () => createSpeaker({env, billing, fetch, sleep, ledgerDir, now}),
 
@@ -201,32 +232,37 @@ export const createMediaService = ({env = process.env, dir, billing, fetch, asse
     },
 
     /** Downloads one search result. Only what a search returned can be fetched, with the licence recorded then. */
-    async fetchStock(ref, {consent, signal} = {}) {
+    async fetchStock(ref, {consent, signal, room} = {}) {
       const item = read(searchFile, {items: {}}).items[ref];
       if (!item) throw new EngineError('NOT_FOUND', 'search again, then pick one of the results');
       const source = stock(item.provider);
       allowed(consent, 'the download request');
       const types = TYPES[item.kind];
+      // `room(bytes)` holds storage for the largest answer accepted, or refuses before anything is asked for.
+      const into = room?.(MAX_BYTES[item.kind]) ?? staging;
       const {data, type} = await safeFetch(item.downloadUrl, {allowHosts: source.hosts, types: Object.keys(types), maxBytes: MAX_BYTES[item.kind], fetch: assetFetch, lookup, signal});
-      const saved = save(staging, data, {prefix: `${item.provider}-${item.kind}`, extension: types[type]});
+      const saved = save(into, data, {prefix: `${item.provider}-${item.kind}`, extension: types[type]});
       return {state: 'done', ...saved, kind: item.kind, rights: {...item.rights, hash: saved.sha256}, origin: 'stock'};
     },
 
-    async generate(request, {consent, maxUsd, signal, projectId} = {}) {
+    async generate(request, {consent, maxUsd, signal, projectId, room} = {}) {
       const plan = prepare(request);
       allowed(consent, 'your description', plan.remote);
       accept(plan, maxUsd);
       if (plan.kind === 'voice') {
+        const into = (plan.usd === 0 ? undefined : room?.(VOICE_ROOM)) ?? staging;
         const speaker = createSpeaker({env, chain: plan.chain, billing, fetch, sleep, signal, cacheDir: path.join(dir, 'voice'), ledgerDir, now, scope: {project: projectId}});
         const {take, warnings, error} = await speaker.speak(plan.line);
         if (!take) throw error ?? new EngineError('PROVIDER_FAILED', warnings.at(-1)?.message ?? 'no voice service could read this');
-        const copy = save(staging, readFileSync(take.file), {prefix: 'ai-voice', extension: '.wav'});
+        const copy = save(into, readFileSync(take.file), {prefix: 'ai-voice', extension: '.wav'});
         return {state: 'done', ...copy, provider: plan.provider, model: plan.model, estimatedUsd: take.reused ? 0 : plan.usd, kind: 'voice', rights: take.rights, origin: 'ai-generated', aiGenerated: true, seconds: take.seconds, warnings};
       }
       const {adapter, params, usd} = plan;
+      // For a video this only checks that it would fit now; the room is held again when the file is fetched.
+      const into = room?.(adapter.maxBytes) ?? staging;
       if (!adapter.async) {
         const made = await spend(account(), {provider: adapter.id, kind: plan.kind, usd, project: projectId}, () => adapter.run(params, signal));
-        return {...result(made.data, made.extension, plan.kind, rightsFor(adapter, params.prompt), made.costUsd), provider: adapter.id, model: adapter.model, estimatedUsd: usd};
+        return {...result(made.data, made.extension, plan.kind, rightsFor(adapter, params.prompt), made.costUsd, into), provider: adapter.id, model: adapter.model, estimatedUsd: usd};
       }
       const held = await hold(account(), {provider: adapter.id, kind: plan.kind, usd, project: projectId});
       let remoteId;
@@ -251,7 +287,7 @@ export const createMediaService = ({env = process.env, dir, billing, fetch, asse
       try { return await this.lookAtJob(jobId, options); } finally { release(); }
     },
 
-    async lookAtJob(jobId, {consent, signal, deliver, projectId} = {}) {
+    async lookAtJob(jobId, {consent, signal, deliver, projectId, room} = {}) {
       const job = Object.hasOwn(jobs(), jobId) ? jobs()[jobId] : null;
       // A job started for one project is only visible to that project.
       if (!job || (projectId && job.projectId !== projectId)) throw new EngineError('NOT_FOUND', 'no such generation job');
@@ -277,8 +313,10 @@ export const createMediaService = ({env = process.env, dir, billing, fetch, asse
         return publicJob(jobs()[jobId]);
       }
       if (!seen.contentUrl) throw new EngineError('PROVIDER_FAILED', 'the finished video has no usable address');
+      // Refused here the job stays pending, so the paid file can still be fetched once there is room.
+      const into = room?.(adapter.maxBytes) ?? staging;
       const made = await adapter.download(seen.contentUrl, signal);
-      const done = result(made.data, made.extension, job.kind, job.rights, seen.costUsd);
+      const done = result(made.data, made.extension, job.kind, job.rights, seen.costUsd, into);
       const delivered = deliver ? await deliver(done) : {file: done.file};
       saveJob({...job, state: 'done', ...delivered});
       return publicJob(jobs()[jobId]);
@@ -322,8 +360,28 @@ export const projectMedia = (service, engine, projectId) => {
       throw error;
     }
   };
-  const imported = async (made) => {
+  // A fetch into the customer's own folder that could not be imported would be paid for and then deleted, so room for
+  // the largest possible answer is held before asking. Elsewhere the person keeps the file and nothing is held.
+  const charged = () => !!(engine.holdRoom && engine.projectDir && service.dir && isInside(path.dirname(engine.projectDir(projectId)), service.dir));
+  const holding = async (work) => {
+    let held, folder;
+    const room = (bytes) => {
+      if (!charged()) return undefined;
+      folder = path.join(service.dir, 'staging', `${TAG}-${randomBytes(4).toString('hex')}`);
+      held = engine.holdRoom(projectId, {bytes, folder});
+      return folder;
+    };
+    try {
+      // `settle` once the file is here: what it did not need is given back, so the import is not counted against it.
+      return await work(room, () => held?.settle());
+    } finally {
+      held?.release();
+      if (folder) { try { rmdirSync(folder); } catch { /* never made, or still holds a file */ } }
+    }
+  };
+  const imported = async (made, settle) => {
     const {file, ...about} = made;
+    settle?.();
     return {...about, ...(await importResult(engine, projectId, made))};
   };
   return {
@@ -338,7 +396,7 @@ export const projectMedia = (service, engine, projectId) => {
     },
     async add(ref, options) {
       engine.checkRoom?.(projectId);
-      return imported(await service.fetchStock(ref, options));
+      return holding(async (room, settle) => imported(await service.fetchStock(ref, {...options, room}), settle));
     },
     /** Narration is estimated from the project's own lines; everything else from the request. */
     async estimate(request) {
@@ -347,11 +405,15 @@ export const projectMedia = (service, engine, projectId) => {
     },
     async generate(request, options = {}) {
       engine.checkRoom?.(projectId); // before anything is charged
-      const made = await counted(() => service.generate(request, {...options, projectId}));
-      count({...made, kind: request.kind});
-      return made.state === 'done' ? imported(made) : made;
+      return holding(async (room, settle) => {
+        const made = await counted(() => service.generate(request, {...options, projectId, room}));
+        count({...made, kind: request.kind});
+        const done = made.state === 'done' ? await imported(made, settle) : made;
+        if (charged()) service.trim?.();
+        return done;
+      });
     },
-    job: (jobId, options = {}) => service.jobStatus(jobId, {...options, projectId,
-      deliver: async (made) => { count({jobId, kind: made.kind, costUsd: made.costUsd}); const {asset, revision} = await importResult(engine, projectId, made); return {assetId: asset.id, revision, costUsd: made.costUsd}; }}),
+    job: (jobId, options = {}) => holding((room, settle) => service.jobStatus(jobId, {...options, projectId, room,
+      deliver: async (made) => { settle(); count({jobId, kind: made.kind, costUsd: made.costUsd}); const {asset, revision} = await importResult(engine, projectId, made); return {assetId: asset.id, revision, costUsd: made.costUsd}; }})),
   };
 };

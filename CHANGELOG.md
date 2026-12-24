@@ -6,6 +6,7 @@ Written 2026-12-23. Parts have pure or mocked unit tests; no real video has been
 
 - Storage quotas are reservations shared by every process of a tenant, and stop writes that outgrow them; engines serving remote clients are limited by default. Killed renders and derivations are cleaned up (`df recover`). Refused files can be inspected, purged and, by the local owner after a fresh scan, released; hosted access needs a named quarantine administrator.
 - Recovery, locks and reservations tell machines and containers sharing a projects folder apart, and never judge another's process by its id; `df recover --elsewhere` clears what a removed one left.
+- Paid fetches and generations hold quota room before they are asked for, uploads reserve theirs while arriving, reusable voice takes are bounded, and the spending and routing locks are never taken from a live holder.
 - Package bins (`drishyaforge`, `drishyaforge-api`, `drishyaforge-mcp`), a file allowlist and a REST client (`drishyaforge/client`).
 - Manual acceptance workflow moved where GitHub can start it, with scenario and format inputs; heavy steps are opt-in. Colab and Kaggle notebooks check the Node version and keep every render behind a flag.
 - `npm run setup` flags (`--light`, `--mcp`, `--dry-run`), a doctor with `--json`, FFmpeg and optional-service readiness, and a warning for old voice libraries.
