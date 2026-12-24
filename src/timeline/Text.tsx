@@ -4,6 +4,7 @@ import {pick, type Palette} from './brand';
 import {hasUnspaced, joinText} from '../../engine/text-break.mjs';
 import {cutWord, flexSide, textDirection} from './direction';
 import {breakStyle, fitText} from './layout';
+import {useMeasure} from './measure';
 import {ease, particles, wordProgress, words} from './motion';
 import {fileSrc} from './source';
 import type {Box, Layer} from './types';
@@ -46,11 +47,21 @@ const Marked = ({layer, colors, reveal}: {layer: Layer; colors: Palette; reveal:
 };
 const typed = (layer: Layer) => layer.enter?.type === 'typewriter' || layer.enter?.type === 'wordByWord';
 
+/** fitText measured in the layer's own type, once the fonts have loaded. */
+const useFit = (layer: Layer) => {
+  const measure = useMeasure();
+  return (text: string, rect: {w: number; h: number}, max: number, weight: number, uppercase = false) => {
+    const measured = measure(layer.style?.weight ?? weight, layer.style?.family);
+    return fitText(text, rect, max, 20, 1.18, measured && uppercase ? (t) => measured(t.toUpperCase()) : measured);
+  };
+};
+
 const Words = ({layer, rect, colors, reveal, max, weight = 700}: DrawnProps & {max: number; weight?: number}) => {
-  const s = styled(layer, colors, fitText(layer.text ?? '', rect, max), weight, pick(layer.color, colors, colors.text));
+  const fit = useFit(layer);
+  const s = styled(layer, colors, fit(layer.text ?? '', rect, max, weight), weight, pick(layer.color, colors, colors.text));
   return (
     <div style={{...centre, width: '100%', height: '100%', ...aligned(layer)}}>
-      <div style={{direction: textDirection(layer.text), fontSize: s.size, fontWeight: s.weight, lineHeight: 1.18, color: s.color, textShadow: shadow, whiteSpace: 'pre-wrap'}}>
+      <div style={{direction: textDirection(layer.text), fontSize: s.size, fontWeight: s.weight, lineHeight: 1.18, color: s.color, textShadow: shadow, whiteSpace: 'pre-wrap', textWrap: 'balance', overflowWrap: 'break-word'}}>
         <Marked layer={layer} colors={colors} reveal={typed(layer) ? reveal : 1} />
       </div>
     </div>
@@ -59,7 +70,8 @@ const Words = ({layer, rect, colors, reveal, max, weight = 700}: DrawnProps & {m
 
 const Kinetic = ({layer, rect, colors, t, length, creator}: DrawnProps) => {
   const list = words(layer.text ?? '', layer.highlight);
-  const s = styled(layer, colors, fitText(layer.text ?? '', rect, creator ? 150 : 100), 800, colors.text);
+  const fit = useFit(layer);
+  const s = styled(layer, colors, fit(layer.text ?? '', rect, creator ? 150 : 100, 800, creator), 800, colors.text);
   const size = s.size;
   const direction = textDirection(layer.text);
   // Without spaces between words the gap goes only where the text has one.
@@ -86,7 +98,8 @@ const Callout = (p: DrawnProps) => (
 
 const LowerThird = ({layer, rect, colors}: DrawnProps) => {
   const [name, ...rest] = (layer.text ?? '').split('\n');
-  const s = styled(layer, colors, fitText(name, {w: rect.w - 40, h: rect.h * 0.55}, 56), 800, colors.text);
+  const fit = useFit(layer);
+  const s = styled(layer, colors, fit(name, {w: rect.w - 40, h: rect.h * 0.55}, 56, 800), 800, colors.text);
   const size = s.size;
   // In a right-to-left language the accent bar and the default alignment move to the right.
   const direction = textDirection(layer.text);
@@ -104,13 +117,15 @@ const LowerThird = ({layer, rect, colors}: DrawnProps) => {
 const Pill = ({text, colors, size, weight = 800, color = '#fff'}: {text: string; colors: Palette; size: number; weight?: number; color?: string}) => (
   <div style={{display: 'inline-block', direction: textDirection(text), padding: `${size * 0.45}px ${size * 1.1}px`, borderRadius: size * 2, background: colors.primary, color, fontSize: size, fontWeight: weight, boxShadow: '0 10px 30px rgba(0,0,0,0.4)'}}>{text}</div>
 );
-const Cta = ({layer, rect, colors}: DrawnProps) => (
-  <div style={{...centre, width: '100%', height: '100%', ...aligned(layer)}}><Pill text={layer.text ?? ''} colors={colors} {...styled(layer, colors, fitText(layer.text ?? '', {w: rect.w * 0.75, h: rect.h * 0.55}, 56), 800, '#fff')} /></div>
-);
+const Cta = ({layer, rect, colors}: DrawnProps) => {
+  const fit = useFit(layer);
+  return <div style={{...centre, width: '100%', height: '100%', ...aligned(layer)}}><Pill text={layer.text ?? ''} colors={colors} {...styled(layer, colors, fit(layer.text ?? '', {w: rect.w * 0.75, h: rect.h * 0.55}, 56, 800), 800, '#fff')} /></div>;
+};
 
 /** The closing card: logo, name, tagline and call to action. Only what the brand actually supplies is shown. */
 const EndCard = ({layer, rect, colors, t, brand, logo}: DrawnProps) => {
   const headline = layer.text ?? brand.name ?? '';
+  const fit = useFit(layer);
   const step = (n: number) => {
     const p = ease('easeOut', (t - n * 0.18) / 0.45);
     return {opacity: p, transform: `translateY(${(1 - p) * 30}px)`};
@@ -118,18 +133,19 @@ const EndCard = ({layer, rect, colors, t, brand, logo}: DrawnProps) => {
   return (
     <div style={{...centre, width: '100%', height: '100%', gap: rect.h * 0.04, ...aligned(layer)}}>
       {logo && <Img src={fileSrc(logo)} style={{maxWidth: '50%', maxHeight: '30%', objectFit: 'contain', ...step(0)}} />}
-      {headline && <div style={{direction: textDirection(headline), ...css(styled(layer, colors, fitText(headline, {w: rect.w * 0.9, h: rect.h * 0.25}, 96), 800, colors.text)), ...step(1)}}>{headline}</div>}
-      {brand.tagline && <div style={{direction: textDirection(brand.tagline), fontSize: fitText(brand.tagline, {w: rect.w * 0.85, h: rect.h * 0.16}, 48), color: colors.secondary, ...step(2)}}>{brand.tagline}</div>}
-      {brand.cta && <div style={step(3)}><Pill text={brand.cta} colors={colors} size={fitText(brand.cta, {w: rect.w * 0.6, h: rect.h * 0.08}, 44)} /></div>}
+      {headline && <div style={{direction: textDirection(headline), ...css(styled(layer, colors, fit(headline, {w: rect.w * 0.9, h: rect.h * 0.25}, 96, 800), 800, colors.text)), ...step(1)}}>{headline}</div>}
+      {brand.tagline && <div style={{direction: textDirection(brand.tagline), fontSize: fit(brand.tagline, {w: rect.w * 0.85, h: rect.h * 0.16}, 48, 400), color: colors.secondary, ...step(2)}}>{brand.tagline}</div>}
+      {brand.cta && <div style={step(3)}><Pill text={brand.cta} colors={colors} size={fit(brand.cta, {w: rect.w * 0.6, h: rect.h * 0.08}, 44, 800)} /></div>}
     </div>
   );
 };
 
 const Diagram = ({layer, rect, colors, t, length, tall}: DrawnProps) => {
+  const fit = useFit(layer);
   const items = (Array.isArray(layer.items) ? layer.items : (layer.text ?? '').split(/->|→|\n/)).map((s) => String(s).trim()).filter(Boolean).slice(0, 8);
   const count = Math.max(1, items.length);
   const node = tall ? {w: rect.w * 0.8, h: (rect.h / count) * 0.66} : {w: (rect.w / count) * 0.76, h: rect.h * 0.5};
-  const s = styled(layer, colors, Math.min(...items.map((item) => fitText(item, {w: node.w - 24, h: node.h - 16}, 44)), 44), 700, colors.text);
+  const s = styled(layer, colors, Math.min(...items.map((item) => fit(item, {w: node.w - 24, h: node.h - 16}, 44, 700)), 44), 700, colors.text);
   const direction = textDirection(items.join(' '));
   return (
     <div style={{...centre, width: '100%', height: '100%', direction, flexDirection: tall ? 'column' : 'row', justifyContent: 'space-between'}}>

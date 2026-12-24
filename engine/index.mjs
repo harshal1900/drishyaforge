@@ -9,6 +9,10 @@ import {cancelJob, createJob, listJobs, readJob, resumeJob, startWorker} from '.
 import {hashFile, openStore, writeJson} from './store.mjs';
 import {sourceTimeMap} from './timing.mjs';
 import {sourcePath} from './render/preflight.mjs';
+import {sourceSeconds} from './ramp.mjs';
+import {detectorStatus} from './subjects/models.mjs';
+import {fontStatus} from './fonts/index.mjs';
+import {canvasSize, outputSettings} from './output.mjs';
 import {checkDisk, folderBytes, limitsFromEnv, REMOTE_LIMITS} from './limits.mjs';
 import {tempPrefix} from './owner.mjs';
 import {reserve} from './quota.mjs';
@@ -184,6 +188,12 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
     return made;
   };
 
+  const look = async (id, asset, options) => {
+    if (localVoiceOnly) throw new EngineError('NOT_AVAILABLE', 'local subject detection is not offered to remote callers; supply the boxes');
+    const {detectSubjects} = await import('./subjects/index.mjs');
+    return detectSubjects({projectDir: projectDir(id), asset, ...options, run: deps.ffmpeg, detector: deps.subjectDetector, env: deps.env ?? process.env});
+  };
+
   return {
     capabilities: () => ({
       schemaVersion: SCHEMA_VERSION, formats: FORMATS, genres: GENRES, styles: STYLES, layerTypes: LAYER_TYPES, shotRoles: SHOT_ROLES,
@@ -193,6 +203,8 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       voiceLanguages: languages(), speech: speechCapabilities(deps.env ?? process.env),
       // Steps the bundled FFmpeg lacks need the person's own; final renders refuse rather than leave them out.
       audioProcessing: {steps: PROCESSING_STEPS, needsFullFfmpeg: Object.keys(PROCESSING_STEPS).filter((k) => !BUNDLED_FILTERS.includes(PROCESSING_STEPS[k])), fullFfmpegSet: !!(deps.env ?? process.env).DRISHYAFORGE_FFMPEG},
+      subjectDetection: {ready: detectorStatus(deps.env ?? process.env).ready},
+      bundledFonts: fontStatus(deps.env ?? process.env).installed,
     }),
     createProject: (input) => store.create(migrateDocument(input)),
     listProjects: (options) => store.list(options),
@@ -554,20 +566,48 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
     }),
     cueMusic: (id, {trackId, cueSeconds, atSeconds, sceneId} = {}) => onHead(id, async (doc) => (await import('./audio/beat-edit.mjs')).cueMusic(doc, {trackId, cueSeconds, atSeconds, sceneId, beats: storedBeats(doc, trackId)})),
     /**
-     * Reframing from a subject box per moment, or stabilisation from the camera's motion per frame (supplied, or with
-     * `analyse` measured by the person's own ffmpeg). Times are source seconds. There is no local subject detector.
+     * Who or what is in an image or a clip, per sampled moment, found on this computer (engine/subjects). Source
+     * seconds and fractions of the frame. A moment with nothing found is left out; nothing is invented.
      */
-    proposeFraming: (id, {sceneId, layerId, subjects, motion, analyse, smoothing} = {}) => onHead(id, async (doc) => {
-      const layer = doc.timeline.scenes.find((s) => s.id === sceneId)?.layers?.find((l) => l.id === layerId);
+    detectSubjects: (id, {assetId, from, to, rate, signal} = {}) => onHead(id, (doc) => look(id, assetOf(doc, assetId), {from, to, rate, signal})),
+    /**
+     * Reframing from a subject box per moment (supplied, or with `detect` found by the local detector), or
+     * stabilisation from the camera's motion per frame (supplied, or with `analyse` measured by the person's own
+     * ffmpeg). Times are source seconds. Supplied boxes are used as they are.
+     */
+    proposeFraming: (id, {sceneId, layerId, subjects, detect, motion, analyse, smoothing, rate, signal} = {}) => onHead(id, async (doc) => {
+      const scene = doc.timeline.scenes.find((s) => s.id === sceneId);
+      const layer = scene?.layers?.find((l) => l.id === layerId);
       if (!layer) throw new EngineError('NOT_FOUND', 'no such layer');
-      if (layer.type !== 'video') throw new EngineError('UNSUPPORTED', 'framing tracks apply to video layers');
-      if ([subjects, motion, analyse || undefined].filter((v) => v !== undefined).length !== 1) throw new EngineError('BAD_REQUEST', 'give one of: subjects, motion or analyse');
+      const reframing = subjects !== undefined || !!detect;
+      if (layer.type !== 'video' && !(layer.type === 'image' && reframing)) throw new EngineError('UNSUPPORTED', 'framing applies to video layers, and reframing to image layers too');
+      if ([subjects, detect || undefined, motion, analyse || undefined].filter((v) => v !== undefined).length !== 1) throw new EngineError('BAD_REQUEST', 'give one of: subjects, detect, motion or analyse');
       const framing = await import('./framing-plan.mjs');
       const change = (changes, warnings = []) => ({ops: [{op: 'updateLayer', sceneId, layerId, changes}], warnings});
-      if (subjects !== undefined) {
-        if (layer.fit === 'contain') throw new EngineError('UNSUPPORTED', 'a contained clip already shows its whole frame; set fit to cover to reframe it');
-        const held = ['crop', 'focus'].filter((k) => Object.values(layer.formats ?? {}).some((f) => f[k] !== undefined));
-        return change({focusTrack: framing.planFocusTrack(subjects, {smoothing})}, held.includes('focus') ? ['shapes with a focus set by hand keep it'] : []);
+      if (reframing) {
+        if (layer.fit === 'contain') throw new EngineError('UNSUPPORTED', 'a contained picture already shows its whole frame; set fit to cover to reframe it');
+        const warnings = Object.values(layer.formats ?? {}).some((f) => f.focus !== undefined) ? ['shapes with a focus set by hand keep it'] : [];
+        let boxes = subjects, found, options = {smoothing};
+        if (detect) {
+          const asset = assetOf(doc, layer.assetId);
+          const from = layer.in ?? 0;
+          const played = sourceSeconds(layer, layer.duration ?? scene.duration - (layer.at ?? 0));
+          const to = layer.type === 'video' ? Math.min(asset.duration ?? from + played, from + played) : undefined;
+          // The narrowest shape asked for decides whether two subjects can be framed together.
+          const aspect = (asset.width || 16) / (asset.height || 9);
+          const keep = Math.min(1, ...(doc.brief.formats ?? FORMATS).map((f) => { const c = canvasSize(f, doc); return c.width / c.height / aspect; }));
+          found = await look(id, asset, {from, to, rate, keep, signal});
+          if (!found.samples.length) throw new EngineError('NOTHING_TO_DO', `no subject was detected in ${found.looked} sampled picture${found.looked > 1 ? 's' : ''}; the framing is unchanged. Supply subject boxes instead`);
+          if (found.empty) warnings.push(`no subject was detected in ${found.empty} of ${found.looked} sampled pictures; the framing moves evenly across them`);
+          // Aim at the face where there is one, and at the upper body of a person without one.
+          boxes = found.samples.map(({t, box, face, label}) => ({t, box: face ? {x: box.x, w: box.w, y: face.y, h: face.h} : label === 'person' ? {...box, h: box.h * 0.6} : box}));
+          options = {smoothing, deadband: 0.02, cut: 0.3};
+        }
+        const keys = framing.planFocusTrack(boxes, options);
+        const kept = framing.subjectTrack(found ? found.samples : boxes);
+        const summary = found ? {detected: {looked: found.looked, empty: found.empty, subjects: [...new Set(found.samples.map((s) => s.label))]}} : {};
+        if (layer.type === 'image') return {...change({focus: {x: keys[0].x, y: keys[0].y}, subjects: kept.slice(0, 1)}, warnings), ...summary};
+        return {...change({focusTrack: keys, subjects: kept}, warnings), ...summary};
       }
       let measured = motion;
       if (analyse) {
@@ -580,6 +620,22 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       const {keys, warnings} = framing.planStabilisation(measured, {smoothing});
       if (analyse) warnings.push('measured shake is corrected sideways and up and down only; for rotation too, derive a "stabilize" copy of the clip');
       return change({stabilize: {keys}}, warnings);
+    }),
+    /**
+     * Where every layer and caption sits at `time`, computed without rendering and measured from font metrics, with
+     * what collides, overflows or leaves the safe area (`problems`, and `everywhere` for the whole video).
+     */
+    async getLayout(id, {format, time = 0, revision} = {}) {
+      if (!FORMATS.includes(format)) throw new EngineError('BAD_REQUEST', `choose a format: ${FORMATS.join(', ')}`);
+      const project = store.get(id, revision);
+      const doc = migrateDocument(project.doc);
+      const {inspectLayout} = await import('./layout-report.mjs');
+      return {revision: project.revision, format, output: outputSettings(doc, format), ...await inspectLayout(doc, {format, time, projectDir: projectDir(id), env: deps.env})};
+    },
+    /** Each shape laid out on its own (compose.mjs); proposes per-shape boxes and applies nothing. */
+    proposeComposition: (id, {formats, sceneId, replace} = {}) => onHead(id, async (doc) => {
+      const [{composeShapes}, {fontMeasure}] = await Promise.all([import('./compose.mjs'), import('./fonts/measure.mjs')]);
+      return composeShapes(migrateDocument(doc), {formats, sceneId, replace, measure: fontMeasure({env: deps.env})});
     }),
     getSourceTimeMap(id, assetId) {
       const {revision, doc} = store.get(id);

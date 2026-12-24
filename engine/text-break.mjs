@@ -59,12 +59,15 @@ export const textUnits = (text, {words = false} = {}) =>
   String(text ?? '').split(/[^\S\u00a0\u202f\ufeff]+/).filter(Boolean)
     .flatMap((run, i) => pieces(run, words ? wordParts : graphemes).map((piece, j) => ({text: piece, space: i > 0 && j === 0})));
 
-/** Greedy lines of at most `perLine` widths; a single unit longer than that has a line to itself. */
-export const breakLines = (text, perLine) => String(text ?? '').split('\n').flatMap((paragraph) => {
+/**
+ * Greedy lines of at most `perLine` widths; a single unit longer than that has a line to itself. `widthOf` and `space`
+ * measure in the same units as `perLine`: by default average glyphs, or measured ems when a font is at hand.
+ */
+export const breakLines = (text, perLine, widthOf = textWidth, space = 1) => String(text ?? '').split('\n').flatMap((paragraph) => {
   const lines = [''];
   let used = 0;
   for (const unit of textUnits(paragraph)) {
-    const gap = used && unit.space ? 1 : 0, width = textWidth(unit.text);
+    const gap = used && unit.space ? space : 0, width = widthOf(unit.text);
     if (used && used + gap + width > perLine) { lines.push(unit.text); used = width; }
     else { lines[lines.length - 1] += (gap ? ' ' : '') + unit.text; used += gap + width; }
   }

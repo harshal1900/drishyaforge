@@ -51,6 +51,7 @@ POST projects/:/asset-plan
 POST projects/:/sound
 GET catalog
 POST projects/:/catalog
+POST projects/:/compose
 GET projects/:/quarantine
 GET projects/:/quarantine/:
 POST projects/:/quarantine/purge
@@ -101,6 +102,7 @@ POST projects/:/restore
 POST projects/:/propose
 POST projects/:/edits
 POST projects/:/plan
+POST projects/:/subjects
 POST projects/:/template
 POST projects/:/transcript
 POST projects/:/cuts

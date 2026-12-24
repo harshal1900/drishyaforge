@@ -106,10 +106,19 @@ export const mediaGeometry = (source: Size, rect: Box, {fit = 'cover', crop = WH
 };
 
 const CHAR = 0.56; // average glyph width of the bundled sans faces, in em
-const lineCount = (text: string, perLine: number) => breakLines(text, perLine).length;
+
+/** The width of a piece of text in em: from the fonts' own metrics when the caller has them. */
+export type Measure = (text: string) => number;
+/** How much a line holds: `perLine` in the units of `widthOf` and `space`. */
+export type Wrap = {perLine: number; widthOf: Measure; space: number};
+const estimate = (perLine: number): Wrap => ({perLine, widthOf: textWidth, space: 1});
+const room = (pixels: number, size: number, measure?: Measure): Wrap =>
+  (measure ? {perLine: Math.max(0, pixels / size), widthOf: measure, space: measure(' ')} : estimate(Math.floor(pixels / (size * CHAR))));
+const lines = (text: string, w: Wrap) => breakLines(text, w.perLine, w.widthOf, w.space);
+const widest = (text: string, w: Wrap) => Math.max(0, ...textUnits(text).map((u) => w.widthOf(u.text)));
 
 /** A caption as drawn: Chinese and Japanese carry their line breaks, so the picture breaks where the estimate does. */
-export const captionText = (text: string, perLine: number) => (hasUnspaced(text) ? breakLines(text, perLine).join('\n') : text);
+export const captionText = (text: string, perLine: number | Wrap) => (hasUnspaced(text) ? lines(text, typeof perLine === 'number' ? estimate(perLine) : perLine).join('\n') : text);
 
 /** CSS that keeps the browser to the same rules: Korean breaks at spaces, Japanese and Chinese keep kinsoku. */
 export const breakStyle = (text: string): {wordBreak?: 'keep-all'; lineBreak?: 'strict'} => ({
@@ -117,12 +126,12 @@ export const breakStyle = (text: string): {wordBreak?: 'keep-all'; lineBreak?: '
   ...(hasUnspaced(text) ? {lineBreak: 'strict' as const} : {}),
 });
 
-/** The largest size up to `max` at which the text fits the rectangle. An estimate, checked again by eye at review. */
-export const fitText = (text: string, rect: {w: number; h: number}, max: number, min = 20, lineHeight = 1.18) => {
-  const longest = Math.max(1, ...textUnits(text).map((u) => textWidth(u.text)));
+/** The largest size up to `max` at which the text fits the rectangle. */
+export const fitText = (text: string, rect: {w: number; h: number}, max: number, min = 20, lineHeight = 1.18, measure?: Measure) => {
   for (let size = max; size > min; size -= 2) {
-    const perLine = Math.floor(rect.w / (size * CHAR));
-    if (longest <= perLine && lineCount(text, perLine) * size * lineHeight <= rect.h) return size;
+    // A little is kept back, because the browser rounds advances and applies kerning across pieces.
+    const w = room(measure ? rect.w * 0.98 : rect.w, size, measure);
+    if (widest(text, w) <= w.perLine && lines(text, w).length * size * lineHeight <= rect.h) return size;
   }
   return min;
 };
@@ -133,30 +142,45 @@ export const captionChars = (format: Format, size: Size, scale = 1) => Math.floo
 export const captionLine = (format: Format, size: Size, settings: {size?: number; uppercase?: boolean} = {}) =>
   Math.floor(captionChars(format, size, captionScale(settings.size)) * (settings.uppercase ? 0.85 : 1));
 
+/** The same as a `Wrap`: measured in the caption's own type when `measure` is given, else counted in characters. */
+export const captionWrap = (format: Format, size: Size, settings: {size?: number; uppercase?: boolean} = {}, measure?: Measure): Wrap => {
+  if (!measure) return estimate(captionLine(format, size, settings));
+  const scale = captionScale(settings.size);
+  const shown: Measure = settings.uppercase ? (t) => measure(t.toUpperCase()) : measure;
+  return room(captionBand(format, size, scale).w * size.width - 60, captionSize(format, scale), shown);
+};
+
+/** The lines of one caption. */
+export const captionLines = (text: string, wrap: Wrap) => lines(text, wrap);
+
 /** Whether text at `size` (by default the smallest fitText chooses) is wider or taller than its rectangle. */
-export const textOverflows = (text: string, rect: {w: number; h: number}, size = 20, lineHeight = 1.18) => {
-  const perLine = Math.floor(rect.w / (size * CHAR));
-  return textUnits(text).some((u) => textWidth(u.text) > perLine) || lineCount(text, perLine) * size * lineHeight > rect.h;
+export const textOverflows = (text: string, rect: {w: number; h: number}, size = 20, lineHeight = 1.18, measure?: Measure) => {
+  const w = room(rect.w, size, measure);
+  return widest(text, w) > w.perLine || lines(text, w).length * size * lineHeight > rect.h;
 };
 
 /** Splits long cues so each fits two lines, sharing the time by length. */
-export const wrapCues = (cues: Cue[], perLine: number): Cue[] => cues.flatMap((cue) => {
-  const parts: string[] = [];
-  let part = '';
-  // A speaker's name shares the two lines.
-  const room = cue.speaker ? Math.max(1, perLine - Math.ceil((textWidth(cue.speaker) + 2) / CAPTION_LINES)) : perLine;
-  for (const {text: word, space} of textUnits(cue.text)) {
-    const next = part ? `${part}${space ? ' ' : ''}${word}` : word;
-    if (part && lineCount(next, room) > CAPTION_LINES) { parts.push(part); part = word; } else part = next;
-  }
-  if (part) parts.push(part);
-  const total = parts.reduce((n, p) => n + p.length, 0);
-  let start = cue.start, used = 0;
-  return parts.map((text) => {
-    used += text.length;
-    const end = cue.start + ((cue.end - cue.start) * used) / total;
-    const out = {...cue, start, end, text};
-    start = end;
-    return out;
+export const wrapCues = (cues: Cue[], perLine: number | Wrap): Cue[] => {
+  const wrap = typeof perLine === 'number' ? estimate(perLine) : perLine;
+  return cues.flatMap((cue) => {
+    const parts: string[] = [];
+    let part = '';
+    // A speaker's name shares the two lines.
+    const speaker = cue.speaker ? (wrap.widthOf(cue.speaker) + 2 * wrap.space) / CAPTION_LINES : 0;
+    const own = cue.speaker ? {...wrap, perLine: Math.max(wrap.space, wrap.perLine - (wrap.widthOf === textWidth ? Math.ceil(speaker) : speaker))} : wrap;
+    for (const {text: word, space} of textUnits(cue.text)) {
+      const next = part ? `${part}${space ? ' ' : ''}${word}` : word;
+      if (part && lines(next, own).length > CAPTION_LINES) { parts.push(part); part = word; } else part = next;
+    }
+    if (part) parts.push(part);
+    const total = parts.reduce((n, p) => n + p.length, 0);
+    let start = cue.start, used = 0;
+    return parts.map((text) => {
+      used += text.length;
+      const end = cue.start + ((cue.end - cue.start) * used) / total;
+      const out = {...cue, start, end, text};
+      start = end;
+      return out;
+    });
   });
-});
+};

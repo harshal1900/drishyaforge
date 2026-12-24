@@ -274,6 +274,11 @@ export const validateDocument = (doc) => {
         need((l.type === 'video') && l.fit !== 'contain', `${p}.focusTrack`, 'a focus track frames a video layer that covers its box');
         track(l.focusTrack, `${p}.focusTrack`, 0, 1);
       }
+      if (l.subjects !== undefined) {
+        need((l.type === 'video' || l.type === 'image') && Array.isArray(l.subjects) && l.subjects.length >= 1 && l.subjects.length <= 200
+          && l.subjects.every((k) => Number.isFinite(k?.t) && inUnit(k) && Object.keys(k).every((n) => ['t', 'x', 'y', 'w', 'h'].includes(n))),
+          `${p}.subjects`, 'a video or image layer takes 1 to 200 boxes {t, x, y, w, h} within 0 to 1');
+      }
       if (l.stabilize !== undefined) {
         need(l.type === 'video' && isObject(l.stabilize) && Object.keys(l.stabilize).join() === 'keys', `${p}.stabilize`, 'a video layer takes {keys}');
         track(l.stabilize?.keys, `${p}.stabilize.keys`, -0.1, 0.1);

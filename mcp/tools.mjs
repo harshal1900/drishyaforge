@@ -4,7 +4,6 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {z} from './deps.mjs';
 import {emptyDocument, EngineError, FORMATS, ID, validateDocument} from '../engine/schema.mjs';
 import {FINISHED} from '../engine/jobs.mjs';
-import {canvasSize, outputSettings} from '../engine/output.mjs';
 import {TEXT_EXPORTS, textExport} from '../engine/text-export.mjs';
 import {ws} from '../scripts/lib/workspace.mjs';
 import {resolveImport} from './files.mjs';
@@ -253,9 +252,15 @@ export const TOOLS = [
   tool('music_cue_propose', 'Place a moment of a music or effect file (cueSeconds) at a time or scene of the video, snapped to a marked beat when there is one. Applies nothing.',
     {projectId: id, trackId: id, cueSeconds: z.number().min(0).max(86400).optional(), atSeconds: z.number().min(0).max(86400).optional(), sceneId: id.optional()},
     ({projectId, ...input}, {engine}) => engine.cueMusic(projectId, input), read),
-  tool('framing_propose', 'Reframe a video layer around a subject (subjects: [{t, box}]) or steady it (motion: [{t, dx, dy}], or analyse: true with a full local ffmpeg). Times are source seconds, boxes and shifts fractions of the frame. Applies nothing.',
-    {projectId: id, sceneId: id, layerId: id, subjects: z.array(z.looseObject({})).max(20000).optional(), motion: z.array(z.looseObject({})).max(100000).optional(), analyse: z.boolean().optional(), smoothing: z.number().min(0).max(10).optional()},
-    ({projectId, ...input}, {engine}) => engine.proposeFraming(projectId, input), read),
+  tool('compose_propose', 'Lay each shape out on its own (side by side when wide, stacked when tall, words away from the recorded subject) as per-shape boxes. Boxes set by hand stay unless replace. Returns ops and the problems that remain. Applies nothing.',
+    {projectId: id, formats: z.array(z.enum(FORMATS)).min(1).max(FORMATS.length).optional(), sceneId: id.optional(), replace: z.boolean().optional()},
+    ({projectId, ...input}, {engine}) => engine.proposeComposition(projectId, input), read),
+  tool('subjects_detect', 'Find faces, people, objects or the salient thing in an image or clip with the local detector the person installed. Source seconds; boxes are fractions of the frame. Moments with nothing found are left out. Applies nothing.',
+    {projectId: id, assetId: id, from: z.number().min(0).max(86400).optional(), to: z.number().min(0).max(86400).optional(), rate: z.number().min(0.1).max(10).optional()},
+    ({projectId, ...input}, {engine, signal}) => engine.detectSubjects(projectId, {...input, signal}), read),
+  tool('framing_propose', 'Reframe a video or image layer around a subject (detect: true with the local detector, or subjects: [{t, box}], which is used as given), or steady a video (motion: [{t, dx, dy}], or analyse: true with a full local ffmpeg). Times are source seconds, boxes and shifts fractions of the frame. Applies nothing.',
+    {projectId: id, sceneId: id, layerId: id, subjects: z.array(z.looseObject({})).max(20000).optional(), detect: z.boolean().optional(), motion: z.array(z.looseObject({})).max(100000).optional(), analyse: z.boolean().optional(), smoothing: z.number().min(0).max(10).optional(), rate: z.number().min(0.1).max(10).optional()},
+    ({projectId, ...input}, {engine, signal}) => engine.proposeFraming(projectId, {...input, signal}), read),
   tool('timemap_get', 'Where the stretches of a source clip, or of a narration recording, land on the edited timeline.', {projectId: id, assetId: id},
     ({projectId, assetId}, {engine}) => engine.getSourceTimeMap(projectId, assetId), read),
 
@@ -318,13 +323,9 @@ export const TOOLS = [
     }),
   tool('job_qa', 'Technical checks of a finished render, bound to its revision and files. valid:false means they no longer describe these files; current:false means the project has changed since. Watching and listening remain the person\'s job.', {projectId: id, jobId: id},
     ({projectId, jobId}, {engine}) => engine.getJobQa(projectId, jobId), read),
-  tool('layout_get', 'Where each layer sits on screen at a moment, computed without rendering.',
+  tool('layout_get', 'Where each layer and caption sits on screen at a moment, computed without rendering from font metrics, with collisions, text overflow, safe areas, covered subjects (problems; everywhere lists them for the whole video) and scripts no installed font draws.',
     {projectId: id, format: z.enum(FORMATS), time: z.number().min(0).default(0), revision: revision.optional()},
-    async ({projectId, format, time, revision: n}, {engine}) => {
-      const {layerFrames} = await (await import('../engine/ts.mjs')).source('timeline/boxes.ts');
-      const project = engine.getProject(projectId, n);
-      return {revision: project.revision, format, output: outputSettings(project.doc, format), ...layerFrames(project.doc, {format, time, size: canvasSize(format, project.doc)})};
-    }, read),
+    ({projectId, ...input}, {engine}) => engine.getLayout(projectId, input), read),
   tool('waveform_get', 'Loudness peaks of the sound in an asset, to find speech and silence.', {projectId: id, assetId: id, buckets: z.int().min(10).max(4000).optional()},
     async ({projectId, assetId, buckets}, {engine, load, signal}) => {
       await need(load, 'media');

@@ -93,7 +93,7 @@ Remote clients move files with `upload_url_create` (one use, `PUT`) and `downloa
 
 ## Parity
 
-`api/parity.mjs` records, for each capability, the CLI commands, REST routes and MCP tools that reach it, or why one is missing; `test/parity.test.mjs` keeps it true. `job_retry`, `layout_get`, `waveform_get`, `asset_derive` (local only) and `text_export` were added to MCP. Migration: additions only; no REST route, tool or field was renamed or removed.
+`api/parity.mjs` records, for each capability, the CLI commands, REST routes and MCP tools that reach it, or why one is missing; `test/parity.test.mjs` keeps it true. `job_retry`, `layout_get`, `waveform_get`, `asset_derive` (local only) and `text_export` were added to MCP. Migration: additions only; no REST route, tool or field was renamed or removed. `compose_propose` and `subjects_detect` (local only) are described in [VISUAL_COMPOSITION.md](VISUAL_COMPOSITION.md).
 
 ## Provider costs
 

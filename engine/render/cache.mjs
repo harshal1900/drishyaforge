@@ -13,7 +13,7 @@ const filesUnder = (target) => (!existsSync(target) ? [] : statSync(target).isDi
   ? readdirSync(target).sort().flatMap((f) => filesUnder(path.join(target, f))) : [target]);
 
 /** Only what draws a timeline picture. The episode templates are among it: a `legacy` layer is drawn by them. */
-export const ENGINE_SOURCES = ['src/timeline', 'src/characters', 'src/studio', 'src/story', 'src/templates', 'src/Episode.tsx', 'src/registry.ts', 'engine/legacy-layer.mjs', 'characters', 'config/studio.json', 'engine/output.mjs', 'engine/rig.mjs', 'engine/rig-pose.mjs', 'engine/rig-stage.mjs', 'engine/timing.mjs', 'engine/speech-times.mjs', 'engine/text-break.mjs', 'engine/ramp.mjs', 'engine/framing.mjs', 'engine/style.mjs', 'engine/render/heavy.mjs', 'engine/render/audio.mjs', 'src/index.ts', 'src/Root.tsx', 'package-lock.json', 'package.json']; // an installed package has no lockfile
+export const ENGINE_SOURCES = ['src/timeline', 'src/characters', 'src/studio', 'src/story', 'src/templates', 'src/Episode.tsx', 'src/registry.ts', 'engine/legacy-layer.mjs', 'characters', 'config/studio.json', 'engine/output.mjs', 'engine/rig.mjs', 'engine/rig-pose.mjs', 'engine/rig-stage.mjs', 'engine/timing.mjs', 'engine/speech-times.mjs', 'engine/text-break.mjs', 'engine/ramp.mjs', 'engine/framing.mjs', 'engine/style.mjs', 'engine/fonts/index.mjs', 'engine/render/heavy.mjs', 'engine/render/audio.mjs', 'src/index.ts', 'src/Root.tsx', 'package-lock.json', 'package.json']; // an installed package has no lockfile
 /** What draws a legacy episode's picture: the same code, less the project timeline that episodes never use. */
 export const EPISODE_SOURCES = ENGINE_SOURCES.filter((s) => s !== 'src/timeline' && s !== 'package.json');
 

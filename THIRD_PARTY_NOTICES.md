@@ -21,6 +21,14 @@ The MIT licence in `LICENSE` covers DrishyaForge's own code and documentation on
 | [Piper](https://github.com/OHF-Voice/piper1-gpl) `piper-tts` (optional; yours, only run by the engine) | Gujarati and English narration | GPL-3.0 | Never shipped or downloaded by DrishyaForge. |
 | Piper voices you choose with `npm run voices` | narration | Gujarati `google-medium`: CC BY-SA 4.0 (credit; changed models keep the licence); English `ljspeech`: public domain; `joe`: CC0-1.0 | Downloaded only when you accept; see `addons/voices/models.json`. |
 | [Indic Parler-TTS](https://huggingface.co/ai4bharat/indic-parler-tts) and [parler-tts](https://github.com/huggingface/parler-tts), with the [FLAN-T5](https://huggingface.co/google/flan-t5-large) tokenizer (optional; you install) | expressive Hindi, Gujarati, English | Apache-2.0 (the model page asks you to accept its terms) | About 3.8 GB model. Never shipped or downloaded by DrishyaForge. |
+
+| [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) 1.22.0 (optional, `df detector install`) | runs the subject-detection models | MIT (its npm dependencies are MIT, BSD-3-Clause, Apache-2.0, ISC) | About 95 MB in the workspace. |
+| [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) (optional) | face detection | MIT | 233 KB, fetched and checked by SHA-256. Its authors trained it on the WIDER FACE research data set. |
+| [YOLOX-Nano](https://github.com/Megvii-BaseDetection/YOLOX) (optional) | object and person detection | Apache-2.0 | 3.7 MB, fetched and checked by SHA-256. Trained on COCO. |
+| [U^2-Net-p](https://github.com/xuebinqin/U-2-Net), ONNX export published by [rembg](https://github.com/danielgatis/rembg) (optional) | salient region | Apache-2.0 | 4.6 MB, fetched and checked by SHA-256. Its authors trained it on the DUTS research data set. |
+| [Noto Sans](https://github.com/notofonts) for Latin, Devanagari, Gujarati, Arabic and Hebrew, packaged by [Fontsource](https://fontsource.org) | type in renders | SIL Open Font License 1.1 | Installed with the engine, about 7 MB. The fonts may be used in commercial videos; do not sell the font files on their own. |
+| Noto Sans SC, TC, JP and KR, packaged by Fontsource (optional, `df fonts install`) | Chinese, Japanese and Korean type | SIL Open Font License 1.1 | About 19 MB in the workspace. |
+| [fontkit](https://github.com/foliojs/fontkit) 3.1.1 | measuring text | MIT | |
 | React, TypeScript and other npm packages | | MIT, ISC, BSD, Apache-2.0 and similar | |
 
 Project logo (`assets/`): DrishyaForge's own identity files, **not** covered by the MIT licence; do not use them to suggest your work is DrishyaForge or endorsed by it. The wordmark outlines were drawn from the Poppins typeface (SIL Open Font License 1.1); no font file is included.

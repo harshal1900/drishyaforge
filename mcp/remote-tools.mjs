@@ -13,7 +13,7 @@ export const REMOTE_TOOLS = [
   'template_list', 'template_propose', 'transcript_propose', 'cuts_propose', 'edit_propose', 'edit_apply',
   'storyboard_get', 'storyboard_propose', 'continuity_check', 'research_check', 'broll_plan', 'variant_propose', 'footage_review', 'footage_analyse',
   'slides_propose', 'capture_plan', 'capture_propose',
-  'assets_plan', 'sound_find', 'deliverable_report', 'voice_plan', 'rig_propose', 'mouth_cues_propose', 'line_align', 'framing_propose', 'timemap_get', 'beat_edits_propose', 'music_cue_propose',
+  'assets_plan', 'sound_find', 'deliverable_report', 'voice_plan', 'rig_propose', 'mouth_cues_propose', 'line_align', 'framing_propose', 'compose_propose', 'timemap_get', 'beat_edits_propose', 'music_cue_propose',
   'render_start', 'job_status', 'job_list', 'job_cancel', 'job_retry', 'job_qa', 'export_list', 'text_export', 'layout_get', 'waveform_get', 'revision_list', 'revision_restore',
 ];
 /** Why the others are left out; the parity registry and docs use the same words. */
@@ -31,6 +31,7 @@ export const LOCAL_ONLY = {
   capture_run: 'opens pages from a browser on the server',
   slides_read: 'reads a path on the server; remote clients send an outline to slides_propose',
   transcribe_local: 'runs programs the operator installed; needs a worker queue and per-tenant quota',
+  subjects_detect: 'runs a model on the operator machine; needs a worker queue and per-tenant quota',
   align_local: 'same',
   beats_detect: 'long media processing on the server; needs a worker queue and per-tenant quota',
 };

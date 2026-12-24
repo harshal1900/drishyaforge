@@ -2,7 +2,7 @@
 import config from '../../config/studio.json' with {type: 'json'};
 import type {Doc} from './types.ts';
 // @ts-ignore plain JavaScript module shared with Node
-import {fontStack} from '../../engine/style.mjs';
+import {fontStack, withScripts} from '../../engine/style.mjs';
 
 const COLOR = /^(#[0-9a-f]{3,8}|(rgb|hsl)a?\([\d\s.,%]+\))$/i;
 const safe = (value: unknown, fallback: string) => (typeof value === 'string' && COLOR.test(value) ? value : fallback);
@@ -19,12 +19,13 @@ export type Palette = ReturnType<typeof palette>;
 export const pick = (name: string | undefined, colors: Palette, fallback: string) => (name && name in colors ? colors[name as keyof Palette] : safe(name, fallback));
 
 /** The CSS family of a catalog font id, or undefined to keep the inherited one. */
-export const family = (id: string | undefined): string | undefined => (id ? fontStack(id) : undefined);
+export const family = (id: string | undefined): string | undefined => (id && fontStack(id) ? withScripts(fontStack(id)) : undefined);
 
 export const BRAND_FONT = 'df-brand';
-/** A font asset is loaded under a fixed name; otherwise the brand names an installed family. */
-export const fontFamily = (doc: Doc) => {
+/** A font asset is loaded under a fixed name; otherwise the brand names an installed family. The person's font comes first. */
+export const fontFamily = (doc: Doc): string => {
   const font = doc.brief.brand?.font;
-  if (font && doc.assets.some((a) => a.id === font && a.kind === 'font')) return `'${BRAND_FONT}', ${config.typography.body}`;
-  return font && /^[\w -]{1,60}$/.test(font) ? `'${font}', ${config.typography.body}` : config.typography.body;
+  const body = withScripts(config.typography.body);
+  if (font && doc.assets.some((a) => a.id === font && a.kind === 'font')) return `'${BRAND_FONT}', ${body}`;
+  return font && /^[\w -]{1,60}$/.test(font) ? `'${font}', ${body}` : body;
 };

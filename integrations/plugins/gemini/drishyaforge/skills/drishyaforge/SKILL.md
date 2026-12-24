@@ -33,3 +33,9 @@ Use the `drishyaforge` MCP tools if connected. Otherwise use `node "$DRISHYAFORG
 **Motion and research.** For real subject motion use `motion_propose` (`df motion`), then estimate, `media_generate`, `media_job`, and apply the returned `placement`; `media_jobs` lists and `media_job_cancel` stops jobs. If no provider can make it, say so: never offer a pan or zoom as that motion. For sources use `research_discover` (`df discover`), read them, then `research_check` with the quotes that really back each claim.
 
 Commands for each step: [workflow](references/workflow.md). Errors and resuming: [recovery](references/recovery.md).
+
+## Framing around a subject
+
+`df subjects <project> <assetId>` (MCP `subjects_detect`) finds faces, people and objects with the optional local detector; `df frame` (MCP `framing_propose`) with `detect: true` proposes reframing for every shape, and `subjects` boxes you supply are used as given. If nothing is detected, say so and ask for boxes. The person installs the detector (`df detector install`). See `docs/VISUAL_COMPOSITION.md`.
+
+`df compose <project>` (MCP `compose_propose`) proposes a separate arrangement for each shape, and `df layout` (MCP `layout_get`) reports collisions, overflowing text, covered subjects and missing fonts. Review both before rendering. Chinese, Japanese and Korean need the fonts the person installs with `df fonts install`.

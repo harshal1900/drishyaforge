@@ -29,12 +29,32 @@ const thin = (keys) => (keys.length <= MAX_KEYS ? keys : keys.filter((_, i) => i
   .map((k) => Object.fromEntries(Object.entries(k).map(([key, v]) => [key, round(v)])));
 
 /** `subjects` [{t, box:{x,y,w,h}}] in fractions of the source, to a focus track that keeps their centre framed. */
-export const planFocusTrack = (subjects, {smoothing = 0.8} = {}) => {
+export const planFocusTrack = (subjects, {smoothing = 0.8, deadband = 0, cut = Infinity} = {}) => {
   const centres = ordered(subjects, 'subjects').map(({t, box}, i) => {
     if (![box?.x, box?.y, box?.w, box?.h].every((v) => Number.isFinite(v) && v >= 0 && v <= 1) || !box.w || !box.h || box.x + box.w > 1.001 || box.y + box.h > 1.001) throw bad(`subject ${i} needs a box within 0 to 1`);
     return {t, x: box.x + box.w / 2, y: box.y + box.h / 2};
   });
-  return thin(smooth(centres, ['x', 'y'], clamp(smoothing, 0, 10)));
+  // A jump further than `cut` is a change of shot: each shot is smoothed on its own, and the frame moves at once.
+  const shots = [];
+  centres.forEach((c, i) => {
+    if (!i || Math.hypot(c.x - centres[i - 1].x, c.y - centres[i - 1].y) > cut) shots.push([]);
+    shots.at(-1).push(c);
+  });
+  const keys = shots.flatMap((shot, i) => {
+    let held = shot[0];
+    // Movement smaller than `deadband` is the detector's noise, not the subject's: the frame stays put.
+    const steady = shot.map((c) => { if (Math.hypot(c.x - held.x, c.y - held.y) >= deadband) held = c; return {t: c.t, x: held.x, y: held.y}; });
+    const out = smooth(steady, ['x', 'y'], clamp(smoothing, 0, 10));
+    const next = shots[i + 1]?.[0].t;
+    return next === undefined || next - 0.001 <= out.at(-1).t ? out : [...out, {...out.at(-1), t: next - 0.001}];
+  });
+  return thin(keys);
+};
+
+/** The boxes a layer keeps, so layout checks can tell when text covers its subject. At most 200, evenly spread. */
+export const subjectTrack = (subjects) => {
+  const step = Math.max(1, Math.ceil(subjects.length / 200));
+  return subjects.filter((_, i) => i % step === 0).map(({t, box}) => ({t: round(t), x: round(box.x), y: round(box.y), w: round(Math.min(box.w, 1 - box.x)), h: round(Math.min(box.h, 1 - box.y))}));
 };
 
 /**

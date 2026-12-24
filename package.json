@@ -90,6 +90,12 @@
     "test": "node --test test/*.test.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/noto-sans": "5.3.1",
+    "@fontsource-variable/noto-sans-arabic": "5.3.1",
+    "@fontsource-variable/noto-sans-devanagari": "5.3.2",
+    "@fontsource-variable/noto-sans-gujarati": "5.3.1",
+    "@fontsource-variable/noto-sans-hebrew": "5.3.1",
+    "fontkit": "3.1.1",
     "remotion": "4.0.550",
     "@remotion/cli": "4.0.550",
     "react": "19.3.1",
