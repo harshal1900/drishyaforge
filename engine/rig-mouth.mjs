@@ -8,9 +8,9 @@ const round = (t) => Math.round(t * 1000) / 1000;
 
 // ARPABET (stress digits removed) and IPA (length, stress and other marks removed).
 const PHONES = Object.entries({
-  mm: 'M m', pp: 'P B p b ɓ', ff: 'F V f v ʋ', th: 'TH DH θ ð', ss: 'S Z s z', ch: 'CH JH SH ZH ʃ ʒ tʃ dʒ ʈʃ ɖʒ ɕ ʑ tɕ dʑ',
-  ee: 'IY EY i e ɪj ej', ih: 'IH EH ɪ ɛ ɨ T D N L R K G NG HH Y t d n l r k g ŋ h j ɾ ɹ ɽ ɲ ʈ ɖ ɳ ɭ x ɣ c ɟ ç ɡ ɦ q ʔ',
-  aa: 'AA AE AH AY AW a ɑ ɐ æ ʌ ə ɜ aj aw', oh: 'OW AO OY ER o ɔ ɒ ɚ ɝ ow ɔj', oo: 'UW UH W u ʊ ʉ w y ø œ',
+  mm: 'M m', pp: 'P B p b ɓ β', ff: 'F V f v ʋ ɸ ɱ', th: 'TH DH θ ð', ss: 'S Z s z ʦ ʣ ts dz', ch: 'CH JH SH ZH ʃ ʒ tʃ dʒ ʈʃ ɖʒ ɕ ʑ tɕ dʑ ʂ ʐ ʧ ʤ',
+  ee: 'IY EY i e ɪj ej', ih: 'IH EH ɪ ɛ ɨ ᵻ T D N L R K G NG HH Y t d n l r k g ŋ h j ɾ ɹ ɽ ɲ ʈ ɖ ɳ ɭ x ɣ c ɟ ç ɡ ɦ q ʔ ʁ',
+  aa: 'AA AE AH AY AW a ɑ ɐ æ ʌ ə ɜ ᵊ aj aw', oh: 'OW AO OY ER o ɔ ɒ ɚ ɝ ow ɔj', oo: 'UW UH W u ʊ ʉ w y ø œ',
 }).flatMap(([viseme, list]) => list.split(' ').map((phone) => [phone, viseme]));
 const VISEME_OF = new Map(PHONES);
 const SILENCE = new Set(['', 'sil', 'sp', 'spn', '<eps>']);
@@ -19,6 +19,8 @@ const SILENCE = new Set(['', 'sil', 'sp', 'spn', '<eps>']);
 export const phoneViseme = (phone) => {
   const text = String(phone ?? '').trim();
   if (SILENCE.has(text.toLowerCase())) return 'rest';
+  // A dental t or d shows the tongue at the teeth.
+  if (/^[td]\u032a/.test(text.normalize('NFD'))) return 'th';
   if (/^[A-Z]{1,2}[0-2]?$/.test(text)) return VISEME_OF.get(text.replace(/[0-2]$/, '')) ?? null;
   const bare = text.normalize('NFD').replace(/[\p{M}ːˑˈˌʰʱʲʷˠˤʼ]/gu, '');
   return VISEME_OF.get(bare) ?? (bare.length <= 2 ? VISEME_OF.get(bare[0]) : null) ?? null;
@@ -29,7 +31,7 @@ const fromPhones = (phones) => phones.flatMap(({text, start, end}) => {
   // An unknown sound still moves the mouth, and says that its shape is a guess.
   return viseme === 'rest' ? [] : [{start, end, viseme: viseme ?? 'ih', approximate: viseme === null}];
 });
-const fromWords = (words) => mouthCues(words).cues.flatMap(({shape, start, end}) => (VISEMES[shape] ? [{start, end, viseme: VISEMES[shape], approximate: true}] : []));
+const fromWords = (words) => mouthCues(words).cues.flatMap(({shape, viseme = VISEMES[shape], start, end}) => (viseme ? [{start, end, viseme, approximate: true}] : []));
 
 /**
  * Cues for one scene. `timings` maps a line id to its words, [{text, start, end}], or to {words, phones} as an

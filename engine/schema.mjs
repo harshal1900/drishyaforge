@@ -92,6 +92,7 @@ export const validateDocument = (doc) => {
   };
   voiceDirection(brief.narration, 'brief.narration');
   need(brief.narration?.strict === undefined || typeof brief.narration.strict === 'boolean', 'brief.narration.strict', 'must be true or false');
+  need(brief.narration?.lipSync === undefined || typeof brief.narration.lipSync === 'boolean', 'brief.narration.lipSync', 'must be true or false');
   typeStyle(brief.captions, 'brief.captions', ['enabled', 'position', 'background', 'uppercase', 'speakerNames']);
   optionalNum(brief.captions?.size, 'brief.captions.size', 0.5, 2);
   optional(brief.captions?.position, CAPTION_POSITIONS, 'brief.captions.position');

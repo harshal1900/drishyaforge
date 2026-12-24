@@ -143,7 +143,7 @@ export const addNarration = async ({doc, workDir, stageDir, files, synthesize, s
     Object.assign(scene.narration.find((l) => l.id === lineId), {assetId: id, seconds});
   };
 
-  const done = new Set(), services = new Set();
+  const done = new Set(), services = new Set(), timings = {};
   // Takes used, by service; `estimatedUsd` is for takes made now and is null when a price is not configured.
   const usage = {providers: {}, localLines: 0, localReused: 0};
   if (speaker.providers.length) {
@@ -181,6 +181,7 @@ export const addNarration = async ({doc, workDir, stageDir, files, synthesize, s
     const take = wanted.has(line.id) && cache.get(wanted.get(line.id));
     if (!take) continue;
     attach(scene.id, line.id, take.file, take.name, take.seconds);
+    if (take.phones) timings[line.id] = {phones: take.phones};
     builtIn(line.id, wanted.get(line.id).voice);
     done.add(line.id);
     usage.localLines++;
@@ -210,10 +211,11 @@ export const addNarration = async ({doc, workDir, stageDir, files, synthesize, s
       if (!take || !/^[\w.-]+\.wav$/.test(take.file) || !(take.seconds > 0)) throw new EngineError('TTS_FAILED', `no recording for line "${lineId}"`);
       const kept = cache.put(wanted.get(lineId), path.join(dir, take.file), take);
       attach(sceneId, lineId, kept.file, kept.name, kept.seconds);
+      if (kept.phones) timings[lineId] = {phones: kept.phones};
       builtIn(lineId, wanted.get(lineId).voice);
       usage.localLines++;
     }
   }
   // One notice per distinct problem, not one per line.
-  return {doc: copy, voices, warnings: [...new Map(warnings.map((w) => [`${w.code} ${w.message}`, w])).values()], usage};
+  return {doc: copy, voices, warnings: [...new Map(warnings.map((w) => [`${w.code} ${w.message}`, w])).values()], usage, timings};
 };

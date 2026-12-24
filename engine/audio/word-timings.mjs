@@ -2,6 +2,7 @@
 // cues worked out from them. Nothing here listens to audio: every guessed time is marked approximate.
 import {EngineError} from '../schema.mjs';
 import {joinText, textUnits} from '../text-break.mjs';
+import {indicVisemes} from './visemes.mjs';
 
 const round = (t) => Math.round(t * 1000) / 1000;
 const bare = (text) => text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}']/gu, '');
@@ -106,22 +107,26 @@ export const alignWords = (text, timings, {seconds, minConfidence = 0.5} = {}) =
 };
 
 const SHAPES = [[/[bmp]/, 'closed'], [/[ouw]/, 'round'], [/[ei]/, 'wide'], [/[a]/, 'open'], [/[fv]/, 'teeth']];
+// The nearest of the five shapes for each viseme of the Indic scripts.
+const COARSE = {mm: 'closed', pp: 'closed', oh: 'round', oo: 'round', ee: 'wide', ih: 'wide', ss: 'wide', ch: 'round', th: 'open', aa: 'open', ff: 'teeth'};
 
 /**
  * Mouth shapes over time from word timings, guessed from spelling. This is not lip-sync and says so: the
- * result is always marked approximate. Words in a script the guess cannot read just open and close.
+ * result is always marked approximate. Hindi and Gujarati words also give a `viseme` per shape; words in a
+ * script the guess cannot read just open and close.
  */
 export const mouthCues = (words) => {
   const cues = [];
-  const add = (start, end, shape) => { if (end > start) cues.push({start: round(start), end: round(end), shape}); };
+  const add = (start, end, shape, viseme) => { if (end > start) cues.push({start: round(start), end: round(end), shape, ...(viseme ? {viseme} : {})}); };
   let at = 0;
   for (const word of words) {
     const letters = [...bare(word.text)];
     const shapes = letters.map((c) => SHAPES.find(([re]) => re.test(c))?.[1]).filter(Boolean);
-    const list = (shapes.length ? shapes : ['open', 'closed']).filter((s, i, all) => s !== all[i - 1]);
+    const indic = indicVisemes(word.text);
+    const list = indic?.length ? indic : (shapes.length ? shapes : ['open', 'closed']).filter((s, i, all) => s !== all[i - 1]);
     add(at, word.start, 'rest');
     const step = (word.end - word.start) / list.length;
-    list.forEach((shape, i) => add(word.start + i * step, word.start + (i + 1) * step, shape));
+    list.forEach((shape, i) => add(word.start + i * step, word.start + (i + 1) * step, ...(indic?.length ? [COARSE[shape], shape] : [shape])));
     at = Math.max(at, word.end);
   }
   return {approximate: true, method: 'spelling-from-word-timings', cues};

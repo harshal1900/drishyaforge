@@ -25,6 +25,7 @@ import {recordUsage, usageSummary} from '../usage.mjs';
 import * as heavy from './heavy.mjs';
 import {acquire} from './lock.mjs';
 import {inspectRender} from './qa.mjs';
+import {lipSync} from './lip-sync.mjs';
 import {addNarration} from './narration.mjs';
 import {checkRequest, stageAssets, usedAssets} from './preflight.mjs';
 import {defaultConcurrency, stopwatch, treeMeter, usageMeter, withTree} from './resources.mjs';
@@ -131,7 +132,7 @@ export const render = async (options, deps = {}) => {
     if (quality === 'final') assertContinuity(doc);
     const {files, hashes} = await step(() => stageAssets(projectDir, usedAssets(doc), stageDir));
 
-    let timed = doc, warnings = [], voices = [], voiceUse = {providers: {}, localLines: 0, localReused: 0};
+    let timed = doc, warnings = [], voices = [], timings, voiceUse = {providers: {}, localLines: 0, localReused: 0};
     if (doc.brief.narration?.mode === 'tts') {
       onProgress({step: 'narration', fraction: 0.02});
       // The recorder reads and writes fixed names in cache/tts, so one render of a project records at a time.
@@ -142,7 +143,7 @@ export const render = async (options, deps = {}) => {
       // Let go when the recorder has stopped, which after a cancellation can be later than this render gives up.
       recording.then(release, release);
       let usage;
-      ({doc: timed, warnings, usage, voices = []} = await step(() => recording));
+      ({doc: timed, warnings, usage, voices = [], timings} = await step(() => recording));
       voiceUse = usage ?? voiceUse;
       // The voices are known only now; one that is not cleared stops the export before anything is drawn.
       if (quality === 'final' && voices.length) rights = gate(voices);
@@ -150,6 +151,10 @@ export const render = async (options, deps = {}) => {
     const laid = layoutNarration(timed);
     timed = laid.doc;
     warnings = [...warnings, ...laid.warnings];
+    // Characters' mouths follow the takes that will be heard, where no cues were written for them.
+    const mouths = await step(() => lipSync({doc: timed, files, stageDir, timings, cacheDir: path.join(cacheDir, 'align'), speech: deps.speech, signal: control.signal}));
+    timed = mouths.doc;
+    warnings = [...warnings, ...mouths.warnings];
 
     // Started only for something that is not kept from an earlier render.
     const draw = async () => {
