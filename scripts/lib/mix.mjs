@@ -1,9 +1,10 @@
-// Mixes a video's soundtrack straight from its sound files, in seconds instead of replaying the video in a browser.
-// It follows what the renderer does: the same cues and volume per frame. Music loops; its curve follows the video's clock.
-import {readFileSync, renameSync, writeFileSync} from 'node:fs';
+// An episode's soundtrack, mixed straight from its sound files by the engine's mixing core (engine/audio), in seconds
+// instead of replaying the video in a browser. The levels are the composition's: src/studio/soundtrack.ts.
+import {readFileSync, renameSync, rmSync} from 'node:fs';
 import path from 'node:path';
-import {musicVolume} from '../../src/studio/profile.ts';
-import {soundtrack} from '../../src/studio/soundtrack.ts';
+import {runMixSync} from '../../engine/audio/ffmpeg-command.mjs';
+import {ffmpegMixArgs} from '../../engine/audio/ffmpeg-mix.mjs';
+import {planSoundtrack} from '../../engine/audio/soundtrack-plan.mjs';
 import {config, publicDir, remotion} from './studio.mjs';
 
 const RATE = 48000;
@@ -49,65 +50,14 @@ export const resample = (x, from, to = RATE) => {
   return y;
 };
 
-export const mix = (props, timed, frames, out) => {
-  const {fps} = config().output, {audio} = config();
-  const {sounds, speaking} = soundtrack({...props, timed}, {music: audio.music, musicVolume: audio.musicVolume, duckedVolume: audio.musicDuckedVolume, effectsVolume: audio.sfxVolume}, fps);
-  const total = Math.round((frames / fps) * RATE), perFrame = RATE / fps;
-  const left = new Float32Array(total), right = new Float32Array(total);
-  const cache = new Map();
-  const load = (src) => {
-    if (!cache.has(src)) {
-      const file = path.join(publicDir(), src);
-      let wav = readWav(readFileSync(file));
-      if (!wav) {
-        // Your own music may be mp3 or m4a: let the bundled ffmpeg decode it first.
-        remotion(['ffmpeg', '-v', 'error', '-y', '-i', file, '-c:a', 'pcm_s16le', `${out}.decoded.wav`]);
-        wav = readWav(readFileSync(`${out}.decoded.wav`));
-      }
-      // The renderer spreads a mono file over two speakers at -3 dB; match its level.
-      const gain = wav.channels.length === 1 ? Math.SQRT1_2 : 1;
-      cache.set(src, wav.channels.slice(0, 2).map((c) => resample(c, wav.rate).map((v) => v * gain)));
-    }
-    return cache.get(src);
-  };
-  for (const s of sounds) {
-    const channels = load(s.src);
-    const l = channels[0], r = channels[1] ?? l;
-    const start = Math.round(s.from * perFrame);
-    if (!s.music) {
-      const samples = Math.min(l.length, total - start);
-      // Match Audio's local frame clock. Constant-volume files still mix in one pass.
-      let i = 0;
-      for (let frame = 0; i < samples; frame++) {
-        const dynamic = typeof s.volume === 'function';
-        const gain = dynamic ? s.volume(frame) : s.volume;
-        const end = dynamic ? Math.min(samples, Math.round((frame + 1) * perFrame)) : samples;
-        for (; i < end; i++) {
-          left[start + i] += l[i] * gain;
-          right[start + i] += r[i] * gain;
-        }
-      }
-      continue;
-    }
-    const loopFrames = Math.floor((l.length / RATE) * fps), loop = Math.round(loopFrames * perFrame);
-    // One gain per video frame, so dips and fades stay on the speech however often the file repeats.
-    const curve = Float32Array.from({length: frames}, (_, f) => musicVolume(f, speaking, frames, fps, s.music));
-    for (let i = 0; i < total; i++) {
-      const j = i % loop, v = curve[Math.min(frames - 1, Math.floor(i / perFrame))];
-      left[i] += l[j] * v;
-      right[i] += r[j] * v;
-    }
-  }
-  const buf = Buffer.alloc(44 + total * 4);
-  buf.write('RIFF', 0); buf.writeUInt32LE(36 + total * 4, 4); buf.write('WAVEfmt ', 8);
-  buf.writeUInt32LE(16, 16); buf.writeUInt16LE(1, 20); buf.writeUInt16LE(2, 22);
-  buf.writeUInt32LE(RATE, 24); buf.writeUInt32LE(RATE * 4, 28); buf.writeUInt16LE(4, 32); buf.writeUInt16LE(16, 34);
-  buf.write('data', 36); buf.writeUInt32LE(total * 4, 40);
-  const pcm = (x) => Math.max(-32768, Math.min(32767, Math.round(x * 32768)));
-  for (let i = 0; i < total; i++) {
-    buf.writeInt16LE(pcm(left[i]), 44 + i * 4);
-    buf.writeInt16LE(pcm(right[i]), 46 + i * 4);
-  }
-  writeFileSync(`${out}.partial`, buf);
-  renameSync(`${out}.partial`, out);
+/** `deps.run` replaces the bundled ffmpeg in tests. */
+export const mix = (props, timed, frames, out, deps = {}) => {
+  const run = deps.run ?? ((args) => remotion(['ffmpeg', ...args], {stdio: ['ignore', 'inherit', 'pipe']}));
+  const plan = planSoundtrack(props, timed, frames, {fps: config().output.fps, audio: config().audio});
+  const files = Object.fromEntries(plan.tracks.map((t) => [t.assetId, path.join(publicDir(), t.assetId)]));
+  const partial = `${out}.partial.wav`;
+  rmSync(partial, {force: true});
+  // The failure's own text is kept, so an ffmpeg without `-/filter_complex` can be recognised.
+  runMixSync(ffmpegMixArgs(plan, files, partial), run);
+  renameSync(partial, out);
 };

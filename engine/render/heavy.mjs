@@ -78,9 +78,6 @@ export const createRenderer = async ({publicDir, bundleDir, signal, concurrency,
         concurrency: concurrency ?? null, cancelSignal, onProgress: ({progress}) => onProgress?.(progress),
       });
     },
-    async audio({props, output}) {
-      await renderer.renderMedia({...common, composition: await select(props), inputProps: props, outputLocation: output, codec: 'wav', enforceAudioTrack: true, concurrency: concurrency ?? null, cancelSignal});
-    },
     async still({props, frame, output, scale}) {
       await renderer.renderStill({...common, composition: await sized(props, scale), inputProps: props, frame, output, scale, imageFormat: 'png', cancelSignal});
     },

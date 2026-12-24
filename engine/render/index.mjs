@@ -7,6 +7,7 @@ import {assertDeliverable, deliverableReport, obligationsText} from '../assets/g
 import {creditsText} from '../assets/rights.mjs';
 import {consentFor} from '../assets/voice.mjs';
 import {detectFilters} from '../audio/ffmpeg-mix.mjs';
+import {runMix} from '../audio/ffmpeg-command.mjs';
 import {planRenderAudio} from '../audio/render-plan.mjs';
 import {chapterManifest} from '../chapters.mjs';
 import {assertContinuity} from '../continuity.mjs';
@@ -46,6 +47,19 @@ const credits = async (doc, creditsFor, voices) => {
   // Without the asset library, list exactly what the import recorded and nothing more.
   return ['Sources used (rights as recorded at import):', ...usedAssets(doc).map((a) =>
     `- ${a.name ?? a.id}: ${[a.rights?.creator, a.rights?.license, a.rights?.sourceUrl, a.rights?.attribution].filter(Boolean).join(', ') || a.rights?.status || 'unverified'}`)].join('\n') + '\n';
+};
+
+/** A copy of `doc` in which a video clip found to have no sound stream says so, as the composition ignored it. */
+const withSoundFacts = async (doc, files, stageDir, probe, signal) => {
+  const played = new Set(doc.timeline.scenes.flatMap((s) => (s.layers ?? []).filter((l) => l.type === 'video' && !l.muted).map((l) => l.assetId)));
+  const assets = await Promise.all(doc.assets.map(async (asset) => {
+    if (asset.hasAudio !== undefined || !played.has(asset.id)) return asset;
+    let streams;
+    // A file that cannot be probed is assumed to have sound, so that nothing is dropped silently.
+    try { ({streams} = await probe(path.join(stageDir, files[asset.id]), {signal})); } catch (error) { if (signal.aborted) throw error; }
+    return streams && !streams.some((x) => x.codec_type === 'audio') ? {...asset, hasAudio: false} : asset;
+  }));
+  return {...doc, assets};
 };
 
 export const posterFrame = (doc) => {
@@ -147,7 +161,6 @@ export const render = async (options, deps = {}) => {
 
     // Sound first: it is the same for every shape.
     onProgress({step: 'sound', fraction: 0.08});
-    const full = {doc: timed, format: formats[0], files, mode: 'audio'};
     // Recorded lines keep their names between takes, so the bytes of every staged file are part of the sound.
     const staged = await step(async () => Object.fromEntries(await Promise.all(Object.entries(files).map(async ([id, file]) => [id, await hashFile(path.join(stageDir, file))]))));
     const soundDir = path.join(cacheDir, 'sound');
@@ -170,29 +183,22 @@ export const render = async (options, deps = {}) => {
       }
       return found;
     };
-    // Extra tracks and clean-up are only done by the FFmpeg mix; without either the composition makes the sound.
-    const tracked = !!timed.audio.tracks?.length || !!Object.keys(timed.audio.mix?.processing ?? {}).length;
+    // Every project's sound is mixed by FFmpeg. A clip that was never probed may have no sound, which would fail it.
+    const heard = d.ffprobe ? await step(() => withSoundFacts(timed, files, stageDir, d.ffprobe, control.signal)) : timed;
     // What this FFmpeg can do is asked before a filter is used. A replaced FFmpeg is not asked unless told how.
     const listFilters = deps.listFilters ?? (deps.ffmpeg ? null : d.ffmpeg);
-    const detected = tracked && !deps.filters && listFilters ? await step(() => detectFilters((args) => listFilters(args, {signal: control.signal}))) : undefined;
+    const detected = !deps.filters && listFilters ? await step(() => detectFilters((args) => listFilters(args, {signal: control.signal}))) : undefined;
     if (detected?.warning) warnings = [...warnings, {code: 'AUDIO_MIX', message: detected.warning}];
-    const planned = tracked ? planRenderAudio(timed, {
+    const planned = planRenderAudio(heard, {
       files: Object.fromEntries(Object.entries(files).map(([id, file]) => [id, path.join(stageDir, file)])),
       hashes: staged, outputDir: workDir, filters: deps.filters ?? detected?.filters,
-    }) : undefined;
+    });
     // The mix key covers the whole filter graph, so a change to the mixing rules is not answered with an old mix.
-    const audioKey = (stem) => cacheKey({doc: timed, files, staged, stem, engine, mix: planned?.mix.key});
-    if (planned) warnings = [...warnings, ...planned.warnings.map((w) => (typeof w === 'string' ? {code: 'AUDIO_MIX', message: w} : w))];
-    const [soundFile, soundInfo] = await kept(soundDir, audioKey(), ['wav', 'json'], async () => {
-      let mixed = path.join(workDir, 'sound.wav');
-      if (planned) {
-        await step(() => d.ffmpeg(planned.mix.args, {signal: control.signal}));
-        mixed = planned.mix.output;
-      } else {
-        const drawing = await draw();
-        await step(() => drawing.audio({props: full, output: mixed}));
-      }
-      const {file, loudness} = await step(() => normalize(mixed, timed.audio.mix, d.ffmpeg, control.signal));
+    const audioKey = cacheKey({doc: timed, files, staged, engine, mix: planned.mix.key});
+    warnings = [...warnings, ...planned.warnings.map((w) => (typeof w === 'string' ? {code: 'AUDIO_MIX', message: w} : w))];
+    const [soundFile, soundInfo] = await kept(soundDir, audioKey, ['wav', 'json'], async () => {
+      await step(() => runMix(planned.mix, d.ffmpeg, {signal: control.signal}));
+      const {file, loudness} = await step(() => normalize(planned.mix.output, timed.audio.mix, d.ffmpeg, control.signal));
       const info = path.join(workDir, 'sound.json');
       writeFileSync(info, JSON.stringify({loudness}));
       return [file, info];
@@ -200,30 +206,12 @@ export const render = async (options, deps = {}) => {
     soundKeys.add(soundFile).add(soundInfo);
     const sound = {file: soundFile, loudness: JSON.parse(readFileSync(soundInfo, 'utf8')).loudness};
 
+    // Each as it sits in the mix, before loudness correction, so together they are the uncorrected mix.
     if (doc.brief.export?.stems) {
-      // Each as it sits in the mix, before loudness correction, so together they are the uncorrected mix.
-      const present = {
-        source: timed.timeline.scenes.some((s) => s.layers?.some((l) => l.type === 'video')),
-        narration: timed.timeline.scenes.some((s) => s.narration?.some((n) => n.assetId)),
-        music: !!timed.audio.music.length, sfx: !!timed.audio.sfx.length,
-      };
-      for (const made of planned?.stems ?? []) {
+      for (const made of planned.stems) {
         const name = `stem-${made.name}.wav`;
-        await step(() => d.ffmpeg(made.args, {signal: control.signal}));
+        await step(() => runMix(made, d.ffmpeg, {signal: control.signal}));
         copyFileSync(made.output, path.join(outDir, name));
-        await add(name, 'stem');
-      }
-      for (const [stem, has] of planned ? [] : Object.entries(present)) {
-        if (!has) continue;
-        const name = `stem-${stem}.wav`;
-        const [file] = await kept(soundDir, audioKey(stem), ['wav'], async () => {
-          const made = path.join(workDir, name);
-          const drawing = await draw();
-          await step(() => drawing.audio({props: {...full, stem}, output: made}));
-          return [made];
-        });
-        soundKeys.add(file);
-        copyFileSync(file, path.join(outDir, name));
         await add(name, 'stem');
       }
     }

@@ -1,23 +1,31 @@
 // The whole soundtrack as data on the edited timeline, in absolute seconds, so looping music ducks under
 // speech wherever it falls. A renderer applies the plan; trackGain() is the reference for its curve.
+//
+// Two rule sets. A project with neither extra tracks nor clean-up keeps the levels of the composition that used to
+// mix it (`composition`, src/timeline/audio.ts); tracks and clean-up were only ever mixed by the rules in `tracks`.
+import {narrationTimes, speechIntervals, ATTACK as SCREEN_ATTACK, RELEASE as SCREEN_RELEASE} from '../../src/timeline/audio.ts';
 import {isRamped, rampPieces} from '../ramp.mjs';
+import {curveGain} from './curves.mjs';
 import {captionCues, sceneTimes, totalSeconds} from '../timing.mjs';
 
 // The same ramps as the episode renderer's 10 and 14 frames at 30 fps.
 const ATTACK = 0.33, RELEASE = 0.47;
 const round = (t) => Math.round(t * 1000) / 1000;
 
-const merge = (spans) => {
+const merge = (spans, bridge = ATTACK + RELEASE) => {
   const out = [];
   for (const [a, b] of spans.filter(([a, b]) => b > a).sort((x, y) => x[0] - y[0])) {
     const last = out.at(-1);
     // A gap too short to come back up in stays ducked.
-    if (last && a - last[1] <= ATTACK + RELEASE) last[1] = Math.max(last[1], b); else out.push([a, b]);
+    if (last && a - last[1] <= bridge) last[1] = Math.max(last[1], b); else out.push([a, b]);
   }
   return out;
 };
 
-export const planMix = (doc) => {
+export const mixRules = (doc) => (doc.audio.tracks?.length || Object.keys(doc.audio.mix?.processing ?? {}).length ? 'tracks' : 'composition');
+
+export const planMix = (doc, {rules = mixRules(doc)} = {}) => {
+  const composition = rules === 'composition';
   const duration = totalSeconds(doc);
   const {duckDb = -12, targetLufs = -16, truePeakDb = -1} = doc.audio.mix ?? {};
   const assets = new Map(doc.assets.map((a) => [a.id, a]));
@@ -26,14 +34,16 @@ export const planMix = (doc) => {
 
   for (const {scene, start, end} of sceneTimes(doc)) {
     let next = start;
-    for (const line of scene.narration ?? []) {
+    for (const [i, line] of (scene.narration ?? []).entries()) {
       const at = line.at !== undefined ? start + line.at : next;
       const length = line.seconds ?? assets.get(line.assetId)?.duration ?? Math.max(1, line.text.length / 15);
-      next = Math.min(end, at + length) + (line.pauseAfter ?? 0);
+      const following = composition ? scene.narration[i + 1]?.at : undefined;
+      next = Math.min(following === undefined ? end : start + following, at + length) + (line.pauseAfter ?? 0);
       // A line with no recording in a captions-only or original-voice project makes no sound.
       if ((!line.assetId && !(speaks && line.text.trim())) || line.muted || line.volume === 0) continue;
       if (!line.seconds && !assets.get(line.assetId)?.duration) warnings.push(`line "${line.id}" has no measured length yet; its timing is an estimate`);
-      const span = [round(at), round(Math.min(end, at + length))];
+      // The composition let a recording play past its scene.
+      const span = [round(at), round(Math.min(composition ? duration : end, at + length))];
       narrated.push(span);
       tracks.push({kind: 'narration', id: line.id, assetId: line.assetId ?? null, start: span[0], end: span[1], in: 0, gainDb: round(20 * Math.log10(line.volume ?? 1)), fadeIn: 0, fadeOut: 0, loop: false, duck: false});
     }
@@ -69,9 +79,9 @@ export const planMix = (doc) => {
       const made = {
         ...(riseIn ? {riseIn: round(riseIn)} : {}), ...(tailOut ? {tailOut: round(tailOut)} : {}),
         kind: 'source', id: layer.id, assetId: asset.id, start: round(from), end: round(to + tailOut), in: layer.in ?? 0, speed: layer.speed ?? 1,
-        gainDb: round(20 * Math.log10(layer.volume ?? 1)), fadeIn: layer.fadeIn ?? 0.02, fadeOut: layer.fadeOut ?? 0.02, loop: false,
+        gainDb: round(20 * Math.log10(layer.volume ?? 1)), fadeIn: layer.fadeIn ?? (composition ? 0 : 0.02), fadeOut: layer.fadeOut ?? (composition ? 0 : 0.02), loop: false,
         // An inserted clip's own sound gives way to narration; footage that is the speech does not.
-        duck: !hasTranscript && doc.brief.narration?.mode !== 'original',
+        duck: !(composition ? doc.transcripts?.[asset.id] : hasTranscript) && doc.brief.narration?.mode !== 'original',
       };
       if (!isRamped(layer)) { tracks.push(made); continue; }
       // Pieces of constant speed keep the pitch; only the first and last carry the clip's fades.
@@ -115,8 +125,17 @@ export const planMix = (doc) => {
     if (track && item.kind === 'voice') { const span = [track.start, track.end]; narrated.push(span); }
   }
 
-  const speech = merge([...narrated, ...spoken]).map(([a, b]) => [round(a), round(b)]);
-  return {duration, processing: doc.audio.mix?.processing ?? {}, targetLufs, truePeakDb, duckDb, attack: ATTACK, release: RELEASE, speech, narration: merge(narrated), tracks, warnings};
+  const rounded = (spans) => spans.map(([a, b]) => [round(a), round(b)]);
+  const common = {rules, duration, processing: doc.audio.mix?.processing ?? {}, targetLufs, truePeakDb, tracks, warnings};
+  if (composition) {
+    // Speech is found by the composition's own functions: no gaps bridged, and ducking never turns anything up.
+    const lines = narrationTimes(doc).filter((l) => l.line.assetId && !l.line.muted && l.line.volume !== 0).map((l) => [l.start, l.end]);
+    // A line still to be recorded will be spoken, so a plan made before recording already makes room for it.
+    const unrecorded = tracks.filter((t) => t.kind === 'narration' && !t.assetId).map((t) => [t.start, t.end]);
+    return {...common, duckDb: Math.min(0, duckDb), attack: SCREEN_ATTACK, release: SCREEN_RELEASE,
+      speech: rounded(merge([...speechIntervals(doc), ...unrecorded], 0)), narration: rounded([...lines, ...unrecorded].sort((a, b) => a[0] - b[0]))};
+  }
+  return {...common, duckDb, attack: ATTACK, release: RELEASE, speech: rounded(merge([...narrated, ...spoken])), narration: merge(narrated)};
 };
 
 const ramp = (x, from, to) => (to <= from ? (x >= to ? 1 : 0) : Math.min(1, Math.max(0, (x - from) / (to - from))));
@@ -124,6 +143,7 @@ const ramp = (x, from, to) => (to <= from ? (x >= to ? 1 : 0) : Math.min(1, Math
 /** Linear gain of one planned track at absolute time `t`: its own gain, fades and ducking. */
 export const trackGain = (plan, track, t) => {
   if (t < track.start || t >= track.end) return 0;
+  if (track.curve) return curveGain(track.curve, track.start, t - track.start);
   // A clip's own fades end at its cut; a crossfade tail plays on after it.
   const cut = track.end - (track.tailOut ?? 0);
   let fade = (track.fadeIn ? ramp(t, track.start, track.start + track.fadeIn) : 1) * (track.fadeOut && !(track.tailOut && t > cut) ? 1 - ramp(t, cut - track.fadeOut, cut) : 1);

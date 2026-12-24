@@ -34,7 +34,17 @@ Hear one line: `node engine/audio/preview.mjs --text "Hello there." --voice am_p
 - `loudnormFilter`, `measureArgs` and `parseLoudnorm` build a two-pass EBU R128 normalisation.
 - Remotion's ffmpeg has `loudnorm` but no `highpass`, `afftdn` or `equalizer`, so noise reduction and EQ return `UNSUPPORTED` unless you pass the filter list of a full ffmpeg you installed. Clean-up writes a new file.
 
-In episode videos, looping music now keeps its ducking and fades on the video's clock (`scripts/lib/mix.mjs` and `src/Episode.tsx`). Before, the curve restarted with each loop, so videos longer than the music track sound different now.
+### One mixer
+
+Every render is mixed by `ffmpegMixArgs` (`engine/audio/ffmpeg-mix.mjs`): timeline projects through `planMix`, episodes (`npm run video` via `scripts/soundtrack.mjs`, and `scripts/chunks.mjs`) through `planSoundtrack`. The composition draws the picture only. It still plays sound in previews (`npm run preview -- … --scene=`, Remotion Studio, a player), which is not the mix.
+
+- A project with neither `audio.tracks` nor clean-up keeps the composition's levels: ducking ramps of 0.3 and 0.5 s, gaps not bridged, no default clip fades. With either, the ramps are 0.33 and 0.47 s and short gaps stay ducked, so adding a first track changes the dips slightly.
+- Compared with the composition, `in`, `speed` and `duration` on music and effects are now applied, a narration take stops at its planned length, and an explicit clip `fadeOut` no longer silences its crossfade tail.
+- Music loops on the whole file. The composition looped it in whole video frames.
+- The mix runs through `runMix`, which puts a long filter graph in a file (`-/filter_complex`, or `-filter_complex_script` on an ffmpeg older than 7) and mixes more than 64 inputs, or very long input lists, in batches. This keeps commands within Windows' 32767 characters.
+- Gains change once per audio frame that ffmpeg decodes, not once per sample.
+
+In episode videos, looping music now keeps its ducking and fades on the video's clock (`engine/audio/curves.mjs` and `src/Episode.tsx`). Before, the curve restarted with each loop, so videos longer than the music track sound different now.
 
 ## Not verified
 
