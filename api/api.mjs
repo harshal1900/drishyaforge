@@ -7,7 +7,6 @@ import {planningUsage} from '../engine/usage.mjs';
 import {creditsText} from '../engine/assets/rights.mjs';
 import {editorContext} from '../engine/brain/editor.mjs';
 import {creditConsumption, redactCosts, sentAsIs} from '../engine/costs.mjs';
-import {canvasSize, outputSettings} from '../engine/output.mjs';
 import {emptyDocument, EngineError, FORMATS, validateDocument} from '../engine/schema.mjs';
 import {exportCues} from '../engine/text-export.mjs';
 import {toSrt, toTranscriptText, toVtt} from '../engine/timing.mjs';
@@ -302,9 +301,7 @@ export const ROUTES = [
     if (!FORMATS.includes(format)) fail('BAD_REQUEST', `format must be one of: ${FORMATS.join(', ')}`);
     if (!Number.isFinite(time) || time < 0) fail('BAD_REQUEST', 'time must be seconds from 0');
     const wanted = ctx.url.searchParams.get('revision');
-    const project = ctx.engine.getProject(id, wanted ? Number(wanted) : undefined);
-    const {layerFrames} = await (await import('../engine/ts.mjs')).source('timeline/boxes.ts');
-    return {revision: project.revision, format, output: outputSettings(project.doc, format), ...layerFrames(project.doc, {format, time, size: canvasSize(format, project.doc)})};
+    return ctx.engine.getLayout(id, {format, time, revision: wanted ? Number(wanted) : undefined});
   }),
   route('GET', `projects/${P}/jobs`, (ctx, id) => ctx.engine.listJobs(id).map(publicJob)),
   route('POST', `projects/${P}/jobs`, async (ctx, id) => {

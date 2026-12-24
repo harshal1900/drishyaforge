@@ -11,6 +11,7 @@ import {runMix} from '../audio/ffmpeg-command.mjs';
 import {planRenderAudio} from '../audio/render-plan.mjs';
 import {chapterManifest} from '../chapters.mjs';
 import {brandCoverage, planFonts, stageFonts, textsOf} from '../fonts/index.mjs';
+import {layoutWarnings} from '../layout-report.mjs';
 import {assertContinuity} from '../continuity.mjs';
 import {layoutNarration} from '../narration-layout.mjs';
 import {checkDisk, MIN_FREE_BYTES} from '../limits.mjs';
@@ -160,6 +161,8 @@ export const render = async (options, deps = {}) => {
     const laid = layoutNarration(timed);
     timed = laid.doc;
     warnings = [...warnings, ...laid.warnings, ...unlettered.map((message) => ({code: 'FONT_MISSING', message}))];
+    // Collisions and overflow are reported with the render, so they are not found only by watching.
+    warnings = [...warnings, ...await layoutWarnings(timed, {formats, projectDir, env: d.env})];
 
     // Started only for something that is not kept from an earlier render.
     const draw = async () => {

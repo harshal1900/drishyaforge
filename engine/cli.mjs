@@ -266,14 +266,7 @@ export const run = async (argv, engine = createEngine()) => {
       const {waveform} = await import('./media/waveform.mjs');
       return waveform({projectDir: engine.projectDir(a), asset, buckets: rest[0] ? Number(rest[0]) : undefined});
     },
-    layout: async () => {
-      const {FORMATS} = await import('./schema.mjs');
-      if (!FORMATS.includes(b)) throw Object.assign(new Error(`choose a format: ${FORMATS.join(', ')}`), {code: 'BAD_REQUEST'});
-      const {layerFrames} = await (await import('./ts.mjs')).source('timeline/boxes.ts');
-      const {canvasSize, outputSettings} = await import('./output.mjs');
-      const {revision, doc} = engine.getProject(a);
-      return {revision, format: b, output: outputSettings(doc, b), ...layerFrames(doc, {format: b, time: Number(rest[0] ?? 0), size: canvasSize(b, doc)})};
-    },
+    layout: () => engine.getLayout(a, {format: b, time: Number(rest[0] ?? 0)}),
     export: async () => (await import('./text-export.mjs')).textExport(engine.getProject(a), b),
     rig: () => engine.importRig(a, readFileSync(b, 'utf8'), {replace: rest[0] === 'replace'}),
     mouth: () => engine.proposeMouthCues(a, b === 'align' ? {} : json(b), {align: b === 'align' || rest[0] === 'align'}),

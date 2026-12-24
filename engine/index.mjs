@@ -11,7 +11,7 @@ import {sourcePath} from './render/preflight.mjs';
 import {sourceSeconds} from './ramp.mjs';
 import {detectorStatus} from './subjects/models.mjs';
 import {fontStatus} from './fonts/index.mjs';
-import {canvasSize} from './output.mjs';
+import {canvasSize, outputSettings} from './output.mjs';
 import {checkDisk, folderBytes, limitsFromEnv, REMOTE_LIMITS} from './limits.mjs';
 import {tempPrefix} from './owner.mjs';
 import {reserve} from './quota.mjs';
@@ -561,6 +561,17 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       const {keys, warnings} = framing.planStabilisation(measured, {smoothing});
       return change({stabilize: {keys}}, warnings);
     }),
+    /**
+     * Where every layer and caption sits at `time`, computed without rendering and measured from font metrics, with
+     * what collides, overflows or leaves the safe area (`problems`, and `everywhere` for the whole video).
+     */
+    async getLayout(id, {format, time = 0, revision} = {}) {
+      if (!FORMATS.includes(format)) throw new EngineError('BAD_REQUEST', `choose a format: ${FORMATS.join(', ')}`);
+      const project = store.get(id, revision);
+      const doc = migrateDocument(project.doc);
+      const {inspectLayout} = await import('./layout-report.mjs');
+      return {revision: project.revision, format, output: outputSettings(doc, format), ...await inspectLayout(doc, {format, time, projectDir: projectDir(id), env: deps.env})};
+    },
     getSourceTimeMap(id, assetId) {
       const {revision, doc} = store.get(id);
       assetOf(doc, assetId);

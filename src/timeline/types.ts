@@ -13,6 +13,7 @@ export type Layer = {
   grading?: {contrast?: number; brightness?: number; saturation?: number; temperature?: number}; blend?: {mode?: 'normal' | 'screen' | 'multiply' | 'overlay' | 'lighten' | 'darken'}; enter?: Anim; exit?: Anim;
   colorGrade?: string; scale?: number; rotation?: number; fadeIn?: number; fadeOut?: number; formats?: Partial<Record<Format, {box?: Box; crop?: Box; focus?: {x: number; y: number}; scale?: number; rotation?: number}>>;
   style?: TypeStyle;
+  subjects?: {t: number; x: number; y: number; w: number; h: number}[];
   focusTrack?: {t: number; x: number; y: number}[]; stabilize?: {keys: {t: number; x: number; y: number}[]};
   actorId?: string;
   /** A `legacy` layer: one scene of a legacy episode (engine/legacy-layer.mjs). */

@@ -14,7 +14,8 @@ import {BRAND_FONT, family, fontFamily, palette, pick} from './brand';
 import {blendMode} from './effects';
 import {LayerView} from './Layers';
 import {textDirection} from './direction';
-import {breakStyle, captionBand, captionLine, captionScale, captionSize, captionText, toPixels, wrapCues} from './layout';
+import {breakStyle, captionBand, captionScale, captionSize, captionText, captionWrap, toPixels, wrapCues} from './layout';
+import {MeasureContext, useCanvasMeasure, useMeasure} from './measure';
 import {transitionStyle} from './motion';
 import {crossfadeInto, cuesFor, sceneFrames, totalFrames} from './plan';
 import {fileSrc} from './source';
@@ -54,23 +55,27 @@ export const timelineMetadata: CalculateMetadataFunction<TimelineProps> = ({prop
 
 const useBrandFont = (file: string | undefined) => {
   const [handle] = useState(() => (file ? delayRender('brand font') : null));
+  const [ready, setReady] = useState(!file);
   useEffect(() => {
     if (handle === null || !file) return;
     new FontFace(BRAND_FONT, `url("${fileSrc(file)}")`).load()
-      .then((face) => { document.fonts.add(face); continueRender(handle); })
+      .then((face) => { document.fonts.add(face); setReady(true); continueRender(handle); })
       .catch((error) => cancelRender(error));
   }, [file, handle]);
+  return ready;
 };
 
 /** Waits for every face before anything is drawn; a face that cannot be read stops the render. */
 const useScriptFonts = (fonts: FontFaceSpec[] | undefined) => {
   const [handle] = useState(() => (fonts?.length ? delayRender('script fonts') : null));
+  const [ready, setReady] = useState(!fonts?.length);
   useEffect(() => {
     if (handle === null || !fonts) return;
     Promise.all(fonts.map(({family: name, file, weight, unicodeRange}) => new FontFace(name, `url("${fileSrc(file)}")`, {...(weight ? {weight} : {}), ...(unicodeRange ? {unicodeRange} : {})}).load()))
-      .then((faces) => { for (const face of faces) document.fonts.add(face); continueRender(handle); })
+      .then((faces) => { for (const face of faces) document.fonts.add(face); setReady(true); continueRender(handle); })
       .catch((error) => cancelRender(error));
   }, [fonts, handle]);
+  return ready;
 };
 
 export const Timeline = ({doc, format, files, fonts, mode = 'all', cues, outgoing, stem, final, progress}: TimelineProps) => {
@@ -78,9 +83,12 @@ export const Timeline = ({doc, format, files, fonts, mode = 'all', cues, outgoin
   if (refused) throw new Error(`Not ready for a final render: ${refused.message}`);
   const {fps} = useVideoConfig();
   const colors = palette(doc);
-  useBrandFont(doc.brief.brand?.font ? files[doc.brief.brand.font] : undefined);
-  useScriptFonts(fonts);
+  const brandReady = useBrandFont(doc.brief.brand?.font ? files[doc.brief.brand.font] : undefined);
+  const scriptsReady = useScriptFonts(fonts);
+  // Text is measured in the loaded fonts only; until then nothing is captured and the estimate stands in.
+  const measure = useCanvasMeasure(brandReady && scriptsReady, fontFamily(doc));
   return (
+    <MeasureContext.Provider value={measure}>
     <AbsoluteFill style={{background: colors.background, color: colors.text, fontFamily: fontFamily(doc)}}>
       {mode !== 'audio' && sceneFrames(doc).map(({scene, from, frames}) => {
         const under = outgoing ?? crossfadeInto(doc, scene.id);
@@ -103,6 +111,7 @@ export const Timeline = ({doc, format, files, fonts, mode = 'all', cues, outgoin
       {mode !== 'audio' && doc.brief.progressBar && <ProgressBar settings={doc.brief.progressBar} progress={progress} colors={colors} />}
       {mode !== 'picture' && <Soundtrack doc={doc} files={files} stem={stem} />}
     </AbsoluteFill>
+    </MeasureContext.Provider>
   );
 };
 
@@ -177,7 +186,8 @@ const Captions = ({cues, format, fps, settings = {}, colors}: {cues: Cue[]; form
   const scale = captionScale(settings.size);
   const align = settings.align ?? 'center';
   const plain = settings.background === 'none';
-  const perLine = captionLine(format, {width, height}, settings);
+  const measure = useMeasure();
+  const perLine = captionWrap(format, {width, height}, settings, measure(settings.weight ?? 700, settings.family));
   const cue = wrapCues(cues, perLine).find((c) => t >= c.start && t < c.end);
   if (!cue) return null;
   const band = toPixels(captionBand(format, {width, height}, scale, settings.position), {width, height});
@@ -186,7 +196,7 @@ const Captions = ({cues, format, fps, settings = {}, colors}: {cues: Cue[]; form
       <div style={{
         direction: textDirection(cue.text), textAlign: align, fontFamily: family(settings.family), fontSize: captionSize(format, scale), fontWeight: settings.weight ?? 700, lineHeight: 1.3,
         padding: '12px 28px', borderRadius: 18, background: plain ? 'transparent' : pick(settings.background, colors, 'rgba(2,4,10,0.82)'),
-        color: pick(settings.color, colors, '#fff'), textShadow: plain ? '0 2px 10px rgba(0,0,0,0.9)' : undefined, textTransform: settings.uppercase ? 'uppercase' : undefined, whiteSpace: 'pre-wrap', ...breakStyle(cue.text),
+        color: pick(settings.color, colors, '#fff'), textShadow: plain ? '0 2px 10px rgba(0,0,0,0.9)' : undefined, textTransform: settings.uppercase ? 'uppercase' : undefined, whiteSpace: 'pre-wrap', textWrap: 'balance', overflowWrap: 'anywhere', ...breakStyle(cue.text),
       }}>{cue.speaker && <span style={{color: pick(cue.speakerColor, colors, '#4de1ff'), marginInlineEnd: 12}}>{cue.speaker}:</span>}{captionText(cue.text, perLine)}</div>
     </div>
   );

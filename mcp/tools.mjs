@@ -4,7 +4,6 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {z} from 'zod';
 import {emptyDocument, EngineError, FORMATS, ID, validateDocument} from '../engine/schema.mjs';
 import {FINISHED} from '../engine/jobs.mjs';
-import {canvasSize, outputSettings} from '../engine/output.mjs';
 import {TEXT_EXPORTS, textExport} from '../engine/text-export.mjs';
 import {ws} from '../scripts/lib/workspace.mjs';
 import {resolveImport} from './files.mjs';
@@ -301,13 +300,9 @@ export const TOOLS = [
     }),
   tool('job_qa', 'Technical checks of a finished render, bound to its revision and files. valid:false means they no longer describe these files; current:false means the project has changed since. Watching and listening remain the person\'s job.', {projectId: id, jobId: id},
     ({projectId, jobId}, {engine}) => engine.getJobQa(projectId, jobId), read),
-  tool('layout_get', 'Where each layer sits on screen at a moment, computed without rendering.',
+  tool('layout_get', 'Where each layer and caption sits on screen at a moment, computed without rendering from font metrics, with collisions, text overflow, safe areas, covered subjects (problems; everywhere lists them for the whole video) and scripts no installed font draws.',
     {projectId: id, format: z.enum(FORMATS), time: z.number().min(0).default(0), revision: revision.optional()},
-    async ({projectId, format, time, revision: n}, {engine}) => {
-      const {layerFrames} = await (await import('../engine/ts.mjs')).source('timeline/boxes.ts');
-      const project = engine.getProject(projectId, n);
-      return {revision: project.revision, format, output: outputSettings(project.doc, format), ...layerFrames(project.doc, {format, time, size: canvasSize(format, project.doc)})};
-    }, read),
+    ({projectId, ...input}, {engine}) => engine.getLayout(projectId, input), read),
   tool('waveform_get', 'Loudness peaks of the sound in an asset, to find speech and silence.', {projectId: id, assetId: id, buckets: z.int().min(10).max(4000).optional()},
     async ({projectId, assetId, buckets}, {engine, load, signal}) => {
       await need(load, 'media');
