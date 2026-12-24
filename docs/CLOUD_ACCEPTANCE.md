@@ -2,6 +2,31 @@
 
 These environments are exclusively for **future acceptance testing**, not commercial hosting. No render, model download, paid API call or external deployment is performed by this package. `.github/workflows/ci.yml` runs lightweight checks only on ordinary pushes and pull requests; heavy media acceptance lives only in the manual workflow below.
 
+## Readiness report (2026-12-24)
+
+**Ready to start, nothing accepted yet.** The source is merged on `engine-completion`: typecheck, 660 tests, the install smoke test and plugin validation pass on macOS with stand-ins for models, services and media tools. CI has not run on it, and nothing has been rendered, synthesised, built as a container or sent to a provider. Acceptance is the owner's to run, not on the development Mac.
+
+**Before starting**
+
+1. Push, and get CI green on Ubuntu, macOS, Windows, Node 22.18 and the `container` job (which also runs the first real container build, the PDF add-on and, on Linux, the FFmpeg command lines).
+2. Pin the reviewed commit (`DRISHYAFORGE_REF`).
+3. Have: Node 22.18+, network access for installs and model downloads, disk for them (sizes in the [licence inventory](LICENSE_INVENTORY.md)); a GPU host only for generated video and, in practice, Indic Parler-TTS; people who read and listen to Hindi and Gujarati.
+
+**Run in this order** (cheapest first; each link holds the steps)
+
+| # | Area | Extra prerequisites | Steps |
+| --- | --- | --- | --- |
+| 1 | Clean install, container, Codespace, Colab, Kaggle | Docker, those services | CL-01 to CL-06 [below](#checks-to-run) |
+| 2 | Renders, approvals, exports, QA, rigs, grading | headless browser | [acceptance guide](ACCEPTANCE.md) |
+| 3 | Fonts, layout, composition, subject detection | `df detector install`, `df fonts install` | [visual composition](VISUAL_COMPOSITION.md) |
+| 4 | PDF, decks, capture, transcripts, LUTs, stabilisation | add-ons, LibreOffice, whisper.cpp, full FFmpeg | [media intake](MEDIA_INTAKE.md#verification-still-to-do-on-real-media) |
+| 5 | Voices, lip-sync, audio processing, VA-001 | voice add-on, eSpeak NG, Piper, Parler, MFA | [voices](VOICE.md#not-verified), [VA-001](VA-001.md) |
+| 6 | Generated video | GPU, ComfyUI, Wan 2.2 | [video generation](VIDEO_GENERATION.md#cloud-acceptance-for-the-recommended-model) |
+| 7 | Source search | your consent, `DRISHYAFORGE_CONTACT` | [finding sources](RESEARCH_DISCOVERY.md): run `df discover` and read every quote against its source |
+| 8 | Benchmarks, resource limits, hosted readiness | ClamAV | CL-07 to CL-10, [hosted readiness](HOSTED_READINESS.md) |
+
+Paid providers (model planner, frame review, stock keys, paid speech or video) stay untested unless the owner approves the cost. Client plugin installs and remote MCP with a real identity provider need those products. The full list of what needs outside verification or a decision is in the [completion matrix](ENGINE_COMPLETION_MATRIX.md#cannot-be-completed-without-outside-verification-or-the-owner).
+
 ## Lightweight commands
 
 ```bash
