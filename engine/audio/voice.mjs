@@ -6,6 +6,7 @@ import {pathToFileURL} from 'node:url';
 import {root} from '../../scripts/lib/workspace.mjs';
 import {readWav} from '../providers/files.mjs';
 import {VOICE_IDS, voiceFromEnv} from '../providers/voice.mjs';
+import {builtInLanguages} from './language.mjs';
 import {DELIVERIES, EngineError} from '../schema.mjs';
 
 const ALTERNATIVES = ['record the line yourself and attach it as the narration take', 'enable a local expressive voice provider that lists this delivery'];
@@ -44,7 +45,7 @@ export const voiceCapabilities = (backend = 'kokoro', {env = process.env} = {}) 
   }
   if (backend === 'kokoro') {
     return {
-      backend, available: kokoroInstalled(), languages: ['en'], defaultVoice: 'am_puck',
+      backend, available: kokoroInstalled(), languages: builtInLanguages(env), defaultVoice: 'am_puck',
       controls: {voice: true, speed: {min: 0.5, max: 2}, pauses: true, emphasis: 'text only: rewrite wording or punctuation', intensity: false, pitch: false, prosody: false},
       deliveries: deliveries(['conversational'], 'Kokoro has no emotion or whisper control'), cloning,
     };
@@ -91,14 +92,14 @@ export const requireVoice = (line, options) => {
 };
 
 /** Maps one narration line's direction onto a backend's controls, saying plainly what will not happen. */
-export const directLine = (line, {backend = 'kokoro', brief} = {}) => {
-  const capability = voiceCapabilities(backend);
+export const directLine = (line, {backend = 'kokoro', brief, env} = {}) => {
+  const capability = voiceCapabilities(backend, {env});
   const delivery = line.delivery ?? brief?.narration?.delivery ?? 'conversational';
   const state = capability.deliveries[delivery];
   if (!state) throw new EngineError('BAD_REQUEST', `unknown delivery "${delivery}"`);
   const warnings = [];
   if (!state.supported) warnings.push(`${capability.backend} cannot perform "${delivery}": ${state.reason}. Instead: ${ALTERNATIVES.join('; or ')}.`);
-  const refused = negotiateVoice(line, {backend, brief}).unsupported.filter((u) => u.control !== 'delivery');
+  const refused = negotiateVoice(line, {backend, brief, env}).unsupported.filter((u) => u.control !== 'delivery');
   warnings.push(...refused.map((u) => u.reason));
   if (line.emphasis?.length && backend === 'kokoro') warnings.push('emphasis words are not a Kokoro control; change the wording or punctuation and preview the line');
   const speed = line.speed ?? brief?.narration?.speed ?? 1;

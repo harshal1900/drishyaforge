@@ -1,6 +1,6 @@
 // Records one narration line so its delivery can be heard before the whole video is narrated. It runs the
 // existing narrator, so an unchanged line is reused. Usage:
-//   node engine/audio/preview.mjs --text "…" [--voice am_puck] [--speed 1] [--delivery conversational]
+//   node engine/audio/preview.mjs --text "…" [--voice am_puck] [--speed 1] [--delivery conversational] [--language hi]
 import {spawn} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
@@ -9,19 +9,22 @@ import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
 import {publicDir, root} from '../../scripts/lib/workspace.mjs';
 import {EngineError} from '../schema.mjs';
+import {builtInReads, builtInVoice, lineLanguage} from './language.mjs';
 import {directLine, kokoroInstalled} from './voice.mjs';
 
 export const previewPlan = (line, {brief} = {}) => {
   if (typeof line?.text !== 'string' || !line.text.trim() || line.text.length > 2000) throw new EngineError('BAD_REQUEST', 'give 1 to 2000 characters of text');
-  if ((brief?.language ?? 'en').slice(0, 2) !== 'en') throw new EngineError('UNSUPPORTED', 'the bundled voice speaks English only');
+  const language = lineLanguage(line, brief);
+  if (!builtInReads(line.text, language)) throw new EngineError('UNSUPPORTED', `the local voice cannot read this "${language}" line here; languages besides English need eSpeak NG (DRISHYAFORGE_ESPEAK_BIN)`);
   const direction = directLine(line, {brief});
+  direction.voice = builtInVoice(direction.voice, language);
   if (!direction.supported) throw new EngineError('UNSUPPORTED', direction.warnings[0]);
   if (!/^[\w-]+$/.test(direction.voice)) throw new EngineError('BAD_REQUEST', 'unknown voice name');
-  const take = createHash('sha1').update(JSON.stringify([line.text, direction.voice, direction.speed])).digest('hex').slice(0, 12);
+  const take = createHash('sha1').update(JSON.stringify([line.text, direction.voice, direction.speed, ...(language === 'en' ? [] : [language])])).digest('hex').slice(0, 12);
   return {
     direction,
     spec: {episode: 'voice-preview', take, scenes: [{id: 'line', say: [line.text]}]},
-    project: {language: 'en', voice: {engine: 'kokoro', voice: direction.voice, speed: direction.speed}},
+    project: {language, voice: {engine: 'kokoro', voice: direction.voice, speed: direction.speed}},
   };
 };
 
@@ -46,8 +49,8 @@ export const previewLine = async (line, {brief, run = narrate, installed = kokor
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const {values} = parseArgs({options: {text: {type: 'string'}, voice: {type: 'string'}, speed: {type: 'string'}, delivery: {type: 'string'}}});
-    const {file, seconds, warnings} = await previewLine({text: values.text, voice: values.voice, speed: values.speed === undefined ? undefined : Number(values.speed), delivery: values.delivery});
+    const {values} = parseArgs({options: {text: {type: 'string'}, voice: {type: 'string'}, speed: {type: 'string'}, delivery: {type: 'string'}, language: {type: 'string'}}});
+    const {file, seconds, warnings} = await previewLine({text: values.text, voice: values.voice, speed: values.speed === undefined ? undefined : Number(values.speed), delivery: values.delivery, language: values.language});
     for (const warning of warnings) console.warn(warning);
     console.log(file, `${seconds.toFixed(2)} s`);
   } catch (error) {

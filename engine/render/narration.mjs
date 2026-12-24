@@ -3,7 +3,7 @@
 // The saved document is never changed.
 import {constants, copyFileSync, mkdirSync} from 'node:fs';
 import path from 'node:path';
-import {baseLanguage, builtInReads, lineLanguage, spokenText} from '../audio/language.mjs';
+import {baseLanguage, builtInLanguages, builtInReads, builtInVoice, lineLanguage, spokenText} from '../audio/language.mjs';
 import {loadExpressiveFromEnv} from '../audio/voice.mjs';
 import {createSpeaker} from '../providers/speak.mjs';
 import {openLineCache} from './line-cache.mjs';
@@ -43,33 +43,40 @@ export const narrationEstimate = (doc, {speaker = createSpeaker()} = {}) => {
  */
 export const ttsRequest = (doc, {skip = new Set(), substitute = false} = {}) => {
   const {narration = {}, language = 'en'} = doc.brief;
-  const cast = {}, speakers = new Map(), queue = [], scenes = [], unsupported = new Set();
+  const cast = {}, speakers = new Map(), queue = [], scenes = [], unsupported = new Set(), mapped = new Set();
   for (const scene of doc.timeline.scenes) {
     const lines = (scene.narration ?? []).filter((n) => !n.assetId && n.text.trim() && !skip.has(n.id));
     if (!lines.length) continue;
     const dialogue = lines.map((line) => {
-      let {voice, speed, delivery, text} = direction(line, doc.brief);
+      let {voice, speed, delivery, text, language: code} = direction(line, doc.brief);
       if (substitute && !VOICE.test(voice)) {
         unsupported.add(`voice:${voice}`);
         voice = 'am_puck';
       }
+      // A voice reads the language it was made for.
+      const made = builtInVoice(voice, code);
+      if (made !== voice) mapped.add(`"${voice}" is not a ${code} voice; ${made} read the ${code} lines`);
+      voice = made;
       if (!VOICE.test(voice) || !(speed >= 0.5 && speed <= 2)) throw new EngineError('TTS_UNSUPPORTED', `line "${line.id}" needs a voice such as am_puck and a speed from 0.5 to 2`);
       // The local voice cannot perform an emotion; saying so is better than faking it with volume or pitch.
       if (delivery !== 'conversational') unsupported.add(delivery);
-      const key = `${voice}:${speed}`;
-      if (!speakers.has(key)) { speakers.set(key, `v${speakers.size}`); cast[speakers.get(key)] = {voice, speed}; }
+      const key = `${voice}:${speed}:${code}`;
+      if (!speakers.has(key)) { speakers.set(key, `v${speakers.size}`); cast[speakers.get(key)] = {voice, speed, ...(code === 'en' ? {} : {language: code})}; }
       queue.push({sceneId: scene.id, lineId: line.id, index: queue.filter((q) => q.sceneId === scene.id).length});
       return {who: speakers.get(key), say: text};
     });
     scenes.push({id: scene.id, dialogue});
   }
+  // Once one speaker reads another language, every speaker says which.
+  if (Object.values(cast).some((c) => c.language)) for (const c of Object.values(cast)) c.language ??= 'en';
   return {
     queue,
     spec: {episode: 'timeline', take: 'narration', cast, scenes},
     project: {language, voice: {voice: narration.voice ?? 'am_puck', speed: narration.speed ?? 1}},
-    warnings: [...unsupported].map((d) => (d.startsWith('voice:')
+    warnings: [...[...unsupported].map((d) => (d.startsWith('voice:')
       ? {code: 'VOICE_FALLBACK', message: `the local voice has no voice "${d.slice(6)}"; its default was used`}
       : {code: 'DELIVERY_UNSUPPORTED', message: `the local voice cannot perform "${d}"; lines were read conversationally`})),
+    ...[...mapped].map((message) => ({code: 'VOICE_MAPPED', message}))],
   };
 };
 
@@ -130,7 +137,8 @@ export const addNarration = async ({doc, workDir, stageDir, files, synthesize, s
   const cache = openLineCache(path.join(workDir, 'lines'));
   const wanted = new Map(lines.filter(({line}) => !done.has(line.id)).map(({line}) => {
     const asked = direction(line, doc.brief);
-    return [line.id, substitute && !VOICE.test(asked.voice) ? {...asked, voice: 'am_puck'} : asked];
+    const voice = builtInVoice(substitute && !VOICE.test(asked.voice) ? 'am_puck' : asked.voice, asked.language);
+    return [line.id, voice === asked.voice ? asked : {...asked, voice}];
   }));
   for (const {scene, line} of lines) {
     const take = wanted.has(line.id) && cache.get(wanted.get(line.id));
@@ -149,14 +157,16 @@ export const addNarration = async ({doc, workDir, stageDir, files, synthesize, s
     // English project, or another script marked as English, it could not notice, so those stop here.
     const asked = request.queue.map((q) => wanted.get(q.lineId));
     const own = baseLanguage(doc.brief.language);
-    const beyond = asked.filter((w) => (w.language === 'en' ? !builtInReads(w.text, 'en') : w.language !== own));
+    const spoken = builtInLanguages(env);
+    // A project in a language not set up here is left to the recorder, which says what is missing.
+    const beyond = asked.filter((w) => (spoken.includes(w.language) ? !builtInReads(w.text, w.language, env) : w.language !== own));
     if (beyond.length) {
       const languages = [...new Set(beyond.map((w) => w.language))].join(', ');
       const why = warnings.filter((w) => w.code === 'VOICE_FALLBACK' || w.code === 'LANGUAGE_UNSUPPORTED').map((w) => w.message);
-      throw new EngineError('TTS_UNSUPPORTED', [`${beyond.length} line(s) (${languages}) cannot be read by the built-in English voice; configure a voice that speaks them, record them, or use captions only`, ...new Set(why)].join('; '));
+      throw new EngineError('TTS_UNSUPPORTED', [`${beyond.length} line(s) (${languages}) cannot be read by the local voice as set up here; configure a voice that speaks them (Hindi needs only eSpeak NG, see docs/VOICE.md), record them, or use captions only`, ...new Set(why)].join('; '));
     }
     const other = asked.find((w) => w.language !== 'en');
-    const project = {...request.project, language: other ? other.language : 'en'};
+    const project = {...request.project, language: other ? other.language : 'en', voice: {...request.project.voice, voice: builtInVoice(request.project.voice.voice, other ? other.language : 'en')}};
     const {dir, narration} = await synthesize({spec: request.spec, project, workDir, signal});
     for (const {sceneId, lineId, index} of request.queue) {
       const take = narration.scenes?.[sceneId]?.[index];
