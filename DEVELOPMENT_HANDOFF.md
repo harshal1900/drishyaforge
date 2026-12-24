@@ -4,22 +4,28 @@ Rules and procedure: [docs/ENGINEERING.md](docs/ENGINEERING.md). Status per requ
 
 ## Resume here
 
-### Checkpoint 2026-12-24 (supersedes what follows where they differ)
+### Current state, 2026-12-24
 
-The five "final engineering completion" workstreams (visual composition; media intake and editing; voice, audio and characters; AI providers; cloud and installation) are merged on `engine-completion`. On macOS: typecheck clean, 660 tests pass, install smoke test and plugin validation pass. Root dependencies changed, so run `npm ci` first. CI has not run on it; nothing was rendered or synthesised.
+Public engine `https://github.com/harshal1900/drishyaforge`, primary checkout `/Users/harshal/Documents/drishyaforge`. Target public release: Sunday 2026-12-27.
 
-Still to do, in order:
+The five final-completion workstreams (visual composition; media intake and editing; voice, audio and characters; AI providers and research; cloud and installation) are merged on `engine-completion` (from `3b9695e`), and the documents are refreshed on top. On macOS: typecheck clean, 660 tests pass, install smoke test and plugin validation pass. Root dependencies changed, so run `npm ci` first. **CI has not run on it**; nothing was rendered, synthesised, built as a container or sent to a provider.
 
-1. Independent engineering and security review. Include `test/storage.test.mjs` "processes importing at the same moment", which failed once under load (100318 > 83686); and the two add-on installers (`engine/addon-install.mjs`, `scripts/addon.mjs`).
-2. Refresh the completion matrix (source, dependencies, runtime, external providers, limits), licence inventory, cloud acceptance readiness and this handoff. Area notes: `docs/VISUAL_COMPOSITION.md`, `docs/MEDIA_INTAKE.md`, `docs/VOICE.md`, `docs/VIDEO_GENERATION.md`, `docs/RESEARCH_DISCOVERY.md`, `docs/INSTALL.md`, `docs/CLOUD_ACCEPTANCE.md`.
-3. Fast-forward `main`, have the owner push, check CI (the macOS job of run 51617336297 got no runner).
-4. Remove merged worktrees under `.claude/worktrees/` that are clean.
+Matrix: 53 rows implemented in source, 2 partial, 0 missing. Partial: headless setup/container/devcontainer (never built; a CI `container` job will) and the Colab and Kaggle notebooks (never executed).
 
-Open owner decisions: `DRISHYAFORGE_CONTACT` default for Wikimedia requests; no Hindi Piper voice is cleared for commercial use; package `private`/version.
+Next, in order:
 
-Written 2026-12-24. Target public release: Sunday 2026-12-27.
+1. Merge the independent engineering and security review and its fixes. Include `test/storage.test.mjs` "processes importing at the same moment", which failed once under load (100318 > 83686), and the two add-on installers (`engine/addon-install.mjs`, `scripts/addon.mjs`).
+2. Fast-forward `main`.
+3. The owner pushes (no force; the repository guard stops agents).
+4. Check CI on all jobs (the macOS job of run 51617336297 got no runner). Do not dispatch `acceptance.yml`.
+5. Remove merged worktrees under `.claude/worktrees/` that are clean. `opencode-integrations` is kept on purpose.
+6. The owner runs cloud acceptance ([readiness report](docs/CLOUD_ACCEPTANCE.md#readiness-report-2026-12-24)), not on their MacBook.
 
-**Where the work is.** Public engine `https://github.com/harshal1900/drishyaforge`, primary checkout `/Users/harshal/Documents/drishyaforge` (on `main`). The final development cycle is on `main` and on GitHub: it starts at `9b96f4b` and was pushed at `a24e596`; a commit recording the CI result follows and may still need pushing.
+Open owner decisions: a `DRISHYAFORGE_CONTACT` default for Wikimedia requests; no Hindi Piper voice is cleared for commercial use; whether to offer the CC BY-SA 4.0 Gujarati voice; package `private`/version; shipping the voice add-on ([VA-001](docs/VA-001.md)); CLI `transcript` and `publish` approval behaviour. Full list: [matrix](docs/ENGINE_COMPLETION_MATRIX.md#cannot-be-completed-without-outside-verification-or-the-owner).
+
+## The earlier development cycle (on `main`)
+
+It starts at `9b96f4b` and was pushed at `a24e596`.
 
 **What it contains** (`git log 9b96f4b..a24e596`): FFmpeg detection fixed; installed package (tarball or Git URL) made functional; voice add-on libraries patched; atomic storage quotas; recovery of killed jobs; quarantine management; captions of converted episodes in recorded phrases; provider costs filtered on every hosted surface; defect fixes; engineering instructions; documentation.
 
@@ -30,19 +36,16 @@ Written 2026-12-24. Target public release: Sunday 2026-12-27.
 
 **Not verified:** nothing has been rendered or synthesised, no media was processed with FFmpeg, and no model or provider was called. Runtime acceptance has not started.
 
-**Next steps, in order**
-
-1. If the commit recording this result is not on GitHub yet, push `main` (no force; the repository guard stops agents, so the owner does it) and check that CI stays green. Do not dispatch `acceptance.yml`.
-2. The merged agent worktrees are removed. `opencode-integrations` is kept on purpose.
-3. The owner runs cloud acceptance ([docs/ACCEPTANCE.md](docs/ACCEPTANCE.md)), not on their MacBook, including the voice check in [docs/VA-001.md](docs/VA-001.md).
-4. The owner decides what is in [release readiness](docs/ENGINE_COMPLETION_MATRIX.md#release-readiness): version and `private` in `package.json`, shipping the voice add-on, the CLI `transcript` and `publish` approval behaviour.
-
 **Keep untouched:** the private Studio, the acceptance clone, `gh-pages` and unrelated personal folders.
 
 **Known limits, not defects being worked:** listed under release readiness in the matrix. Also: catalogue reuse keeps the first import's other rights; recordings without measured word timings are not divided; the CLI, not REST or MCP, is the only way to release a quarantined file.
 
 ## Behaviour changes to tell users
 
+- Rig characters in scenes without mouth cues now move their mouths.
+- Unknown `audio.mix.processing` keys fail validation.
+- A final render refuses a script with no bundled or project font, and requested clean-up without a capable FFmpeg.
+- The engine has new root dependencies (fonts, `fontkit`).
 - Unlicensed rigs and service voices without stated terms block final renders until confirmed.
 - A final render needs an approved storyboard (when there is one) and a preview approval bound to the outputs.
 - Model reviews above 0.05 USD need `DRISHYAFORGE_BRAIN_MAX_COST_USD` raised.

@@ -18,8 +18,9 @@ These rules do not depend on a particular model or tool. A later instruction fro
 - **Private material stays out.** No credentials, customer data, pricing or billing logic, or anything from `workspace/`.
 - **No spending without permission.** No paid services, provider credits or live provider calls.
 - **Installed copies.** Engine code must not import `.ts` files statically; load them through `engine/ts.mjs`. A new runtime file must be covered by `files` in `package.json`, and an installed package must not write inside itself.
+- **Optional add-ons.** A large or optional dependency gets `addons/<name>/` with a `package.json` and lockfile, is installed only when a person asks, into `<workspace>/addons/<name>/`, and is loaded through `engine/addons.mjs` (never a plain `import`). Models are pinned by address, size and SHA-256. Without it the feature is refused with a message saying what to install; record it in the [licence inventory](LICENSE_INVENTORY.md).
 - **Three systems.** Code must work on Windows, macOS and Linux: use `path`, do not assume a shell, and do not rely on deleting or renaming open files.
-- **Dependencies.** Add one only if it is needed and its licence allows commercial use. Record it in `THIRD_PARTY_NOTICES.md`.
+- **Dependencies.** Add one only if it is needed and its licence allows commercial use. Record it in `THIRD_PARTY_NOTICES.md` and `docs/LICENSE_INVENTORY.md`.
 - **Guards.** Do not edit or skip `.githooks/` or `tools/guard.mjs`. If a guard refuses a commit or push, say so and leave it to the owner.
 - **Git.** Commit with the configured identity, without AI co-author or "generated with" lines. No force push. Push, merge and release only with the owner's permission.
 

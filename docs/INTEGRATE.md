@@ -10,7 +10,7 @@ Status: **new and not run end to end**. See the [quick start](../integrations/qu
 git clone <this repository> drishyaforge
 cd drishyaforge
 npm run doctor                          # then follow its setup advice (a download of about 1.5 GB)
-npm ci --ignore-scripts --prefix mcp    # only for the MCP server
+npm run setup -- --addon mcp            # only for the MCP server; kept in your workspace
 ```
 
 Node 22.18 or newer.

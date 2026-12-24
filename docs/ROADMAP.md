@@ -17,7 +17,9 @@ The table describes the older episode pipeline, as tried on one Intel Mac at ear
 | Two-voice character story with captions, optional music, contact sheet, scene preview | Real providers, local transcription or alignment, speech-driven lip-sync |
 | Narration reused when unchanged; scene-by-scene rendering that resumes (`scripts/chunks.mjs`) | Cloud notebooks, the manual acceptance workflow, plugin installs in real clients |
 
-Not implemented: generative video or acting, a web UI in this repository, real publishing, platform compliance checks.
+Written since but never run: subject detection, per-scene wardrobe, speech-timed lip-sync, requests to a video model for generated motion ([matrix](ENGINE_COMPLETION_MATRIX.md)).
+
+Not implemented: generative acting, a web UI in this repository, real publishing, platform compliance checks.
 
 The next step is the deferred [acceptance plan](ACCEPTANCE.md), starting with the animated story; what it finds sets the order of the work below. Some items below are already partly written for the project engine, which the matrix records.
 

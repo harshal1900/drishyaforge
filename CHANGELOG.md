@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+Final-completion work (2026-12-24; type checks, unit tests with stand-ins and an install test only):
+
+- **Changed behaviour:** rig characters in scenes without mouth cues now move their mouths; unknown `audio.mix.processing` keys fail validation; a final render is refused for a script with no bundled or project font, or for requested sound clean-up without a capable FFmpeg; new root dependencies (Noto Sans fonts, `fontkit`), so run `npm ci`.
+- Optional local subject detection with reframing around subjects; bundled Latin, Devanagari, Gujarati, Arabic and Hebrew fonts and optional CJK fonts; measured wrapping, layout problem reports and per-shape composition.
+- PDF and presentation pages, page capture from the CLI, REST and MCP, local transcription with whisper.cpp models, two-pass stabilisation and LUT grading through your FFmpeg.
+- Hindi and Gujarati voice options (eSpeak NG, pinned Piper packs, Indic Parler-TTS), a voice plan, speech-timed lip-sync, per-scene wardrobe, more audio processing steps.
+- Generated-motion requests with ComfyUI and OpenRouter adapters; source search with Wikipedia, Wikidata and SearXNG.
+- Add-ons installed in the workspace, `doctor --hosted`, reworked container, devcontainer and notebooks, machine-readable benchmarks ([licence inventory](docs/LICENSE_INVENTORY.md)).
+
+Earlier:
+
 Written 2026-12-24. Checked with type checks, unit tests with stand-ins and an install test; no real video has been rendered ([status](docs/STATUS.md)):
 
 - The doctor finds the bundled FFmpeg; before, it reported it missing.

@@ -280,7 +280,8 @@ See [the schema and module contracts](docs/ARCHITECTURE.md). The package is `pri
 - Transcription and forced alignment need a provider or local tools you install; audio cleanup and other FFmpeg operations require runtime verification. Long-form cache performance, portrait caption readability and real creative quality need testing.
 - No malware scanner is bundled (ClamAV is used only if you install and switch it on). Do not publish the local API or use it for untrusted public uploads.
 - The optional TTS dependency gate is still open until synthesis is verified ([VA-001](docs/VA-001.md)).
-- No per-scene wardrobe, stabilisation corrects translation only, and reframing needs subject boxes you supply.
+- Optional local tools and add-ons extend the engine: [subject detection, script fonts and composition](docs/VISUAL_COMPOSITION.md), [PDF, capture, transcripts and stabilisation](docs/MEDIA_INTAKE.md), [voices and lip-sync](docs/VOICE.md), [generated video](docs/VIDEO_GENERATION.md) and [source search](docs/RESEARCH_DISCOVERY.md). None has been run on real media or services; detection models are small and miss things; there is no Hindi Piper voice cleared for commercial use.
+- A final render is refused for text in a script with no bundled or project font, and for requested sound clean-up that no available FFmpeg can do.
 - Storage quotas apply by default only to engines serving remote clients; a writer can pass its quota by what it writes in a quarter second before it is stopped ([limits](docs/MCP.md#render-and-storage-limits)).
 - The project format and interfaces are alpha and can change. Review every preview, rights record, source claim and cost estimate before publishing or spending.
 
@@ -303,6 +304,6 @@ For maintainers: [Development status](docs/STATUS.md) · [Requirements](docs/REQ
 
 ## Licensing and contributions
 
-DrishyaForge's own code is [MIT licensed](LICENSE). Its dependencies, including [Remotion](https://www.remotion.dev/docs/license), have their own terms. Review current commercial eligibility, automation licensing and third-party components before deploying a commercial application. The optional voice add-on includes GPL components; external API plans and individual asset licenses may impose separate costs and restrictions. See [Third-party notices](THIRD_PARTY_NOTICES.md).
+DrishyaForge's own code is [MIT licensed](LICENSE). Its dependencies, including [Remotion](https://www.remotion.dev/docs/license), have their own terms. Review current commercial eligibility, automation licensing and third-party components before deploying a commercial application. The optional voice add-on includes GPL components; external API plans and individual asset licenses may impose separate costs and restrictions. See [Third-party notices](THIRD_PARTY_NOTICES.md) and the [licence inventory](docs/LICENSE_INVENTORY.md).
 
 [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
