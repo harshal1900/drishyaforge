@@ -34,9 +34,11 @@ export const allowedRequest = (address, start) => {
   try { url = new URL(address); } catch { return false; }
   if (['data:', 'blob:', 'about:'].includes(url.protocol)) return true;
   if (!['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol)) return false;
-  // A page on this computer stays on it; a page elsewhere must not reach into it.
-  return LOOPBACK.has(new URL(start).hostname) === LOOPBACK.has(url.hostname);
+  // A page on this computer stays on it; a page elsewhere must not reach into it, under any of its names.
+  return LOOPBACK.has(new URL(start).hostname) ? LOOPBACK.has(url.hostname) : !isHere(url.hostname);
 };
+
+const isHere = (host) => LOOPBACK.has(host) || /(^|\.)localhost\.?$|^127\.|^0\.0\.0\.0$|^\[::\]$|^\[::ffff:(127\.|7f)/.test(host);
 
 // Headless browsers draw no pointer, so recordings get one.
 const pointer = () => addEventListener('DOMContentLoaded', () => {

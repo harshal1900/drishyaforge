@@ -16,12 +16,13 @@ const LONGEST_SIDE = 1920;
 try {
   const pdfjs = await import(pathToFileURL(entry).href);
   const home = path.resolve(path.dirname(entry), '../..');
+  // pdf.js insists on a forward slash at the end, also on Windows.
   const task = pdfjs.getDocument({
     data: new Uint8Array(readFileSync(file)),
-    cMapUrl: `${path.join(home, 'cmaps')}${path.sep}`,
-    standardFontDataUrl: `${path.join(home, 'standard_fonts')}${path.sep}`,
-    wasmUrl: `${path.join(home, 'wasm')}${path.sep}`,
-    iccUrl: `${path.join(home, 'iccs')}${path.sep}`,
+    cMapUrl: `${path.join(home, 'cmaps')}/`,
+    standardFontDataUrl: `${path.join(home, 'standard_fonts')}/`,
+    wasmUrl: `${path.join(home, 'wasm')}/`,
+    iccUrl: `${path.join(home, 'iccs')}/`,
     enableXfa: false, useSystemFonts: false, maxImageSize: 50_000_000, verbosity: pdfjs.VerbosityLevel.WARNINGS,
   });
   const doc = await task.promise;

@@ -148,6 +148,8 @@ export const editorialRoutes = ({route, body, P, shape, proposal}) => {
       shape(file, {name: 'string', data: 'string'});
       const extension = file.name.toLowerCase().match(/\.(pptx|pptm|ppsx|potx|ppt|pps|odp|key|pdf|txt|md)$/)?.[0];
       if (!extension) fail('BAD_SOURCE', 'send a .pptx, .ppt, .odp, .key, .pdf, .txt or .md file');
+      // These are converted by a program on the operator's machine.
+      if (ctx.hosted && /(ppt|pps|odp|key)$/.test(extension)) fail('NOT_ENTITLED', 'this format is not converted on this service; send PPTX or PDF');
       const folder = await mkdtemp(tempPrefix('slides'));
       try {
         const target = path.join(folder, ['.pdf', '.txt', '.md'].includes(extension) ? uploadName(file.name) : `deck${extension}`);

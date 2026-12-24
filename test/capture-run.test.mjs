@@ -41,7 +41,7 @@ test('a page on this computer stays on it, and a page elsewhere cannot reach int
   const local = 'http://localhost:4173/', remote = 'https://example.com/';
   for (const address of ['http://127.0.0.1:8000/api', 'ws://localhost:4173/ws', 'data:image/png;base64,AA==']) assert.ok(allowedRequest(address, local), address);
   for (const address of ['https://example.com/x.js', 'file:///etc/passwd', 'ftp://localhost/', 'nonsense']) assert.ok(!allowedRequest(address, local), address);
-  assert.ok(!allowedRequest('http://localhost:22/', remote));
+  for (const host of ['localhost', 'localhost.', 'a.localhost', '127.1', '0.0.0.0', '[::1]', '[::ffff:127.0.0.1]']) assert.ok(!allowedRequest(`http://${host}:22/`, remote), host);
   assert.ok(allowedRequest('https://cdn.example.net/a.js', remote));
 });
 
