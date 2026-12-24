@@ -1,0 +1,9 @@
+{
+  "name": "drishyaforge-capture",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "playwright": "1.66.0"
+  },
+  "drishyaforge": {"postInstall": ["node_modules/playwright/cli.js", "install", "chromium"]}
+}

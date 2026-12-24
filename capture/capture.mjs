@@ -3,10 +3,11 @@
 import {mkdirSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {chromium} from 'playwright';
+import {importAddon} from '../engine/addons.mjs';
 import {remotion, resolvePath} from '../scripts/lib/studio.mjs';
 import {startServer} from './server.mjs';
 
+const {chromium} = await importAddon('capture', 'playwright');
 const file = process.argv[2];
 if (!file) throw new Error('Give the settings file, e.g. episodes/my-video/capture.config.mjs');
 const config = (await import(pathToFileURL(resolvePath(file)).href)).default;

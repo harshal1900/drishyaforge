@@ -1,0 +1,12 @@
+{
+  "name": "drishyaforge-voice",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "kokoro-js": "1.2.1"
+  },
+  "overrides": {
+    "sharp": "0.35.6",
+    "tar": "8.1.12"
+  }
+}
