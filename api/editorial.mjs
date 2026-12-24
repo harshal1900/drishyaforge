@@ -157,11 +157,13 @@ export const editorialRoutes = ({route, body, P, shape, proposal}) => {
       if (!file) return shown(ctx, id, await ctx.engine.planSlides(id, {outline, slides, images}));
       if (outline !== undefined || slides) fail('BAD_REQUEST', 'give one of: a file, an outline or slides');
       shape(file, {name: 'string', data: 'string'});
-      const extension = file.name.toLowerCase().match(/\.(pptx|pdf|txt|md)$/)?.[0];
-      if (!extension) fail('BAD_SOURCE', 'send a .pptx, .pdf, .txt or .md file');
+      const extension = file.name.toLowerCase().match(/\.(pptx|pptm|ppsx|potx|ppt|pps|odp|key|pdf|txt|md)$/)?.[0];
+      if (!extension) fail('BAD_SOURCE', 'send a .pptx, .ppt, .odp, .key, .pdf, .txt or .md file');
+      // These are converted by a program on the operator's machine.
+      if (ctx.hosted && /(ppt|pps|odp|key)$/.test(extension)) fail('NOT_ENTITLED', 'this format is not converted on this service; send PPTX or PDF');
       const folder = await mkdtemp(tempPrefix('slides'));
       try {
-        const target = path.join(folder, extension === '.pptx' ? 'deck.pptx' : uploadName(file.name));
+        const target = path.join(folder, ['.pdf', '.txt', '.md'].includes(extension) ? uploadName(file.name) : `deck${extension}`);
         await writeFile(target, Buffer.from(file.data, 'base64'), {flag: 'wx', mode: 0o600});
         return shown(ctx, id, await ctx.engine.planSlides(id, {file: target, images}));
       } finally {
@@ -169,6 +171,10 @@ export const editorialRoutes = ({route, body, P, shape, proposal}) => {
       }
     }),
     route('POST', 'capture', async (ctx) => ctx.engine.planCapture(await readJsonBody(ctx.req))),
+    route('POST', `projects/${P}/capture/run`, async (ctx, id) => {
+      if (ctx.hosted) fail('NOT_ENTITLED', 'capturing pages is not offered on this service');
+      return shown(ctx, id, await ctx.engine.runCapture(id, await body(ctx, {url: 'string', scenarios: 'array'}), {agent: true, signal: AbortSignal.timeout(600_000)}));
+    }),
     route('POST', `projects/${P}/capture`, async (ctx, id) => shown(ctx, id, await ctx.engine.planFromCapture(id, await body(ctx, {manifest: 'object', 'assets?': 'object', 'captions?': 'array'})))),
   ];
 };

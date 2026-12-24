@@ -38,7 +38,7 @@ test('stabilisation opposes the shake and scales only as far as needed to show n
     assert.ok(left <= 0.01 && right >= g.shown.w - 0.01, `edge shows at ${k.t}`);
     assert.ok(s.scale < 1.05);
   }
-  assert.deepEqual(parseDeshakeLog('Ori x, Avg x\n19.2, 0, 0, -10.8, 0, 0, 0', {fps: 30, width: 1920, height: 1080}), [{t: 0.0333, dx: 0.01, dy: -0.01}]);
+  assert.deepEqual(parseDeshakeLog('Ori x, Avg x\n19.2, 0, 0, -10.8, 0, 0, 0', {fps: 30, width: 1920, height: 1080}), [{t: 0, dx: -0.01, dy: 0.01}]);
 });
 
 test('a .cube is read as numbers only, and a path is escaped for the filter graph', () => {

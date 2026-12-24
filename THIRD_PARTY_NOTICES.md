@@ -13,6 +13,9 @@ The MIT licence in `LICENSE` covers DrishyaForge's own code and documentation on
 | mediabunny (inside Remotion) | media handling | MPL-2.0 | |
 | caniuse-lite | build tool data | CC-BY-4.0 | |
 | [Playwright](https://github.com/microsoft/playwright) and its Chromium (optional) | screen capture | Apache-2.0 / Chromium licences | |
+| [pdf.js](https://github.com/mozilla/pdf.js) `pdfjs-dist` 6.5.438 with its fonts and CMaps, and [@napi-rs/canvas](https://github.com/Brooooooklyn/canvas) 1.2.1, which contains Skia (optional `pdf` add-on, about 70 MB) | pictures and words of PDF pages | Apache-2.0; MIT (Skia: BSD-3-Clause); the bundled standard fonts and CMaps carry their own notices in the package | Installed from npm into your workspace; not shipped here. |
+| [whisper.cpp](https://github.com/ggml-org/whisper.cpp) and the Whisper models (optional; you install the program, `df whisperModel` downloads a model when you ask) | local transcription | MIT | |
+| LibreOffice, Poppler `pdftoppm`, a full FFmpeg with libvidstab/libx264 (optional; yours, only run by the engine) | deck conversion, page pictures, LUTs and stabilisation | MPL-2.0; GPL; GPL builds | Never shipped or downloaded by DrishyaForge. |
 | React, TypeScript and other npm packages | | MIT, ISC, BSD, Apache-2.0 and similar | |
 
 Project logo (`assets/`): DrishyaForge's own identity files, **not** covered by the MIT licence; do not use them to suggest your work is DrishyaForge or endorsed by it. The wordmark outlines were drawn from the Poppins typeface (SIL Open Font License 1.1); no font file is included.

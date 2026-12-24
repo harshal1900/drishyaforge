@@ -1,13 +1,32 @@
 // Proposes jump cuts from a transcript: long silences, fillers and immediate restarts. It only proposes
 // cutSourceRanges operations; applying them makes a new revision, so every cut can be undone.
 // A range never takes part of a word, and pauses after a sentence are left longer.
+import {EngineError} from '../schema.mjs';
 import {sourceSpans} from '../timing.mjs';
 
 const FILLERS = ['um', 'umm', 'uh', 'uhh', 'uhm', 'erm', 'hmm', 'mmm'];
 // Said twice on purpose often enough that a repeat is not a mistake.
 const INTENDED = new Set(['very', 'really', 'so', 'no', 'yes', 'many', 'much', 'more', 'bye', 'go', 'ha', 'that', 'had']);
 const round = (t) => Math.round(t * 1000) / 1000;
-const bare = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}']/gu, '');
+// Combining marks stay: in Devanagari, Gujarati and other scripts they are the vowels, and without them different words
+// would look like one word said twice.
+const bare = (text) => text.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}']/gu, '');
+
+const NUMBERS = ['minSilence', 'keepPause', 'sentencePause'];
+const SWITCHES = ['silences', 'fillers', 'repeats'];
+
+/** The settings a caller may give, checked. Anything else is refused. */
+export const cutOptions = (input = {}) => {
+  const refuse = (why) => { throw new EngineError('BAD_REQUEST', `cuts: ${why}`); };
+  if (!input || typeof input !== 'object' || Array.isArray(input)) refuse('options must be an object');
+  for (const [key, value] of Object.entries(input)) {
+    if (NUMBERS.includes(key)) { if (!Number.isFinite(value) || value < 0 || value > 30) refuse(`${key} is seconds, from 0 to 30`); }
+    else if (SWITCHES.includes(key)) { if (typeof value !== 'boolean') refuse(`${key} is true or false`); }
+    else if (key === 'fillerWords') { if (!Array.isArray(value) || value.length > 200 || !value.every((w) => typeof w === 'string' && w.length <= 40)) refuse('fillerWords is a list of words'); }
+    else refuse(`"${key}" is not a setting`);
+  }
+  return input;
+};
 
 /**
  * `segments` are transcript segments in source time. Returns {ranges, ops, notes}; ops are filled in when
@@ -38,7 +57,7 @@ export const proposeCuts = (segments, {from = 0, to = Infinity, minSilence = 0.8
     if (Number.isFinite(to) && to - ends.at(-1) >= minSilence) found.push({from: ends.at(-1) + sentencePause / 2, to, reason: 'silence'});
   }
   if (fillers) {
-    const list = new Set(fillerWords);
+    const list = new Set(fillerWords.map(bare).filter(Boolean));
     for (const [i, u] of units.entries()) {
       if (list.has(bare(u.text))) found.push({from: Math.max(before(i), u.start - 0.05), to: Math.min(after(i), u.end + 0.05), reason: 'filler', text: u.text});
     }
@@ -87,6 +106,7 @@ export const proposeCuts = (segments, {from = 0, to = Infinity, minSilence = 0.8
 
 /** One proposal for every scene that plays this asset. */
 export const proposeCutOps = (doc, assetId, options = {}) => {
+  cutOptions(options);
   const segments = doc.transcripts?.[assetId]?.segments ?? [];
   const seen = new Set();
   const proposals = sourceSpans(doc, assetId).filter((s) => !seen.has(s.sceneId) && seen.add(s.sceneId))

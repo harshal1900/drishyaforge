@@ -29,7 +29,8 @@ df jobs <project> | job <project> <jobId> | cancel <project> <jobId>
 df retry <project> <jobId>                queue a stopped or failed render again
 df qa <project> <jobId>                   technical checks of a finished render, and whether they still hold
 df transcript <project> <assetId> <file.srt|vtt|json>
-df cuts <project> <assetId>              propose jump cuts from the transcript
+df cuts <project> <assetId> [options.json]   propose jump cuts from the transcript
+     options: minSilence, keepPause, sentencePause, silences, fillers, repeats, fillerWords
 df template <project> <templateId> [script.txt] [assetId...]
 df templates
 df storyboard <project>                  storyboard, cue list and whether it is approved
@@ -49,9 +50,10 @@ df motion <project> <input.json>         {sceneId, layerId?, intent?, descriptio
 df review <project> [jobId]              local checks of the current revision
 df footage <project> <assetId>           what is recorded about a picture or clip
      review and footage take --analyse --consent --max-usd <amount> [--audio] to have the configured model look
-df slides <project> <file.pptx|pdf|txt|md> [assetId...]
-df slidePages <project> <file.pdf>       import a picture of each page (needs DRISHYAFORGE_PDFTOPPM)
+df slides <project> <file.pptx|pdf|ppt|odp|key|txt|md> [assetId...]
+df slidePages <project> <file.pdf|pptx|ppt|odp|key>   import a picture of each page (the pdf add-on or pdftoppm; other formats also LibreOffice)
 df capture <input.json>                  plan a tutorial capture; nothing is run
+df captureRun <project> <input.json> [--allow-remote]   capture {url, scenarios} and propose scenes (capture add-on)
 df captureScenes <project> <input.json>  {"manifest": ..., "assets": ...}
 df assets <project> <needs.json>         [{"id", "query", "kind"}] from held material
 df sound <project> <music|ambience> "<mood>"
@@ -70,6 +72,7 @@ df rights <project> <assetId> <rights.json>             (a person declares an as
 df rightsCheck <project> <assetId> [noncommercial]
 df assetSearch "<words>" [video|image|audio]   search the asset catalogue; nothing is downloaded
 df derive <project> <assetId> <type> [options.json]   new working media with local tools; the original stays
+     lut also takes <look.cube> [strength]; stabilize needs DRISHYAFORGE_FFMPEG with vidstab
 df waveform <project> <assetId> [buckets]
 df layout <project> <format> [seconds]   where each layer sits, without rendering
 df export <project> <captions.srt|captions.vtt|transcript.txt|credits.txt|manifest.json>
@@ -77,6 +80,7 @@ df rig <project> <rig.json> [replace]    propose adding a character rig
 df mouth <project> <timings.json>        {"<lineId>": [{"text","start","end"}]} or {words,phones}, to mouth cues; "align" runs the local aligner
 df align <project> <lineId> <timings.srt|vtt|json>
 df transcribeLocal <project> <assetId> [language]   propose a transcript with your installed whisper.cpp
+df whisperModel [name]                   list the small whisper.cpp models, or download one (a person runs this)
 df alignLocal <project> <lineId>         propose word times of a recorded line with your installed aligner
 df beats <project> <assetId>             propose beat markers for a sound file
 df beatEdits <project> <trackId> [maxShift]   propose cuts on the marked beats
@@ -133,7 +137,7 @@ const models = async (args) => {
 };
 
 // Where each command's required file or folder sits among its words.
-const NEEDS_FILE = {import: 2, propose: 2, apply: 2, storyboardPlan: 2, episode: 1, variant: 2, motion: 2, discover: 2, slides: 2, slidePages: 2, capture: 1, captureScenes: 2, assets: 2,
+const NEEDS_FILE = {import: 2, propose: 2, apply: 2, storyboardPlan: 2, episode: 1, variant: 2, motion: 2, discover: 2, slides: 2, slidePages: 2, capture: 1, captureRun: 2, captureScenes: 2, assets: 2,
   transcript: 3, rig: 2, mouth: 2, align: 3, cueMusic: 2, frame: 2, rights: 3, confirmRights: 3, clearedImport: 3, estimate: 2, generate: 2};
 
 const requireFileArgument = (argv) => {
@@ -177,7 +181,7 @@ export const run = async (argv, engine = createEngine()) => {
       const {transcriptOps} = await import('./media/transcript.mjs');
       return engine.applyEdit(a, transcriptOps(b, readFileSync(rest[0], 'utf8'), rest[0].split('.').pop().toLowerCase()), {author});
     },
-    cuts: async () => (await import('./audio/index.mjs')).proposeCutOps(engine.getProject(a).doc, b),
+    cuts: async () => (await import('./audio/index.mjs')).proposeCutOps(engine.getProject(a).doc, b, json(rest[0])),
     templates: async () => (await import('./templates/index.mjs')).listTemplates(),
     template: async () => {
       const {buildFromTemplate} = await import('./templates/index.mjs');
@@ -207,6 +211,11 @@ export const run = async (argv, engine = createEngine()) => {
     slides: () => engine.planSlides(a, {file: b, images: rest.length ? rest : undefined}),
     slidePages: () => engine.importSlidePages(a, b),
     capture: () => engine.planCapture(json(a)),
+    captureRun: () => {
+      const allowRemote = rest.includes('--allow-remote');
+      if (allowRemote) person('capturing a page on another machine');
+      return engine.runCapture(a, json(b), {allowRemote});
+    },
     captureScenes: () => engine.planFromCapture(a, json(b)),
     assets: () => engine.planAssets(a, json(b)),
     sound: () => engine.findSound(a, {type: b, mood: rest.join(' ')}),
@@ -262,7 +271,8 @@ export const run = async (argv, engine = createEngine()) => {
       const {ws} = await import('../scripts/lib/workspace.mjs');
       return searchAssets(a ?? '', {kind: b, catalog: openCatalog(ws('assets'))});
     },
-    derive: () => engine.deriveAsset(a, b, {type: rest[0], options: json(rest[1])}),
+    // A .cube file may be given as it is, with a strength after it.
+    derive: () => engine.deriveAsset(a, b, {type: rest[0], options: /\.cube$/i.test(rest[1] ?? '') ? {cube: readFileSync(rest[1], 'utf8'), ...(rest[2] ? {strength: Number(rest[2])} : {})} : json(rest[1])}),
     waveform: async () => {
       const asset = assetIn(engine, a, b);
       const {waveform} = await import('./media/waveform.mjs');
@@ -282,6 +292,13 @@ export const run = async (argv, engine = createEngine()) => {
     align: () => engine.alignLine(a, b, readFileSync(rest[0], 'utf8')),
     transcribeLocal: () => engine.transcribeLocal(a, b, {language: rest[0]}),
     alignLocal: () => engine.alignLocal(a, b),
+    whisperModel: async () => {
+      const models = await import('./audio/whisper-models.mjs');
+      if (!a) return models.listWhisperModels();
+      // A download of many megabytes is the person's decision.
+      person('downloading a model');
+      return models.downloadWhisperModel(a);
+    },
     beats: () => engine.detectBeats(a, b),
     beatEdits: () => engine.proposeBeatEdits(a, {trackId: b, maxShift: rest[0] ? Number(rest[0]) : undefined}),
     cueMusic: () => engine.cueMusic(a, json(b)),

@@ -28,6 +28,7 @@ export const LOCAL_ONLY = {
   asset_derive: 'long media processing on the server; needs a worker queue and per-tenant quota',
   plan_request: 'may spend the operator\'s model budget; needs a per-tenant planner',
   revision_propose: 'same',
+  capture_run: 'opens pages from a browser on the server',
   slides_read: 'reads a path on the server; remote clients send an outline to slides_propose',
   transcribe_local: 'runs programs the operator installed; needs a worker queue and per-tenant quota',
   align_local: 'same',

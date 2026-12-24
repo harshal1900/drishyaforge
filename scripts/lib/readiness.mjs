@@ -8,7 +8,7 @@ import {root, voiceModelDir, workspaceDir} from './workspace.mjs';
 
 /** VA-001: the first patched releases of the voice add-on's two affected libraries. */
 export const VOICE_FLOORS = {sharp: '0.35.6', tar: '8.0.2'};
-const FILTERS = ['amix', 'loudnorm', 'sidechaincompress', 'afftdn', 'rubberband', 'lut3d', 'vidstabtransform', 'minterpolate'];
+const FILTERS = ['amix', 'loudnorm', 'sidechaincompress', 'afftdn', 'rubberband', 'lut3d', 'deshake', 'vidstabtransform', 'minterpolate'];
 const ENCODERS = ['libx264', 'aac'];
 
 /** True when `version` is at least `floor`; a pre-release of the floor is not. */
@@ -63,8 +63,11 @@ export const readiness = async ({repo = root, env = process.env, ffmpeg, nodeVer
       const about = run(['-version']);
       need('engine', 'FFmpeg (bundled)', about.status === 0, String(about.stdout ?? '').split('\n')[0] || 'comes with Remotion', 'npm run setup');
       if (about.status !== 0) return;
-      for (const [name, flag, wanted] of [['FFmpeg filters', '-filters', FILTERS], ['FFmpeg encoders', '-encoders', ENCODERS]]) {
-        const listed = new Set(String(run(['-hide_banner', flag]).stdout ?? '').split('\n').map((l) => l.trim().split(/\s+/)[1]));
+      // The same readers the engine decides by.
+      const {parseFilterList} = await import('../../engine/audio/ffmpeg-mix.mjs');
+      const {parseEncoderList} = await import('../../engine/media/system-ffmpeg.mjs');
+      for (const [name, flag, wanted, parse] of [['FFmpeg filters', '-filters', FILTERS, parseFilterList], ['FFmpeg encoders', '-encoders', ENCODERS, parseEncoderList]]) {
+        const listed = new Set(parse(String(run(['-hide_banner', flag]).stdout ?? '')));
         const lacks = wanted.filter((w) => !listed.has(w));
         optional('engine', name, !lacks.length, lacks.length ? `not offered by this build: ${lacks.join(', ')}` : wanted.join(', '), 'features needing these are refused or skipped');
       }
@@ -99,6 +102,21 @@ export const readiness = async ({repo = root, env = process.env, ffmpeg, nodeVer
     const state = addon(name);
     optional('add-ons', `${name} add-on`, state.ok, state.ok ? 'installed' : state.installed ? `out of date: ${state.differs.join(', ')}` : 'not installed', `npm run setup -- --addon ${name}`);
   }
+  await attempt('intake', 'optional media tools', async () => {
+    const {userFfmpeg, offered} = await import('../../engine/media/system-ffmpeg.mjs');
+    await attempt('intake', 'full FFmpeg', async () => {
+      const own = await userFfmpeg({env});
+      optional('intake', 'full FFmpeg', !!own?.detected, own?.detected ? `offers: ${offered(own).join(', ')}` : own ? 'its filters could not be listed' : 'not configured (LUTs, stabilisation, motion analysis)', 'set DRISHYAFORGE_FFMPEG; see docs/MEDIA_INTAKE.md');
+    });
+    await attempt('intake', 'PDF pages', async () => {
+      const {pdfRenderer} = await import('../../engine/media/slide-pages.mjs');
+      let renderer;
+      try { renderer = pdfRenderer(env); } catch { /* none set up */ }
+      optional('intake', 'PDF pages', !!renderer, renderer ?? 'no renderer set up', 'npm run setup -- --pdf, or set DRISHYAFORGE_PDFTOPPM');
+    });
+    const office = !!env.DRISHYAFORGE_SOFFICE && existsSync(env.DRISHYAFORGE_SOFFICE);
+    optional('intake', 'LibreOffice', office, office ? 'configured; not run' : 'not configured (.ppt, .odp, .key decks)', 'set DRISHYAFORGE_SOFFICE; see docs/MEDIA_INTAKE.md');
+  });
 
   await attempt('providers', 'outside services', async () => {
     const {createMediaService} = await import('../../engine/providers/index.mjs');

@@ -84,6 +84,7 @@ POST projects/:/assets/:/footage
 POST projects/:/slides
 POST capture
 POST projects/:/capture
+POST projects/:/capture/run
 GET session
 GET capabilities
 GET credits
