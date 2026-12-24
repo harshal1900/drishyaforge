@@ -5,7 +5,8 @@ import {randomBytes} from 'node:crypto';
 import {createServer} from 'node:http';
 import {createAudit} from '../api/audit.mjs';
 import {drain, SECURITY_HEADERS, sendJson} from '../api/http.mjs';
-import {createVerifier} from './auth.mjs';
+import {redactCosts} from '../engine/costs.mjs';
+import {createVerifier, tenantKey} from './auth.mjs';
 import {handleMessage, isRequest, PROTOCOL_VERSIONS, rpcError} from './protocol.mjs';
 import {SCOPES, scopeFor} from './remote-tools.mjs';
 
@@ -53,7 +54,9 @@ export const configureHttp = (env = process.env) => {
   if (!config.allowedHosts.length) throw new Error('remote mode needs DF_MCP_ALLOWED_HOSTS; refusing to start');
   const linkSecret = env.DF_MCP_LINK_SECRET || randomBytes(32).toString('hex');
   if (Buffer.byteLength(linkSecret) < 32) throw new Error('DF_MCP_LINK_SECRET needs at least 32 characters; refusing to start');
-  return {...config, linkSecret, maxUploadBytes: positive(env.DF_MCP_MAX_UPLOAD_MB, 512) * 1024 ** 2, issuer, jwksUri, resource: resource.href, path: resource.pathname, tenantClaim: env.DF_MCP_TENANT_CLAIM || 'sub', tenantsDir: need('DF_MCP_TENANTS_DIR')};
+  // `sub` claim values of the operator's own accounts, which alone may see provider costs.
+  const costAdmins = list(env.DF_MCP_COST_ADMINS).map((subject) => tenantKey(issuer, subject));
+  return {...config, costAdmins, linkSecret, maxUploadBytes: positive(env.DF_MCP_MAX_UPLOAD_MB, 512) * 1024 ** 2, issuer, jwksUri, resource: resource.href, path: resource.pathname, tenantClaim: env.DF_MCP_TENANT_CLAIM || 'sub', tenantsDir: need('DF_MCP_TENANTS_DIR')};
 };
 
 /** `limit` calls a minute per key, refilled steadily. */
@@ -89,7 +92,7 @@ const readBody = async (req, maxBytes) => {
  * `tools` are protocol-ready definitions. `contextFor(identity, {signal})` returns what a tool runs against, which is
  * how tenants are kept apart. `files(context)` answers the signed file routes and returns false for other paths.
  */
-export const createMcpHttpServer = (config, {tools, contextFor, instructions, serverInfo = {name: 'drishyaforge', version: '0.1.0-alpha'}, clean, files, verifier, fetchKeys, audit = createAudit()}) => {
+export const createMcpHttpServer = (config, {tools, contextFor, instructions, serverInfo = {name: 'drishyaforge', version: '0.1.0-alpha'}, clean, files, verifier, fetchKeys, isCostAdmin, audit = createAudit()}) => {
   const remote = config.mode === 'remote';
   const verify = remote ? verifier ?? createVerifier({issuer: config.issuer, audience: config.resource, jwksUri: config.jwksUri, tenantClaim: config.tenantClaim, ...(fetchKeys ? {fetchKeys} : {})}) : null;
   const endpoint = remote ? config.path : '/mcp';
@@ -172,8 +175,11 @@ export const createMcpHttpServer = (config, {tools, contextFor, instructions, se
     const gone = () => { if (!res.writableEnded) controller.abort(); };
     res.once('close', gone);
     try {
-      const context = {...await contextFor(identity, {signal: controller.signal}), identity};
-      const response = await handleMessage(message, {tools: scoped, context, instructions, serverInfo, clean});
+      // Decided here from the server's settings; nothing the client sends, and no other claim, grants it.
+      const costAdmin = !remote || config.costAdmins?.includes(identity.subject) === true || await isCostAdmin?.(identity) === true;
+      const context = {...await contextFor(identity, {signal: controller.signal}), identity: {...identity, costAdmin}};
+      const shown = costAdmin ? clean : (value) => redactCosts(clean ? clean(value) : value);
+      const response = await handleMessage(message, {tools: scoped, context, instructions, serverInfo, clean: shown});
       if (called) audit({action: called.name, outcome: response.result?.isError || response.error ? 'error' : 'ok', ...identity});
       if (!res.destroyed) sendJson(res, 200, response);
     } finally {

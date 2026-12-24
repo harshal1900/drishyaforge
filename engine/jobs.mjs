@@ -2,7 +2,7 @@
 // so a client returns at once, can poll, and can cancel. A job whose worker died is reported as stale.
 import {spawn} from 'node:child_process';
 import {randomBytes} from 'node:crypto';
-import {existsSync, readdirSync, readFileSync} from 'node:fs';
+import {existsSync, readdirSync, readFileSync, rmSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {acquireSync, alive} from './render/lock.mjs';
@@ -86,6 +86,8 @@ export const resumeJob = (projectDir, id, {media, localVoiceOnly: localOnly, max
     if (!job.stale) throw new EngineError('BAD_REQUEST', 'the job is still queued or running');
     updateJob(projectDir, id, {state: 'failed', problems: [{code: 'WORKER_LOST', message: 'the render process stopped unexpectedly'}]});
   }
+  // A worker that was killed could not remove its partial files.
+  rmSync(path.join(projectDir, 'exports', id), {recursive: true, force: true});
   const {projectId, revision, hash, formats, quality, localVoiceOnly, timeoutMs} = job;
   return createJob(projectDir, {projectId, revision, hash, formats, quality, media, localVoiceOnly: localOnly || localVoiceOnly, timeoutMs, resumedFrom: id, maxRenders: maxRenders ?? job.maxRenders, spendKey: job.spendKey ?? id});
 };

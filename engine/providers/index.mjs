@@ -10,6 +10,7 @@ import {narrationEstimate} from '../render/narration.mjs';
 import {sourcePath} from '../render/preflight.mjs';
 import {EngineError} from '../schema.mjs';
 import {writeJson} from '../store.mjs';
+import {isInside} from '../limits.mjs';
 import {recordUsage} from '../usage.mjs';
 import {close, hold, limitsFromEnv, MEDIA_CONSENT, openLedger, requireConsent, spend} from './budget.mjs';
 import {save} from './files.mjs';
@@ -276,7 +277,17 @@ export const createMediaService = ({env = process.env, dir = ws('providers'), bi
 
 /** Imports a fetched or generated file as a project asset, keeping its provenance, and removes the staged copy. */
 export const importResult = async (engine, projectId, made) => {
-  const {asset, project, reused} = await engine.importAsset(projectId, made.file, {rights: made.rights, origin: made.origin});
+  // A staging folder inside this engine's own folder (a hosted customer's) is charged to their quota and they cannot
+  // empty it, so the copy goes even when the import fails. Elsewhere the person keeps the file they paid for.
+  const charged = !!engine.projectDir && isInside(path.dirname(engine.projectDir(projectId)), made.file);
+  let imported;
+  try {
+    imported = await engine.importAsset(projectId, made.file, {rights: made.rights, origin: made.origin, temporary: true});
+  } catch (error) {
+    if (charged) rmSync(made.file, {force: true});
+    throw error;
+  }
+  const {asset, project, reused} = imported;
   rmSync(made.file, {force: true});
   const {file, ...shown} = asset;
   return {asset: shown, revision: project.revision, reused};

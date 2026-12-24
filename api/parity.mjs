@@ -34,6 +34,7 @@ export const CAPABILITIES = [
   row('template.build', {cli: ['template'], rest: ['POST projects/:id/template'], mcp: ['template_propose']}),
   row('plan', {cli: ['plan'], rest: ['POST projects/:id/plan'], mcp: ['plan_request']}),
   row('model.routing', {cli: ['route', 'models'], why: {rest: 'operator configuration', mcp: 'same'}}),
+  row('credits.consumption', {rest: ['GET credits'], why: {cli: 'only a hosted service has credits', mcp: 'credits_get is added in remote mode when the embedder supplies a ledger'}}),
   row('provider.status', {cli: ['providers'], rest: ['GET providers', 'GET projects/:id/providers'], mcp: ['provider_status']}),
   row('media.search', {cli: ['search'], rest: ['POST projects/:id/media/search'], mcp: ['media_search']}),
   row('media.thumbnail', {rest: ['GET projects/:id/media/thumbnail'], why: {cli: 'a picture for a user interface', mcp: 'same'}}),

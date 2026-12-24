@@ -52,6 +52,10 @@ Not used: scraping streaming pages, or anything behind sign-in. A SoundCloud or 
 
 `test/assets.test.mjs` has not been run and no request has been sent to any service. To verify later: run it, then, with permission to use the network, make one Openverse search and one download and compare the fields with the live API.
 
+## The same file declared twice
+
+Importing bytes a project or the catalogue already has never loosens their record. Restrictions, consent, limitations and the earliest end date are all kept; licences that cannot be ordered become custom terms that allow only what both allow. Only a person's correction relaxes a record.
+
 ## Upload checks
 
 An upload must have an accepted extension, a declared content type that is absent, generic or matching, and bytes whose signature fits the extension. An installation can add its own malware or moderation check as `createEngine({deps: {scan}})`; `scan(file, {projectId, name, kind, origin})` answers `{allowed, reason?}`, and anything but a clear yes refuses the file. **No scanner ships, and by default nothing is scanned.**

@@ -1,21 +1,48 @@
 // Routes for outside voice, music, stock, picture and video services. Everything goes through engine/providers,
 // which enforces consent, the estimate, the limits and the billing hook. See docs/PROVIDERS.md.
 import path from 'node:path';
+import {creditQuote} from '../engine/costs.mjs';
 import {createMediaService, projectMedia} from '../engine/providers/index.mjs';
 import {fail} from './http.mjs';
 
 const GENERATE = {'kind': 'string', 'prompt?': 'string', 'provider?': 'string', 'seconds?': 'number', 'aspect?': 'string', 'instrumental?': 'boolean', 'loop?': 'boolean', 'voice?': 'string', 'delivery?': 'string', 'speed?': 'number'};
 
+/** A hosted service keeps each tenant's record apart and must supply `billingFor(user)`, the customer's hook. */
+const serviceFor = (ctx, id, create = createMediaService) => {
+  if (!ctx.hosted) return create({env: ctx.env});
+  if (typeof ctx.billingFor !== 'function') fail('NOT_ENTITLED', 'outside media services are not offered on this service');
+  const billing = ctx.billingFor(ctx.user);
+  if (typeof billing?.reserve !== 'function') fail('NOT_ENTITLED', 'your plan does not include outside media services');
+  // The local limit of a hosted customer is a monthly one unless the operator says otherwise.
+  return create({env: {DRISHYAFORGE_MEDIA_BUDGET_PERIOD: 'month', ...ctx.env}, billing, dir: path.join(path.dirname(ctx.engine.projectDir(id)), '.providers')});
+};
+
+/**
+ * The most this request may charge. A caller who may not see provider costs accepts credits, and is refused an amount
+ * in money: trying amounts until one is accepted would give the price away.
+ */
+const accepted = async (ctx, {maxUsd, maxCredits}, estimate) => {
+  if (!ctx.costsHidden) return maxUsd;
+  if (maxUsd !== undefined) fail('BAD_REQUEST', 'accept an amount of credits with maxCredits');
+  const found = await estimate();
+  const credits = await creditQuote(ctx.credits, ctx.user.tenantId, found);
+  if (credits === null) fail('NOT_ENTITLED', 'the credits for this cannot be quoted, so it is not run');
+  if (credits > 0 && !(maxCredits >= credits)) fail('APPROVAL_REQUIRED', `this needs ${credits} credits; accept it by passing maxCredits of at least that amount`);
+  return found.estimatedUsd;
+};
+
+/** Adds the quote for a caller who sees credits; the money itself is removed from the answer on its way out. */
+const quoted = async (ctx, found) => (ctx.costsHidden ? {...found, estimatedCredits: await creditQuote(ctx.credits, ctx.user.tenantId, found)} : found);
+
+/** A person's consent to outside voices for one render, as the worker reads it. */
+export const renderConsent = async (ctx, id, {mediaConsent, maxMediaUsd, maxMediaCredits}) => {
+  if (mediaConsent !== true) return undefined;
+  const maxUsd = await accepted(ctx, {maxUsd: maxMediaUsd, maxCredits: maxMediaCredits}, () => projectMedia(serviceFor(ctx, id), ctx.engine, id).estimate({kind: 'narration'}));
+  return {consent: true, maxUsd: maxUsd ?? 0};
+};
+
 export const providerRoutes = ({route, body, P, create = createMediaService}) => {
-  /** A hosted service keeps each tenant's record apart and must supply `billingFor(user)`, the customer's hook. */
-  const service = (ctx, id) => {
-    if (!ctx.hosted) return create({env: ctx.env});
-    if (typeof ctx.billingFor !== 'function') fail('NOT_ENTITLED', 'outside media services are not offered on this service');
-    const billing = ctx.billingFor(ctx.user);
-    if (typeof billing?.reserve !== 'function') fail('NOT_ENTITLED', 'your plan does not include outside media services');
-    // The local limit of a hosted customer is a monthly one unless the operator says otherwise.
-    return create({env: {DRISHYAFORGE_MEDIA_BUDGET_PERIOD: 'month', ...ctx.env}, billing, dir: path.join(path.dirname(ctx.engine.projectDir(id)), '.providers')});
-  };
+  const service = (ctx, id) => serviceFor(ctx, id, create);
   const on = (ctx, id) => projectMedia(service(ctx, id), ctx.engine, id);
 
   return [
@@ -39,15 +66,17 @@ export const providerRoutes = ({route, body, P, create = createMediaService}) =>
       const {ref, consent} = await body(ctx, {ref: 'string', 'consent?': 'boolean'});
       return on(ctx, id).add(ref, {consent});
     }),
-    route('POST', `projects/${P}/generate/estimate`, async (ctx, id) => on(ctx, id).estimate(await body(ctx, GENERATE))),
+    route('POST', `projects/${P}/generate/estimate`, async (ctx, id) => quoted(ctx, await on(ctx, id).estimate(await body(ctx, GENERATE)))),
     route('POST', `projects/${P}/generate`, async (ctx, id) => {
-      const {consent, maxUsd, ...request} = await body(ctx, {...GENERATE, 'consent?': 'boolean', 'maxUsd?': 'number'});
-      return on(ctx, id).generate(request, {consent, maxUsd});
+      const {consent, maxUsd, maxCredits, ...request} = await body(ctx, {...GENERATE, 'consent?': 'boolean', 'maxUsd?': 'number', 'maxCredits?': 'number'});
+      const limit = await accepted(ctx, {maxUsd, maxCredits}, () => on(ctx, id).estimate(request));
+      return on(ctx, id).generate(request, {consent, maxUsd: limit});
     }),
-    route('POST', `projects/${P}/transcribe/estimate`, async (ctx, id) => on(ctx, id).transcriptionEstimate((await body(ctx, {assetId: 'string'})).assetId)),
+    route('POST', `projects/${P}/transcribe/estimate`, async (ctx, id) => quoted(ctx, await on(ctx, id).transcriptionEstimate((await body(ctx, {assetId: 'string'})).assetId))),
     route('POST', `projects/${P}/transcribe`, async (ctx, id) => {
-      const {assetId, ...options} = await body(ctx, {assetId: 'string', 'language?': 'string', 'consent?': 'boolean', 'maxUsd?': 'number'});
-      return on(ctx, id).transcribe(assetId, options);
+      const {assetId, maxUsd, maxCredits, ...options} = await body(ctx, {assetId: 'string', 'language?': 'string', 'consent?': 'boolean', 'maxUsd?': 'number', 'maxCredits?': 'number'});
+      const limit = await accepted(ctx, {maxUsd, maxCredits}, async () => on(ctx, id).transcriptionEstimate(assetId));
+      return on(ctx, id).transcribe(assetId, {...options, maxUsd: limit});
     }),
     // A POST because a finished job is imported into the project.
     route('POST', `projects/${P}/generate/jobs/${P}`, async (ctx, id, jobId) => {

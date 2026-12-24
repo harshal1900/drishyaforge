@@ -1,9 +1,10 @@
 // The signed download and upload links of remote mode: GET /files/<token> and PUT /uploads/<token>. No bearer token
 // is used here; the link itself says which tenant, which file and until when.
-import {mkdtemp, rm} from 'node:fs/promises';
+import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {confined, drain, sendFile, sendJson, streamToFile, uploadName} from '../api/http.mjs';
+import {confined, drain, sendFile, sendJson, sendText, streamToFile, uploadName} from '../api/http.mjs';
+import {redactCosts} from '../engine/costs.mjs';
 import {EngineError} from '../engine/schema.mjs';
 
 const MAX_UPLOADS_PER_TENANT = 2;
@@ -25,7 +26,9 @@ export const fileRoutes = ({signer, engineFor, audit = () => {}}) => {
       if (download) {
         const target = confined(engine.projectDir(projectId), engine.artifactPath(projectId, claims.jobId, claims.name));
         audit({action, outcome: 'ok', tenant, subject, projectId, jobId: claims.jobId, bytes: target.size});
-        await sendFile(req, res, target, {download: true});
+        if (claims.costAdmin !== true && claims.name.endsWith('.json')) {
+          sendText(res, 'application/json', JSON.stringify(redactCosts(JSON.parse(await readFile(target.file, 'utf8'))), null, 2) + '\n', path.basename(target.file));
+        } else await sendFile(req, res, target, {download: true});
         return true;
       }
       const running = uploading.get(tenant) ?? 0;

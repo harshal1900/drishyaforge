@@ -52,6 +52,7 @@ export const OPERATIONS = {
   planAssets: ['POST', 'projects/:id/asset-plan'],
   findSound: ['POST', 'projects/:id/sound'],
   searchCatalog: ['GET', 'catalog'],
+  getCredits: ['GET', 'credits'],
   addFromCatalog: ['POST', 'projects/:id/catalog'],
   listQuarantine: ['GET', 'projects/:id/quarantine'],
   listVoiceConsents: ['GET', 'projects/:id/voice-consents'],

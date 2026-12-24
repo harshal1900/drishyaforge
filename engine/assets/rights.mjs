@@ -3,6 +3,7 @@
 
 import {usedAssetIds} from '../render/preflight.mjs';
 import {resolveActor} from '../rig.mjs';
+import {needsConsent} from './voice.mjs';
 
 const CC = /^CC-(BY|BY-SA|BY-ND|BY-NC|BY-NC-SA|BY-NC-ND)$/;
 const VERSIONS = ['1.0', '2.0', '2.5', '3.0', '4.0'];
@@ -38,6 +39,77 @@ export const normalizeRights = (declared, now = new Date().toISOString()) => {
   rights.evidence = typeof evidence === 'object' && evidence ? evidence
     : {note: text(evidence) ? evidence : 'declared by the person or agent importing the file', checkedAt: now, method: rights.status === 'owned' ? 'declared' : 'reported'};
   return rights;
+};
+
+/** What a record forbids or demands. Null when nothing is recorded. */
+const restrictions = (rights) => {
+  if (!rights || rights.status === undefined || rights.status === 'unverified') return null;
+  const license = parseLicense(rights);
+  if (!license) return new Set(['unknown']);
+  const found = new Set(license.id.startsWith('CC-') ? ['credit'] : []);
+  const parts = license.id.split('-');
+  if (parts.includes('NC')) found.add('commercial');
+  if (parts.includes('ND')) found.add('modify');
+  if (parts.includes('SA')) found.add('share-alike');
+  if (license.id === 'CUSTOM') {
+    for (const key of ['commercial', 'modify', 'redistribute']) if (rights.terms?.[key] !== true) found.add(key);
+    if (rights.terms?.attributionRequired) found.add('credit');
+  }
+  return found;
+};
+
+const covers = (a, b) => [...b].every((x) => a.has(x));
+/** An end date that cannot be read stays: it makes the record a problem until a person corrects it. */
+const earlier = (a, b) => (a === undefined ? b : b === undefined ? a : !(Date.parse(a) > 0) ? a : !(Date.parse(b) > 0) || Date.parse(b) < Date.parse(a) ? b : a);
+
+/**
+ * Two records of the same bytes as one that allows only what both allow. A record that says nothing is filled by one
+ * that does; with `fill: false` only a record with restrictions replaces it, so nothing unrecorded becomes cleared.
+ * Licences that cannot be ordered become custom terms naming both. Consent, limits and end dates are never dropped.
+ */
+export const restrictRights = (known, other, {fill = true} = {}) => {
+  if (!other) return known;
+  const a = restrictions(known), b = restrictions(other);
+  let base = known, rest = other;
+  if (b && !a) { if (fill || b.size) [base, rest] = [other, known]; }
+  else if (a && b && !covers(a, b)) {
+    if (covers(b, a)) [base, rest] = [other, known];
+    else if (!a.has('unknown')) {
+      if (b.has('unknown')) [base, rest] = [other, known];
+      else {
+        const all = new Set([...a, ...b]);
+        const note = `combined from records that disagree: "${known.license}${known.version ? ` ${known.version}` : ''}" and "${other.license}${other.version ? ` ${other.version}` : ''}"`;
+        const {version: _, ...kept} = known;
+        base = {...kept, status: 'licensed', license: 'CUSTOM', limitations: [...(known.limitations ?? []), note],
+          // Share-alike cannot be written as a term, so passing such a mix on needs the holder's permission.
+          terms: {commercial: !all.has('commercial'), modify: !all.has('modify'), redistribute: !all.has('redistribute') && !all.has('share-alike'), attributionRequired: all.has('credit')}};
+      }
+    }
+  }
+  const merged = {...base};
+  for (const key of ['creator', 'attribution', 'sourcePage', 'title', 'provider', 'itemId']) {
+    if (merged[key] === undefined && rest?.[key] !== undefined) merged[key] = rest[key];
+  }
+  const limits = [...new Set([...(base?.limitations ?? []), ...(rest?.limitations ?? [])])];
+  if (limits.length) merged.limitations = limits;
+  const ends = earlier(known?.expiresAt, other.expiresAt);
+  if (ends !== undefined) merged.expiresAt = ends;
+  if (known?.consent === false || other.consent === false) merged.consent = false;
+  // A record that says this is a person's or cloned voice brings the need for consent with it.
+  const spoken = [known, other].find((r) => r && needsConsent(r));
+  if (spoken && !needsConsent(merged)) {
+    const {voiceType, provider, voice} = spoken;
+    Object.assign(merged, {voiceType, ...(provider && voice ? {provider, voice} : {})});
+  }
+  return merged;
+};
+
+/** The stricter record to keep when the same file is declared again, or null when nothing gets stricter. */
+export const tightenRights = (known, declared) => {
+  if (!declared) return null;
+  const merged = restrictRights(known, declared, {fill: false});
+  const binding = (r) => JSON.stringify([[...(restrictions(r) ?? ['unrecorded'])].sort(), r?.limitations ?? [], r?.expiresAt ?? null, r?.consent === false, needsConsent(r ?? {})]);
+  return binding(merged) === binding(known) ? null : merged;
 };
 
 /**
