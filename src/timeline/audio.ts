@@ -15,6 +15,16 @@ export const fadeGain = (t: number, length: number, fadeIn = 0, fadeOut = 0) =>
   (fadeIn ? ramp(t, 0, fadeIn) : 1) * (fadeOut ? 1 - ramp(t, length - fadeOut, length) : 1);
 
 /**
+ * The frames of a line that plays part of a recording. The end comes from the line's end, not from its length
+ * rounded on its own, and the source position is counted from the same frame, so the two halves of a divided line
+ * meet without a doubled or missing frame.
+ */
+export const partFrames = (line: {in?: number}, start: number, end: number, fps: number) => {
+  const from = Math.round(start * fps);
+  return {from, frames: Math.max(1, Math.round(end * fps) - from), trimBefore: Math.max(0, Math.round((line.in ?? 0) * fps + (from - start * fps)))};
+};
+
+/**
  * Every clip sound as a stretch of frames with its own gain (before ducking). In an audio crossfade the outgoing
  * clip plays on past its cut, using the source that follows it, while the incoming one rises (equal power).
  */

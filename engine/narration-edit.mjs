@@ -83,6 +83,8 @@ const divide = (item, t, transcripts, doing) => {
  * cut and length; new wording on a line that plays part of a file leaves it to be recorded again.
  */
 export const freshenTake = (old, next) => {
+  // Phrase times belong to one recording.
+  if (old?.phrases && next.phrases && next.assetId !== old.assetId) next.phrases = [];
   if (!old || next.in !== old.in || next.out !== old.out) return next;
   const cut = old.in !== undefined || old.out !== undefined;
   const rerecorded = next.assetId !== old.assetId;
