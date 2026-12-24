@@ -17,3 +17,7 @@ For supplied footage or targeted revision use the engine and follow `skills/dris
 ## Publishing (optional, mock only)
 
 After the finished-video checkpoint, you may send an episode for review with `node publishing/cli.mjs submit <episode folder>`. Approval belongs to the person, on the review page: never approve, sign in, set the passphrase or edit the publishing database yourself. Nothing is really published; say so. Never switch on the live adapters, and never run `publishing/live.mjs` except `dry-run` (`publishing/LIVE.md`). See `publishing/README.md`.
+
+## Changing the engine's source
+
+Before editing `engine/`, `api/`, `mcp/`, `src/`, `scripts/`, tests or packaging as development work, read `docs/ENGINEERING.md` (rules, checks, handoff) and `DEVELOPMENT_HANDOFF.md`. Before stopping or nearing a usage limit, update the handoff there.
