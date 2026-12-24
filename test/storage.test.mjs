@@ -60,6 +60,19 @@ test('processes importing at the same moment cannot together exceed a quota', as
   assert.deepEqual(files(tenant).filter((f) => f.includes('.partial') || f.endsWith('.lock')), []);
 });
 
+test('bytes another writer lands while the folder is being measured are still counted', () => {
+  const tenantDir = temp(), limits = {tenantBytes: 1000}, target = path.join(tenantDir, 'a.bin');
+  const first = reserve({limits, tenantDir, bytes: 700, paths: [target]});
+  const sizeFolder = (...args) => {
+    const before = folderBytes(...args);
+    writeFileSync(target, Buffer.alloc(700, 1));
+    return before;
+  };
+  try {
+    assert.throws(() => reserve({limits, tenantDir, bytes: 700, sizeFolder}), {code: 'QUOTA_EXCEEDED'});
+  } finally { first.release(); }
+});
+
 test('a reservation counts until released, and not once its process has gone or its id was reused', async () => {
   const tenantDir = temp(), limits = {tenantBytes: 1000};
   const first = reserve({limits, tenantDir, bytes: 700});

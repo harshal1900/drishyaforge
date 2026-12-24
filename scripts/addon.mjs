@@ -26,7 +26,15 @@ export const installAddon = (name, {env = process.env, engine, exec = execSync, 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const [command, name] = process.argv.slice(2);
   try {
-    if (command === 'install') console.log(`${name} add-on installed in ${installAddon(name)}`);
+    if (command === 'install') {
+      console.log(`${name} add-on installed in ${installAddon(name)}`);
+      // The detector is its runtime and its models: the same result as `df detector install`.
+      if (name === 'subject-detection') {
+        const {fetchModels} = await import('../engine/subjects/models.mjs');
+        const fetched = await fetchModels();
+        console.log(fetched.length ? `downloaded and checked the models: ${fetched.join(', ')}` : 'the models are already in place');
+      }
+    }
     else if (command === 'check') process.exitCode = addonState(name).ok ? 0 : 1;
     else throw new Error('usage: node scripts/addon.mjs install|check <name>');
   } catch (error) {

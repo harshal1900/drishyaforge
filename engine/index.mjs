@@ -73,6 +73,8 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
 
   /** An engine that serves remote clients never spends the operator's money or network on their behalf. */
   const localOnly = (what) => { if (strict || localVoiceOnly) throw new EngineError('NOT_ENTITLED', `${what} is not offered on this service`); };
+  // Which video model the operator set up is not told to remote callers, who cannot use it.
+  const motionEnv = () => (strict || localVoiceOnly ? {} : deps.env ?? process.env);
   // Converting with LibreOffice runs a program on the operator's machine, so only local callers may cause it.
   const slideReading = () => ({env: deps.env, office: !(strict || localVoiceOnly), officeRun: deps.officeRun, pdfjsRun: deps.pdfjsRun});
 
@@ -372,9 +374,9 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
     }),
     /** A follow-up such as "shorten the part where I say ...". May use a model the person configured (`options.provider`). */
     proposeRevision: async (id, input = {}) => (await import('./editorial-revision.mjs')).proposeRevision({onUsage: (await import('./usage.mjs')).planningUsage(projectDir(id)), ...input, project: store.get(id)}),
-    planVariant: (id, input = {}) => onHead(id, async (doc) => (await import('./editorial-variants.mjs')).planVariant(doc, input, {env: deps.env ?? process.env})),
+    planVariant: (id, input = {}) => onHead(id, async (doc) => (await import('./editorial-variants.mjs')).planVariant(doc, input, {env: motionEnv()})),
     /** Asks for real subject motion from a still or from words; generation itself is the media service's. */
-    planMotion: (id, input = {}) => onHead(id, async (doc) => (await import('./motion-plan.mjs')).planMotion(doc, input, {env: deps.env ?? process.env})),
+    planMotion: (id, input = {}) => onHead(id, async (doc) => (await import('./motion-plan.mjs')).planMotion(doc, input, {env: motionEnv()})),
     /**
      * Local checks only, unless `analyse` asks a configured model to look (consent, accepted price and budget as for
      * any paid service; never on an engine that serves remote clients) or the embedding code passes its own

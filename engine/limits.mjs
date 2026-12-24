@@ -18,15 +18,25 @@ export const limitsFromEnv = (env = process.env, defaults = {}) =>
   Object.fromEntries(Object.entries(NAMES).map(([key, name]) => [key, setting(env[name], defaults[key])]));
 
 /** Bytes of the files under a folder. Links are not followed; a file removed meanwhile counts as nothing. */
-export const folderBytes = (dir) => {
-  let entries;
-  try { entries = readdirSync(dir, {withFileTypes: true}); } catch (error) { if (error.code === 'ENOENT') return 0; throw error; }
-  return entries.reduce((sum, entry) => {
-    const file = path.join(dir, entry.name);
-    if (entry.isDirectory()) return sum + folderBytes(file);
-    if (!entry.isFile()) return sum;
-    try { return sum + lstatSync(file).size; } catch (error) { if (error.code === 'ENOENT') return sum; throw error; }
-  }, 0);
+/**
+ * Bytes of the files under `dir`, leaving out `skip`. Another process may rename a partial file to its final name
+ * while the folder is walked: a listed name that has vanished means the listing is stale, so it is read again.
+ */
+export const folderBytes = (dir, {skip, attempts = 5} = {}) => {
+  for (let attempt = 1; ; attempt += 1) {
+    let entries;
+    try { entries = readdirSync(dir, {withFileTypes: true}); } catch (error) { if (error.code === 'ENOENT') return 0; throw error; }
+    let sum = 0, stale = false;
+    for (const entry of entries) {
+      const file = path.join(dir, entry.name);
+      if (file === skip) continue;
+      if (entry.isDirectory()) sum += folderBytes(file, {skip, attempts});
+      else if (entry.isFile()) {
+        try { sum += lstatSync(file).size; } catch (error) { if (error.code !== 'ENOENT') throw error; stale = true; }
+      }
+    }
+    if (!stale || attempt >= attempts) return sum;
+  }
 };
 
 export const isInside = (dir, file) => {

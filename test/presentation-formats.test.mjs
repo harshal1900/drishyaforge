@@ -33,7 +33,7 @@ const office = (seen) => async (bin, args) => {
 
 test('a renderer that was asked for is never replaced, and no renderer is refused with what to do', (t) => {
   const root = temp(t);
-  assert.throws(() => pdfRenderer(NONE(root)), {code: 'UNAVAILABLE', message: /npm run setup -- --pdf/});
+  assert.throws(() => pdfRenderer(NONE(root)), {code: 'UNAVAILABLE', message: /npm run setup -- --addon pdf/});
   assert.throws(() => pdfRenderer({...NONE(root), DRISHYAFORGE_PDFTOPPM: path.join(root, 'no')}), {code: 'UNAVAILABLE'});
   assert.throws(() => pdfRenderer({DRISHYAFORGE_PDF_RENDERER: 'mupdf'}), {code: 'BAD_REQUEST'});
   writeFileSync(path.join(root, 'pdftoppm'), '');

@@ -110,10 +110,16 @@ export const readiness = async ({repo = root, env = process.env, ffmpeg, nodeVer
   const capture = has('capture', 'playwright');
   optional('engine', 'browser capture', !!capture, capture ? behind('capture', 'installed') : 'not installed', 'npm run setup -- --capture');
   // Any other add-on this engine has a manifest for.
-  for (const name of addonNames(repo).filter((n) => !['mcp', 'tts', 'capture'].includes(n))) {
+  for (const name of addonNames(repo).filter((n) => !['mcp', 'tts', 'capture', 'subject-detection'].includes(n))) {
     const state = addon(name);
     optional('add-ons', `${name} add-on`, state.ok, state.ok ? 'installed' : state.installed ? `out of date: ${state.differs.join(', ')}` : 'not installed', `npm run setup -- --addon ${name}`);
   }
+  await attempt('add-ons', 'subject detector', async () => {
+    const {detectorStatus} = await import('../../engine/subjects/models.mjs');
+    const found = detectorStatus(env);
+    const absent = Object.entries(found.models).filter(([, m]) => !m.installed).map(([name]) => name);
+    optional('add-ons', 'subject detector', found.ready, found.ready ? 'installed; not run' : !found.runtime ? 'not installed' : `models missing: ${absent.join(', ')}`, 'npm run setup -- --addon subject-detection');
+  });
   await attempt('intake', 'optional media tools', async () => {
     const {userFfmpeg, offered} = await import('../../engine/media/system-ffmpeg.mjs');
     await attempt('intake', 'full FFmpeg', async () => {
@@ -124,7 +130,7 @@ export const readiness = async ({repo = root, env = process.env, ffmpeg, nodeVer
       const {pdfRenderer} = await import('../../engine/media/slide-pages.mjs');
       let renderer;
       try { renderer = pdfRenderer(env); } catch { /* none set up */ }
-      optional('intake', 'PDF pages', !!renderer, renderer ?? 'no renderer set up', 'npm run setup -- --pdf, or set DRISHYAFORGE_PDFTOPPM');
+      optional('intake', 'PDF pages', !!renderer, renderer ?? 'no renderer set up', 'npm run setup -- --addon pdf, or set DRISHYAFORGE_PDFTOPPM');
     });
     const office = !!env.DRISHYAFORGE_SOFFICE && existsSync(env.DRISHYAFORGE_SOFFICE);
     optional('intake', 'LibreOffice', office, office ? 'configured; not run' : 'not configured (.ppt, .odp, .key decks)', 'set DRISHYAFORGE_SOFFICE; see docs/MEDIA_INTAKE.md');

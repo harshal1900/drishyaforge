@@ -1,7 +1,7 @@
 // Small multilingual whisper.cpp models, downloaded only when a person asks for one by name. Each is pinned to one
 // revision of https://huggingface.co/ggerganov/whisper.cpp (MIT, as are OpenAI's Whisper models) and kept only if its
 // size and SHA-256 match what is written here.
-import {createHash} from 'node:crypto';
+import {createHash, randomBytes} from 'node:crypto';
 import {createReadStream, createWriteStream, existsSync, mkdirSync, renameSync, rmSync, statSync} from 'node:fs';
 import path from 'node:path';
 import {pipeline} from 'node:stream/promises';
@@ -48,7 +48,8 @@ export const downloadWhisperModel = async (name, {env = process.env, fetch = glo
   const response = await fetch(`https://huggingface.co/ggerganov/whisper.cpp/resolve/${REVISION}/ggml-${name}.bin`, {signal});
   if (!response.ok || !response.body) throw new EngineError('DOWNLOAD_FAILED', `the model could not be downloaded (HTTP ${response.status})`);
   mkdirSync(path.dirname(file), {recursive: true});
-  const partial = `${file}.partial`;
+  // Its own name: two downloads writing one file could keep bytes that neither of them checked.
+  const partial = `${file}.${randomBytes(4).toString('hex')}.partial`;
   const hash = createHash('sha256');
   let bytes = 0;
   const check = new Transform({transform(chunk, _, next) {

@@ -29,7 +29,7 @@ const isPdf = (file) => {
   return head.toString('latin1') === '%PDF-';
 };
 
-const INSTALL = 'install the PDF add-on (npm run setup -- --pdf) or set DRISHYAFORGE_PDFTOPPM to a pdftoppm you installed, or import a picture of each page yourself (docs/MEDIA_INTAKE.md)';
+const INSTALL = 'install the PDF add-on (npm run setup -- --addon pdf) or set DRISHYAFORGE_PDFTOPPM to a pdftoppm you installed, or import a picture of each page yourself (docs/MEDIA_INTAKE.md)';
 
 /** Which renderer is used, or a refusal. A renderer that was asked for and is not there is never replaced by another. */
 export const pdfRenderer = (env = process.env) => {

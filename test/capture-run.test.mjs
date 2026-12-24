@@ -43,6 +43,8 @@ test('a page on this computer stays on it, and a page elsewhere cannot reach int
   for (const address of ['https://example.com/x.js', 'file:///etc/passwd', 'ftp://localhost/', 'nonsense']) assert.ok(!allowedRequest(address, local), address);
   for (const host of ['localhost', 'localhost.', 'a.localhost', '127.1', '0.0.0.0', '[::1]', '[::ffff:127.0.0.1]']) assert.ok(!allowedRequest(`http://${host}:22/`, remote), host);
   assert.ok(allowedRequest('https://cdn.example.net/a.js', remote));
+  for (const host of ['10.0.0.8', '192.168.1.1', '169.254.169.254', '[fd00::1]']) assert.ok(!allowedRequest(`http://${host}/`, remote), host);
+  assert.ok(allowedRequest('http://10.0.0.8/a.js', 'http://10.0.0.8/'), 'a page the person allowed by its private address');
 });
 
 test('outside requests are stopped and listed, and a redirect away fails the capture', async (t) => {
