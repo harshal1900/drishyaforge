@@ -27,6 +27,8 @@
     "config/voice.json",
     "config/brain.example.json",
     "tsconfig.json",
+    "addons/*/package.json",
+    "addons/*/package-lock.json",
     "tts/narrate.mjs",
     "tts/package.json",
     "tts/package-lock.json",
