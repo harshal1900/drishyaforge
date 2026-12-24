@@ -40,9 +40,12 @@ df episode <episode folder> [name]       new project from a legacy episode; the 
 df continuity <project>                  continuity bible and character consistency problems
 df research <project> [input.json]       check claims against supplied sources
      --fetch reads the sources that give a url and no text (needs DRISHYAFORGE_MEDIA_CONSENT)
+df discover <project> <input.json>       search free sources for quotes to check claims with
+     {consent: true, queries?, claims?, sources?: [wikipedia|wikidata|searxng]}
 df broll <project>                       where held material fits, and what is missing
 df revise <project> "<request>"          a follow-up as a proposal
 df variant <project> <input.json>        {"variant": "music-led|voice-led|caption-led", ...}
+df motion <project> <input.json>         {sceneId, layerId?, intent?, description?} to a video request; nothing is sent
 df review <project> [jobId]              local checks of the current revision
 df footage <project> <assetId>           what is recorded about a picture or clip
      review and footage take --analyse --consent --max-usd <amount> [--audio] to have the configured model look
@@ -130,7 +133,7 @@ const models = async (args) => {
 };
 
 // Where each command's required file or folder sits among its words.
-const NEEDS_FILE = {import: 2, propose: 2, apply: 2, storyboardPlan: 2, episode: 1, variant: 2, slides: 2, slidePages: 2, capture: 1, captureScenes: 2, assets: 2,
+const NEEDS_FILE = {import: 2, propose: 2, apply: 2, storyboardPlan: 2, episode: 1, variant: 2, motion: 2, discover: 2, slides: 2, slidePages: 2, capture: 1, captureScenes: 2, assets: 2,
   transcript: 3, rig: 2, mouth: 2, align: 3, cueMusic: 2, frame: 2, rights: 3, confirmRights: 3, clearedImport: 3, estimate: 2, generate: 2};
 
 const requireFileArgument = (argv) => {
@@ -195,8 +198,10 @@ export const run = async (argv, engine = createEngine()) => {
       return engine.checkResearch(a, {...(file ? json(file) : {}), ...(fetch ? {fetch, consent: true} : {})});
     },
     broll: () => engine.planBroll(a),
+    discover: () => engine.discoverResearch(a, json(b)),
     revise: () => engine.proposeRevision(a, {request: [b, ...rest].join(' ')}),
     variant: () => engine.planVariant(a, json(b)),
+    motion: () => engine.planMotion(a, json(b)),
     review: () => engine.reviewRender(a, outsideFlags([b, ...rest])),
     footage: () => engine.analyseFootage(a, b, outsideFlags(rest)),
     slides: () => engine.planSlides(a, {file: b, images: rest.length ? rest : undefined}),

@@ -4,6 +4,7 @@ import path from 'node:path';
 import {legacyAssetIds} from '../legacy-layer.mjs';
 import {hashFile} from '../store.mjs';
 import {stageAssets as sceneryAssets} from '../rig-stage.mjs';
+import {assertMotion} from '../motion-plan.mjs';
 import {assertValid, EngineError, FORMATS} from '../schema.mjs';
 
 export const checkRequest = ({doc, formats, quality}) => {
@@ -11,6 +12,7 @@ export const checkRequest = ({doc, formats, quality}) => {
   if (!['preview', 'final'].includes(quality)) throw new EngineError('BAD_REQUEST', 'quality must be preview or final');
   if (!Array.isArray(formats) || !formats.length || !formats.every((f) => FORMATS.includes(f))) throw new EngineError('BAD_REQUEST', `choose formats from: ${FORMATS.join(', ')}`);
   if (!doc.timeline.scenes.length) throw new EngineError('NOTHING_TO_RENDER', 'the timeline has no scenes');
+  if (quality === 'final') assertMotion(doc);
   return [...new Set(formats)];
 };
 

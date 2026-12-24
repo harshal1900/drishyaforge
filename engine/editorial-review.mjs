@@ -28,6 +28,7 @@ export const localFindings = (doc) => sceneTimes(doc).flatMap(({scene}) => {
   if (!layers.some((l) => l.type !== 'color')) note('EMPTY_SCENE', 'nothing but a background is shown');
   for (const l of layers) {
     const asset = l.assetId && doc.assets.find((a) => a.id === l.assetId);
+    if (l.type === 'image' && l.generatedMotion) note('MOTION_NOT_GENERATED', `layer "${l.id}" still waits for its "${l.generatedMotion.intent}" motion; the preview shows the still`);
     if (asset && asset.rights?.status === 'unverified') note('RIGHTS_UNVERIFIED', `the rights of asset "${asset.id}" are not recorded`);
   }
   return found;

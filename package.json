@@ -26,6 +26,7 @@
     "config/studio.json",
     "config/voice.json",
     "config/brain.example.json",
+    "config/comfyui/*.json",
     "tsconfig.json",
     "addons/*/package.json",
     "addons/*/package-lock.json",
