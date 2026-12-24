@@ -28,6 +28,16 @@ jobs:
           test "$(docker run --rm drishyaforge:ci id -u)" != 0
           docker run --rm drishyaforge:ci node scripts/doctor.mjs
           docker run --rm drishyaforge:ci node engine/cli.mjs capabilities > /dev/null
+  notebooks: # runs the Colab and Kaggle cells with every render switch off
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 24}
+      - run: |
+          python3 integrations/cloud/scripts/run-notebook.py integrations/cloud/colab/drishyaforge_acceptance.ipynb "$RUNNER_TEMP/colab"
+          python3 integrations/cloud/scripts/run-notebook.py integrations/cloud/kaggle/drishyaforge_acceptance.ipynb "$RUNNER_TEMP/kaggle"
   lightweight:
     strategy:
       fail-fast: false
