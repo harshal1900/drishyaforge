@@ -6,7 +6,12 @@ Supported: the latest release only. This is alpha software.
 
 ## Known advisories
 
-The optional voice add-on (`tts/`) reported four high-severity `npm audit` entries through `kokoro-js` 1.2.1, caused by `sharp` and `tar` (checked 2026-12-23). The lockfile now overrides both to patched versions, **but this is not verified**: nothing has been installed or run with them. Treat the finding as open until the steps in [docs/VA-001.md](docs/VA-001.md) pass. Until then `npm run setup -- --no-voice` is the safe choice, and the add-on's libraries must not process untrusted images or archives.
+The optional voice add-on (`tts/`) had four high-severity `npm audit` entries through `kokoro-js` 1.2.1, caused by `sharp` and `tar`. The lockfile overrides both to patched versions (see [docs/VA-001.md](docs/VA-001.md)):
+
+- **Verified:** `npm audit` reports 0 vulnerabilities for all four lockfiles (2026-12-24), and the add-on installs and imports with the patched versions (locally on macOS; CI repeats it on Linux, macOS and Windows).
+- **Not verified:** that speech synthesised with the patched versions is correct. That waits for acceptance testing, and the finding stays open until then.
+
+Both overrides are outside the versions upstream declares. An older install keeps the affected libraries until `npm ci --prefix tts`. Use `npm run setup -- --no-voice` if you want no unverified part.
 
 Things to know:
 - A coding agent runs commands on your computer. Review what it asks to do, and keep its permission prompts on.
