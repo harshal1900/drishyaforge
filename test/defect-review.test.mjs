@@ -90,3 +90,8 @@ test('the command line duplicates under a given name and can record a publish ap
   assert.equal(await run(['approve', 'p1', 'publish', 'A', 'Person'], engine), 'publish');
   await assert.rejects(run(['approve', 'p1', 'preview', 'A'], engine), {code: 'NOTHING_TO_APPROVE'});
 });
+
+test('shortening a scene does not fail because of an action near its end', () => {
+  const short = applyOps(directed(), [{op: 'updateScene', sceneId: 's1', changes: {duration: 5}}]);
+  assert.deepEqual(short.timeline.scenes[0].actions.map((a) => a.type), ['walk', 'expression']);
+});

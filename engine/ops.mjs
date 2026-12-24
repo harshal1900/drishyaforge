@@ -261,7 +261,11 @@ export const OPERATIONS = {
   },
   updateScene: (doc, {sceneId, changes}) => {
     if (changes?.layers || changes?.narration) fail('change layers and narration with their own operations');
-    patch(sceneAt(doc, sceneId).scene, changes);
+    const {scene} = sceneAt(doc, sceneId);
+    const before = scene.duration;
+    patch(scene, changes);
+    // A shorter scene loses the actions that would start after its end, as trimming it does.
+    if (scene.duration < before && !changes?.actions && scene.actions) scene.actions = sliceActions(scene.actions, 0, scene.duration, before);
   },
   splitScene: (doc, {sceneId, at, newId}) => split(doc, sceneId, at, newId),
   trimScene: trim,

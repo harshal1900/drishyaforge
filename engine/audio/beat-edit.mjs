@@ -39,6 +39,7 @@ const nearest = (times, t) => times.reduce((best, x) => (best === undefined || M
 const blocks = (doc, scene, duration, assets) => {
   const spoken = narrationLayout(scene, assets).at(-1);
   if (spoken && spoken.end + (spoken.line.pauseAfter ?? 0) > duration + 0.001) return 'the narration needs the time';
+  if ((scene.actions ?? []).some((a) => (a.at ?? 0) > duration)) return 'an action would never happen';
   for (const layer of scene.layers ?? []) {
     if ((layer.at ?? 0) >= duration - 0.05) return `"${layer.id}" would never appear`;
     if (layer.type !== 'video' || layer.freezeAt !== undefined || layer.duration !== undefined) continue;
