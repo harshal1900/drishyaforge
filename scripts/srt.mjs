@@ -2,7 +2,9 @@
 import {mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {dirname} from 'node:path';
 import {at, publicDir} from './lib/studio.mjs';
-import {buildTimeline} from '../src/studio/timeline.ts';
+import {source} from '../engine/ts.mjs';
+
+const {buildTimeline} = await source('studio/timeline.ts');
 
 const [specFile, outFile] = process.argv.slice(2);
 const read = (p) => JSON.parse(readFileSync(at(p), 'utf8'));

@@ -23,11 +23,20 @@ export const atLeast = (version, floor) => {
  */
 export const readiness = async ({repo = root, env = process.env, ffmpeg, nodeVersion = process.versions.node, totalmem = os.totalmem(), freeBytes} = {}) => {
   const checks = [];
-  const add = (group, name, state, detail, remedy) => checks.push({group, name, state, detail, ...(remedy && state !== 'ok' ? {remedy} : {})});
+  // An installed package has no npm scripts to run, and `npm ci` alone would reinstall the wrong folder.
+  const told = (remedy) => (repo.split(path.sep).includes('node_modules') ? remedy.replace('npm run setup', 'npx drishyaforge setup').replace(/npm ci( --ignore-scripts)? --prefix (\w+)/, (_, flag = '', folder) => `npm ci${flag} --prefix "${path.join(repo, folder)}"`) : remedy);
+  const add = (group, name, state, detail, remedy) => checks.push({group, name, state, detail, ...(remedy && state !== 'ok' ? {remedy: told(remedy)} : {})});
   const need = (group, name, ok, detail, remedy) => add(group, name, ok ? 'ok' : 'missing', detail, remedy);
   const optional = (group, name, ok, detail, remedy) => add(group, name, ok ? 'ok' : 'optional', detail, remedy);
   const at = (p) => path.join(repo, p);
-  const version = (p) => { try { return JSON.parse(readFileSync(at(`${p}/package.json`), 'utf8')).version; } catch { return null; } };
+  // Installed as a dependency, the engine's own packages are beside it or further up, as Node looks for them.
+  const hoisted = repo.split(path.sep).includes('node_modules');
+  const version = (p) => {
+    for (let dir = repo; ; dir = path.dirname(dir)) {
+      try { return JSON.parse(readFileSync(path.join(dir, `${p}/package.json`), 'utf8')).version; } catch { /* not here */ }
+      if (!hoisted || !p.startsWith('node_modules/') || dir === path.dirname(dir)) return null;
+    }
+  };
   const attempt = async (group, name, work) => { try { await work(); } catch (error) { add(group, name, 'optional', `could not be checked: ${String(error.message).slice(0, 200)}`); } };
 
   const [major, minor] = nodeVersion.split('.').map(Number);

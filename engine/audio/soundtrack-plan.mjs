@@ -1,6 +1,8 @@
 // An episode's sound (src/studio/soundtrack.ts, the list the composition plays) as a mix plan, so episodes are mixed
 // by the same core as timeline projects (ffmpeg-mix.mjs). Levels follow the episode renderer frame for frame.
-import {soundtrack} from '../../src/studio/soundtrack.ts';
+import {source} from '../ts.mjs';
+
+const {soundtrack} = await source('studio/soundtrack.ts');
 
 const KIND = {narration: 'narration', music: 'music', effects: 'sfx'};
 

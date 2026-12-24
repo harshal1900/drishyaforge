@@ -15,7 +15,6 @@ import {layoutNarration} from '../narration-layout.mjs';
 import {checkDisk, MIN_FREE_BYTES} from '../limits.mjs';
 import {canvasSize, outputSettings, PREVIEW_SCALE, renderScale} from '../output.mjs';
 import {cinematicProblems} from '../rig-stage.mjs';
-import {cuesFor, sceneFrames, sliceScene, totalFrames} from '../../src/timeline/plan.ts';
 import {EngineError} from '../schema.mjs';
 import {contentHash, hashFile} from '../store.mjs';
 import {sceneTimes, toSrt, toTranscriptText, toVtt, totalSeconds} from '../timing.mjs';
@@ -30,6 +29,9 @@ import {addNarration} from './narration.mjs';
 import {checkRequest, stageAssets, usedAssets} from './preflight.mjs';
 import {defaultConcurrency, stopwatch, treeMeter, usageMeter, withTree} from './resources.mjs';
 import {COPY_VIDEO, copyProblem, reencodeVideo} from './streams.mjs';
+import {source} from '../ts.mjs';
+
+const {cuesFor, sceneFrames, sliceScene, totalFrames} = await source('timeline/plan.ts');
 
 // Preview draws at 0.6 of full size: every shape still has even sides, which H.264 needs.
 export const QUALITY = {preview: {scale: PREVIEW_SCALE, crf: 30, audioBitrate: '128k'}, final: {scale: 1, crf: 18, audioBitrate: '320k'}};

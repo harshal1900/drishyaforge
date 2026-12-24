@@ -5,7 +5,9 @@ import {createHash} from 'node:crypto';
 import {existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {publicDir, root} from '../scripts/lib/workspace.mjs';
-import {withSpokenLines} from '../src/studio/dialogue.ts';
+import {source} from '../engine/ts.mjs';
+
+const {withSpokenLines} = await source('studio/dialogue.ts');
 
 const path = (p) => resolve(root, p);
 const base = JSON.parse(readFileSync(path('config/voice.json'), 'utf8'));

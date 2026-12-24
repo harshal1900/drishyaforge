@@ -2,13 +2,16 @@
 //   npm run setup               video engine and the free local voice
 //   npm run setup -- --help     the lighter and optional variants
 import {execSync} from 'node:child_process';
+import {createRequire} from 'node:module';
+import path from 'node:path';
 import {planSetup, SETUP_FLAGS} from './lib/setup-plan.mjs';
 import {node, root} from './lib/studio.mjs';
-import {createWorkspace} from './lib/workspace.mjs';
+import {createWorkspace, installed} from './lib/workspace.mjs';
 
 const flags = process.argv.slice(2);
 let commands;
-try { commands = planSetup(flags); } catch (error) { console.error(error.message); process.exit(2); }
+const remotionCli = installed ? path.join(path.dirname(createRequire(import.meta.url).resolve('@remotion/cli/package.json')), 'remotion-cli.js') : undefined;
+try { commands = planSetup(flags, {installed, remotionCli}); } catch (error) { console.error(error.message); process.exit(2); }
 if (flags.includes('--help')) {
   for (const [flag, what] of Object.entries(SETUP_FLAGS)) console.log(flag.padEnd(12), what);
 } else if (flags.includes('--dry-run')) {

@@ -14,6 +14,7 @@ const outsideFlags = (args) => {
 };
 
 const HELP = `df capabilities
+drishyaforge setup [--help] | doctor      (the drishyaforge command only)
 df list | get <project> [revision] | revisions <project>
 df create "<name>" [brief.json]
 df rename <project> "<name>" | duplicate <project> | archive <project>
@@ -247,7 +248,7 @@ export const run = async (argv, engine = createEngine()) => {
     layout: async () => {
       const {FORMATS} = await import('./schema.mjs');
       if (!FORMATS.includes(b)) throw Object.assign(new Error(`choose a format: ${FORMATS.join(', ')}`), {code: 'BAD_REQUEST'});
-      const {layerFrames} = await import('../src/timeline/boxes.ts');
+      const {layerFrames} = await (await import('./ts.mjs')).source('timeline/boxes.ts');
       const {canvasSize, outputSettings} = await import('./output.mjs');
       const {revision, doc} = engine.getProject(a);
       return {revision, format: b, output: outputSettings(doc, b), ...layerFrames(doc, {format: b, time: Number(rest[0] ?? 0), size: canvasSize(b, doc)})};

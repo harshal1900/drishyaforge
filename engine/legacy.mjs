@@ -8,13 +8,15 @@ import {existsSync, realpathSync} from 'node:fs';
 import path from 'node:path';
 import {loadEpisode, config, publicDir, readJson} from '../scripts/lib/studio.mjs';
 import {resolve} from '../scripts/lib/creative.mjs';
-import {buildTimeline, momentFrame} from '../src/studio/timeline.ts';
-import {soundtrack} from '../src/studio/soundtrack.ts';
-import {stateAt} from '../src/studio/dialogue.ts';
 import {EXAMPLE_CHARACTERS} from './rig.mjs';
 import {EngineError, FORMATS, GENRES, TRANSITIONS} from './schema.mjs';
 import {ASSET_REF, pictureSlots} from './legacy-layer.mjs';
 import {CAPTION_POSITIONS, isColor} from './style.mjs';
+import {source} from './ts.mjs';
+
+const {buildTimeline, momentFrame} = await source('studio/timeline.ts');
+const {soundtrack} = await source('studio/soundtrack.ts');
+const {stateAt} = await source('studio/dialogue.ts');
 
 const WORDS_PER_SECOND = 2.6; // as scripts/validate.mjs estimates
 const MEDIA = {'.png': 'image', '.jpg': 'image', '.jpeg': 'image', '.webp': 'image', '.svg': 'image', '.mp4': 'video', '.mov': 'video', '.webm': 'video'};

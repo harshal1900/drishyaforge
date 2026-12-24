@@ -301,7 +301,7 @@ export const TOOLS = [
   tool('layout_get', 'Where each layer sits on screen at a moment, computed without rendering.',
     {projectId: id, format: z.enum(FORMATS), time: z.number().min(0).default(0), revision: revision.optional()},
     async ({projectId, format, time, revision: n}, {engine}) => {
-      const {layerFrames} = await import('../src/timeline/boxes.ts');
+      const {layerFrames} = await (await import('../engine/ts.mjs')).source('timeline/boxes.ts');
       const project = engine.getProject(projectId, n);
       return {revision: project.revision, format, output: outputSettings(project.doc, format), ...layerFrames(project.doc, {format, time, size: canvasSize(format, project.doc)})};
     }, read),

@@ -8,6 +8,14 @@ on:
 permissions: {contents: read}
 
 jobs:
+  oldest-node: # an installed copy relies on Node's own type stripping, so the oldest supported version is tried too
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22.18.0}
+      - run: node test/install-smoke.mjs
   lightweight:
     strategy:
       fail-fast: false
@@ -22,6 +30,7 @@ jobs:
       - run: npm ci --ignore-scripts --prefix mcp
       - run: npm run typecheck
       - run: npm test
+      - run: node test/install-smoke.mjs # packs, installs into an empty project and uses it
       - run: node integrations/tooling/validate-packages.mjs
       - run: node --test integrations/tooling/test-packages.test.mjs
       # VA-001: the voice add-on installs with its patched overrides and imports. No voice model, no synthesis.
