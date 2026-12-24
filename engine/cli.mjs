@@ -29,7 +29,8 @@ df jobs <project> | job <project> <jobId> | cancel <project> <jobId>
 df retry <project> <jobId>                queue a stopped or failed render again
 df qa <project> <jobId>                   technical checks of a finished render, and whether they still hold
 df transcript <project> <assetId> <file.srt|vtt|json>
-df cuts <project> <assetId>              propose jump cuts from the transcript
+df cuts <project> <assetId> [options.json]   propose jump cuts from the transcript
+     options: minSilence, keepPause, sentencePause, silences, fillers, repeats, fillerWords
 df template <project> <templateId> [script.txt] [assetId...]
 df templates
 df storyboard <project>                  storyboard, cue list and whether it is approved
@@ -76,6 +77,7 @@ df rig <project> <rig.json> [replace]    propose adding a character rig
 df mouth <project> <timings.json>        {"<lineId>": [{"text","start","end"}]} or {words,phones}, to mouth cues; "align" runs the local aligner
 df align <project> <lineId> <timings.srt|vtt|json>
 df transcribeLocal <project> <assetId> [language]   propose a transcript with your installed whisper.cpp
+df whisperModel [name]                   list the small whisper.cpp models, or download one (a person runs this)
 df alignLocal <project> <lineId>         propose word times of a recorded line with your installed aligner
 df beats <project> <assetId>             propose beat markers for a sound file
 df beatEdits <project> <trackId> [maxShift]   propose cuts on the marked beats
@@ -176,7 +178,7 @@ export const run = async (argv, engine = createEngine()) => {
       const {transcriptOps} = await import('./media/transcript.mjs');
       return engine.applyEdit(a, transcriptOps(b, readFileSync(rest[0], 'utf8'), rest[0].split('.').pop().toLowerCase()), {author});
     },
-    cuts: async () => (await import('./audio/index.mjs')).proposeCutOps(engine.getProject(a).doc, b),
+    cuts: async () => (await import('./audio/index.mjs')).proposeCutOps(engine.getProject(a).doc, b, json(rest[0])),
     templates: async () => (await import('./templates/index.mjs')).listTemplates(),
     template: async () => {
       const {buildFromTemplate} = await import('./templates/index.mjs');
@@ -285,6 +287,13 @@ export const run = async (argv, engine = createEngine()) => {
     align: () => engine.alignLine(a, b, readFileSync(rest[0], 'utf8')),
     transcribeLocal: () => engine.transcribeLocal(a, b, {language: rest[0]}),
     alignLocal: () => engine.alignLocal(a, b),
+    whisperModel: async () => {
+      const models = await import('./audio/whisper-models.mjs');
+      if (!a) return models.listWhisperModels();
+      // A download of many megabytes is the person's decision.
+      person('downloading a model');
+      return models.downloadWhisperModel(a);
+    },
     beats: () => engine.detectBeats(a, b),
     beatEdits: () => engine.proposeBeatEdits(a, {trackId: b, maxShift: rest[0] ? Number(rest[0]) : undefined}),
     cueMusic: () => engine.cueMusic(a, json(b)),

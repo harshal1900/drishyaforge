@@ -8,6 +8,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {registerTranscriber} from '../media/transcribe.mjs';
 import {EngineError} from '../schema.mjs';
+import {whisperModelPath} from './whisper-models.mjs';
 import {alignWords} from './word-timings.mjs';
 
 const runTool = (bin, args, {signal, timeoutMs = 1_800_000} = {}) => new Promise((resolve, reject) => {
@@ -42,14 +43,15 @@ export const parseWhisperCpp = (data) => (data?.transcription ?? []).flatMap((s)
 export const whisperCpp = ({bin, model, run = runTool}) => ({
   id: 'whisper-cpp', local: true,
   available: () => !!bin && !!model && existsSync(bin) && existsSync(model),
-  async transcribe(file, {language = 'en', signal} = {}) {
+  async transcribe(file, {language = 'en', seconds = 0, signal} = {}) {
     const code = String(language).toLowerCase().split(/[-_]/)[0];
     if (!/^[a-z]{2,3}$/.test(code)) throw new EngineError('BAD_REQUEST', 'language must be an ISO 639 code such as "hi"');
     if (path.extname(file).toLowerCase() !== '.wav') throw new EngineError('UNSUPPORTED', 'give a 16 kHz WAV; extract the sound first');
     if (code !== 'en' && /\.en[.-]/.test(path.basename(model))) throw new EngineError('UNSUPPORTED', `this model recognises English only, not "${code}"`);
     return scratch(async (dir) => {
       const base = path.join(dir, 'out');
-      await run(bin, ['-m', model, '-f', path.resolve(file), '-l', code, '-ml', '1', '-sow', '-ojf', '-of', base], {signal});
+      // A long recording is given longer: at least half an hour, or four times its length.
+      await run(bin, ['-m', model, '-f', path.resolve(file), '-l', code, '-ml', '1', '-sow', '-ojf', '-of', base], {signal, timeoutMs: Math.max(1_800_000, (seconds || 0) * 4000)});
       const words = parseWhisperCpp(readJson(`${base}.json`));
       if (!words.length) throw new EngineError('TOOL_FAILED', 'no speech was recognised');
       return {words};
@@ -90,7 +92,8 @@ export const mfaAligner = ({bin, models = {}, run = runTool}) => ({
 
 /** Reads the person's settings; registers the recogniser when configured. Returns what is usable. */
 export const localSpeechFromEnv = (env = process.env, {run} = {}) => {
-  const {DRISHYAFORGE_WHISPER_BIN: whisper, DRISHYAFORGE_WHISPER_MODEL: model, DRISHYAFORGE_MFA_BIN: mfa, DRISHYAFORGE_MFA_MODELS: json} = env;
+  const {DRISHYAFORGE_WHISPER_BIN: whisper, DRISHYAFORGE_WHISPER_MODEL: wanted, DRISHYAFORGE_MFA_BIN: mfa, DRISHYAFORGE_MFA_MODELS: json} = env;
+  const model = wanted && whisperModelPath(wanted, env);
   let models = {};
   try { models = JSON.parse(json || '{}'); } catch { throw new EngineError('PROVIDER_CONFIG', 'DRISHYAFORGE_MFA_MODELS must be JSON'); }
   const transcriber = whisper && model ? whisperCpp({bin: whisper, model, run}) : null;

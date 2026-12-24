@@ -251,11 +251,12 @@ export const TOOLS = [
       return {...proposal, ops: transcriptOps(assetId, text, format)};
     }, read),
   tool('cuts_propose', 'Suggest jump cuts for silences, fillers and repeats from a transcript. Applies nothing; show them before using edit_apply.',
-    {projectId: id, assetId: id},
-    async ({projectId, assetId}, {engine}) => {
+    {projectId: id, assetId: id, options: z.strictObject({minSilence: z.number().min(0).max(30).optional(), keepPause: z.number().min(0).max(30).optional(), sentencePause: z.number().min(0).max(30).optional(),
+      silences: z.boolean().optional(), fillers: z.boolean().optional(), repeats: z.boolean().optional(), fillerWords: z.array(z.string().max(40)).max(200).optional()}).optional().describe('Give fillerWords for languages other than English')},
+    async ({projectId, assetId, options}, {engine}) => {
       const {proposeCutOps} = await import('../engine/audio/index.mjs');
       const project = engine.getProject(projectId);
-      return {baseRevision: project.revision, ...proposeCutOps(project.doc, assetId)};
+      return {baseRevision: project.revision, ...proposeCutOps(project.doc, assetId, options)};
     }, read),
   tool('plan_request', 'Turn a plain request into proposed operations. Applies nothing; show the plan, then use edit_apply. May use a model the person configured.',
     {projectId: id, request: z.string().min(1).max(4000), context: editorContext.optional()},

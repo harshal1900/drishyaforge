@@ -74,6 +74,7 @@ export const CAPABILITIES = [
   row('rig.mouth-cues', {cli: ['mouth'], rest: ['POST projects/:id/mouth-cues'], mcp: ['mouth_cues_propose']}),
   row('timing.align', {cli: ['align'], rest: ['POST projects/:id/align'], mcp: ['line_align']}),
   row('timing.align-recording', {cli: ['alignLocal'], rest: ['POST projects/:id/align-local'], mcp: ['align_local']}),
+  row('transcribe.model', {cli: ['whisperModel'], why: {rest: 'a large download that the person starts', mcp: 'same'}}),
   row('transcribe.local', {cli: ['transcribeLocal'], rest: ['POST projects/:id/transcribe-local'], mcp: ['transcribe_local']}),
   row('beats.detect', {cli: ['beats'], rest: ['POST projects/:id/beats'], mcp: ['beats_detect']}),
   row('beats.edits', {cli: ['beatEdits'], rest: ['POST projects/:id/beat-edits'], mcp: ['beat_edits_propose']}),

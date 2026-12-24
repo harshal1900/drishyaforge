@@ -243,10 +243,10 @@ export const ROUTES = [
     return proposal(ctx, id, transcriptOps(assetId, text, format));
   }),
   route('POST', `projects/${P}/cuts`, async (ctx, id) => {
-    const {assetId} = await body(ctx, {assetId: 'string'});
+    const {assetId, options} = await body(ctx, {assetId: 'string', 'options?': 'object'});
     const {proposeCutOps} = await import('../engine/audio/index.mjs');
     const project = ctx.engine.getProject(id);
-    const {ops, notes} = proposeCutOps(project.doc, assetId);
+    const {ops, notes} = proposeCutOps(project.doc, assetId, options);
     return ops.length ? {...proposal(ctx, id, ops), questions: notes}
       : {ops: [], changes: [], baseRevision: project.revision, questions: notes.length ? notes : ['No cuts to suggest.']};
   }),
