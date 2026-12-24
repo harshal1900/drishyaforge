@@ -36,6 +36,8 @@ export type TimelineProps = {
   stem?: 'source' | 'narration' | 'music' | 'sfx';
   /** Set for a final render: a cinematic project with stand-in backgrounds or preview mouths is refused. */
   final?: boolean;
+  /** Given with a scene slice when there is a progress bar: its first frame and the length of the whole video. */
+  progress?: {from: number; total: number};
 };
 
 export const emptyTimeline: TimelineProps = {doc: {brief: {}, assets: [], timeline: {fps: 30, scenes: []}, audio: {}}, format: 'landscape', files: {}};
@@ -56,7 +58,7 @@ const useBrandFont = (file: string | undefined) => {
   }, [file, handle]);
 };
 
-export const Timeline = ({doc, format, files, mode = 'all', cues, outgoing, stem, final}: TimelineProps) => {
+export const Timeline = ({doc, format, files, mode = 'all', cues, outgoing, stem, final, progress}: TimelineProps) => {
   const refused = final && mode !== 'audio' ? cinematicProblems(doc)[0] : undefined;
   if (refused) throw new Error(`Not ready for a final render: ${refused.message}`);
   const {fps} = useVideoConfig();
@@ -82,9 +84,18 @@ export const Timeline = ({doc, format, files, mode = 'all', cues, outgoing, stem
         );
       })}
       {mode !== 'audio' && doc.brief.captions?.enabled !== false && <Captions cues={cues ?? cuesFor(doc)} format={format} fps={fps} settings={doc.brief.captions} colors={colors} />}
+      {mode !== 'audio' && doc.brief.progressBar && <ProgressBar settings={doc.brief.progressBar} progress={progress} colors={colors} />}
       {mode !== 'picture' && <Soundtrack doc={doc} files={files} stem={stem} />}
     </AbsoluteFill>
   );
+};
+
+/** The thin bar along the bottom that fills as the video plays. */
+const ProgressBar = ({settings, progress, colors}: {settings: NonNullable<Doc['brief']['progressBar']>; progress: TimelineProps['progress']; colors: ReturnType<typeof palette>}) => {
+  const frame = useCurrentFrame();
+  const {width, durationInFrames} = useVideoConfig();
+  const at = (progress?.from ?? 0) + frame;
+  return <div style={{position: 'absolute', zIndex: 10, left: 0, bottom: 0, height: 7, width: (width * at) / (progress?.total ?? durationInFrames), background: `linear-gradient(90deg, ${pick(settings.from, colors, '#5b8cff')}, ${pick(settings.to, colors, '#4de1ff')})`}} />;
 };
 
 const SceneView = ({scene, frames, doc, files, format}: {scene: Scene; frames: number; doc: Doc; files: Record<string, string>; format: Format}) => {
@@ -160,7 +171,7 @@ const Captions = ({cues, format, fps, settings = {}, colors}: {cues: Cue[]; form
         direction: textDirection(cue.text), textAlign: align, fontFamily: family(settings.family), fontSize: captionSize(format, scale), fontWeight: settings.weight ?? 700, lineHeight: 1.3,
         padding: '12px 28px', borderRadius: 18, background: plain ? 'transparent' : pick(settings.background, colors, 'rgba(2,4,10,0.82)'),
         color: pick(settings.color, colors, '#fff'), textShadow: plain ? '0 2px 10px rgba(0,0,0,0.9)' : undefined, textTransform: settings.uppercase ? 'uppercase' : undefined, whiteSpace: 'pre-wrap', ...breakStyle(cue.text),
-      }}>{captionText(cue.text, perLine)}</div>
+      }}>{cue.speaker && <span style={{color: pick(cue.speakerColor, colors, '#4de1ff'), marginInlineEnd: 12}}>{cue.speaker}:</span>}{captionText(cue.text, perLine)}</div>
     </div>
   );
 };

@@ -143,9 +143,11 @@ export const textOverflows = (text: string, rect: {w: number; h: number}, size =
 export const wrapCues = (cues: Cue[], perLine: number): Cue[] => cues.flatMap((cue) => {
   const parts: string[] = [];
   let part = '';
+  // A speaker's name shares the two lines.
+  const room = cue.speaker ? Math.max(1, perLine - Math.ceil((textWidth(cue.speaker) + 2) / CAPTION_LINES)) : perLine;
   for (const {text: word, space} of textUnits(cue.text)) {
     const next = part ? `${part}${space ? ' ' : ''}${word}` : word;
-    if (part && lineCount(next, perLine) > CAPTION_LINES) { parts.push(part); part = word; } else part = next;
+    if (part && lineCount(next, room) > CAPTION_LINES) { parts.push(part); part = word; } else part = next;
   }
   if (part) parts.push(part);
   const total = parts.reduce((n, p) => n + p.length, 0);
@@ -153,7 +155,7 @@ export const wrapCues = (cues: Cue[], perLine: number): Cue[] => cues.flatMap((c
   return parts.map((text) => {
     used += text.length;
     const end = cue.start + ((cue.end - cue.start) * used) / total;
-    const out = {start, end, text};
+    const out = {...cue, start, end, text};
     start = end;
     return out;
   });

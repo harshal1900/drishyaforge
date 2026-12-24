@@ -84,11 +84,23 @@ export const validateDocument = (doc) => {
   need(brief.formats?.length, 'brief.formats', 'choose at least one format');
   oneOf(brief.narration?.mode, NARRATION_MODES, 'brief.narration.mode');
   optional(brief.narration?.delivery, DELIVERIES, 'brief.narration.delivery');
-  typeStyle(brief.captions, 'brief.captions', ['enabled', 'position', 'background', 'uppercase']);
+  typeStyle(brief.captions, 'brief.captions', ['enabled', 'position', 'background', 'uppercase', 'speakerNames']);
   optionalNum(brief.captions?.size, 'brief.captions.size', 0.5, 2);
   optional(brief.captions?.position, CAPTION_POSITIONS, 'brief.captions.position');
   if (brief.captions?.background !== 'none') colour(brief.captions?.background, 'brief.captions.background');
   flag(brief.captions?.uppercase, 'brief.captions.uppercase');
+  flag(brief.captions?.speakerNames, 'brief.captions.speakerNames');
+  if (brief.progressBar !== undefined && need(isObject(brief.progressBar) && Object.keys(brief.progressBar).every((k) => ['from', 'to'].includes(k)), 'brief.progressBar', 'holds the colours from and to, both optional')) {
+    colour(brief.progressBar.from, 'brief.progressBar.from');
+    colour(brief.progressBar.to, 'brief.progressBar.to');
+  }
+  /** {written: spoken}; the brief may also group them under a language code. */
+  const spellings = (v, path, grouped = false) => {
+    if (v === undefined) return;
+    const flat = (o) => isObject(o) && Object.keys(o).length <= 200 && Object.entries(o).every(([from, to]) => from.length <= 100 && typeof to === 'string' && to.length <= 200);
+    need(isObject(v) && Object.entries(v).every(([from, to]) => (grouped && isObject(to) ? flat(to) : flat({[from]: to}))) && Object.keys(v).length <= 200, path, 'needs written words mapped to how to say them');
+  };
+  spellings(brief.narration?.pronunciations, 'brief.narration.pronunciations', true);
   if (brief.export !== undefined && need(isObject(brief.export), 'brief.export', 'must be an object')) {
     need(Object.keys(brief.export).every((k) => ['resolution', 'sizes', 'stems'].includes(k)), 'brief.export', 'holds resolution, sizes and stems; the frame rate is timeline.fps');
     need(brief.export.stems === undefined || typeof brief.export.stems === 'boolean', 'brief.export.stems', 'must be true or false');
@@ -120,6 +132,7 @@ export const validateDocument = (doc) => {
     castIds.add(c.id);
     need(typeof c?.name === 'string' && c.name.trim().length > 0, `${at}.name`, 'needs a name');
     flag(c?.adult);
+    colour(c?.captionColor, `${at}.captionColor`);
     if (c?.voiceId !== undefined) need(typeof c.voiceId === 'string' && c.voiceId.length <= 120, `${at}.voiceId`, 'needs a stable voice identifier');
     if (c?.rig !== undefined) need(typeof c.rig === 'string' && c.rig.length <= 200, `${at}.rig`, 'needs a rig identifier');
     if (c?.palette !== undefined) need(isObject(c.palette) || typeof c.palette === 'string', `${at}.palette`, 'needs a palette name or colour map');
@@ -293,6 +306,7 @@ export const validateDocument = (doc) => {
       unique(n?.id, `${p}.id`);
       need(typeof n?.text === 'string' && n.text.length <= 2000, `${p}.text`, 'needs text of at most 2000 characters');
       actor(n?.speakerId, `${p}.speakerId`);
+      spellings(n?.pronunciations, `${p}.pronunciations`);
       optional(n?.delivery, DELIVERIES, `${p}.delivery`);
       optionalNum(n?.at, `${p}.at`, 0, s.duration);
       optionalNum(n?.volume, `${p}.volume`, 0, 2);

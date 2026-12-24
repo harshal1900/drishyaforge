@@ -98,6 +98,9 @@ export const captionCues = (doc) => {
       }
     }
   }
+  const speakers = new Map(doc.brief?.captions?.speakerNames ? (doc.cast ?? []).map((c) => [c.id, c]) : []);
+  /** Who to name in front of a narration cue, when captions ask for names. */
+  const named = (member) => (member?.name ? {speaker: member.name, ...(member.captionColor ? {speakerColor: member.captionColor} : {})} : {});
   for (const {scene, start, end} of sceneTimes(doc)) {
     const lines = scene.narration ?? [];
     let next = start;
@@ -107,7 +110,7 @@ export const captionCues = (doc) => {
       const length = line.seconds ?? Math.max(1, line.text.length / 15);
       const limit = lines[i + 1]?.at !== undefined ? start + lines[i + 1].at : end;
       const stop = Math.min(limit, at + length);
-      if (stop > at && line.text) cues.push({start: round(at), end: round(stop), text: line.text});
+      if (stop > at && line.text) cues.push({start: round(at), end: round(stop), text: line.text, ...named(speakers.get(line.speakerId ?? scene.speakerId))});
       next = stop + (line.pauseAfter ?? 0);
     }
   }
@@ -120,6 +123,8 @@ const stamp = (t, separator) => {
   return `${pad(ms / 3600000)}:${pad((ms / 60000) % 60)}:${pad((ms / 1000) % 60)}${separator}${pad(ms % 1000, 3)}`;
 };
 
-export const toSrt = (cues) => cues.map((c, i) => `${i + 1}\n${stamp(c.start, ',')} --> ${stamp(c.end, ',')}\n${c.text}\n`).join('\n');
-export const toVtt = (cues) => `WEBVTT\n\n${cues.map((c) => `${stamp(c.start, '.')} --> ${stamp(c.end, '.')}\n${c.text}\n`).join('\n')}`;
-export const toTranscriptText = (cues) => cues.map((c) => c.text).join('\n') + '\n';
+/** A cue as written in a text file, with its speaker's name when it carries one. */
+const written = (c) => (c.speaker ? `${c.speaker}: ${c.text}` : c.text);
+export const toSrt = (cues) => cues.map((c, i) => `${i + 1}\n${stamp(c.start, ',')} --> ${stamp(c.end, ',')}\n${written(c)}\n`).join('\n');
+export const toVtt = (cues) => `WEBVTT\n\n${cues.map((c) => `${stamp(c.start, '.')} --> ${stamp(c.end, '.')}\n${written(c)}\n`).join('\n')}`;
+export const toTranscriptText = (cues) => cues.map(written).join('\n') + '\n';

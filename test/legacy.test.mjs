@@ -10,6 +10,10 @@ import {checkContinuity} from '../engine/continuity.mjs';
 import {createEngine} from '../engine/index.mjs';
 import {validateDocument} from '../engine/schema.mjs';
 import {legacyScene, pictureSlots, withLegacyFiles} from '../engine/legacy-layer.mjs';
+import {spokenText} from '../engine/audio/language.mjs';
+import {ttsRequest} from '../engine/render/narration.mjs';
+import {captionCues, toSrt} from '../engine/timing.mjs';
+import {wrapCues} from '../src/timeline/layout.ts';
 import {usedAssets} from '../engine/render/preflight.mjs';
 import {narrationTimes} from '../src/timeline/audio.ts';
 import {momentFrame} from '../src/studio/timeline.ts';
@@ -253,4 +257,44 @@ test('the engine\'s copies of the legacy template, expression and pose names mat
   for (const [name, {formats}] of Object.entries(sceneTypes)) assert.deepEqual(layer.templateFormats(name), formats, name);
   assert.deepEqual(layer.EXPRESSIONS, [...dialogue.expressions]);
   assert.deepEqual(layer.POSES, [...dialogue.poses]);
+});
+
+test('the progress bar, speaker names and pronunciations carry over', async (t) => {
+  const {engine, folder} = rendered(t, {
+    project: {voice: {pronunciations: {SQL: 'sequel'}}, video: {captions: {speakerNames: true}, style: {colors: {blue: '#123456'}}}},
+    spec: {cast: {pip: {character: 'pip', name: 'Pip', colors: {accent: '#ff0000'}}}},
+    scenes: [
+      {id: 'a', template: 'dialogue', props: {}, dialogue: [{who: 'pip', say: 'I love SQL, not MySQL.'}]},
+      {id: 'b', template: 'closing', say: ['Goodbye for now.'], props: {headline: 'Bye'}},
+    ],
+  });
+  const made = await run(['episode', folder], engine);
+  const {doc} = engine.getProject(made.projectId);
+  assert.deepEqual(validateDocument(doc), []);
+  assert.equal(made.unmapped.some((m) => /progress bar|speaker names|pronunciation/.test(m)), false, made.unmapped.join('\n'));
+
+  // The voice reads the respelling; captions keep the written words.
+  assert.deepEqual(ttsRequest(doc).spec.scenes[0].dialogue.map((l) => l.say), ['I love sequel, not MySQL.']);
+  assert.equal(spokenText(doc.timeline.scenes[0].narration[0], doc.brief), 'I love sequel, not MySQL.');
+
+  const [named, plain] = captionCues(doc);
+  assert.deepEqual([named.text, named.speaker, named.speakerColor, plain.speaker], ['I love SQL, not MySQL.', 'Pip', '#ff0000', undefined]);
+  assert.match(toSrt([named, plain]), /\nPip: I love SQL, not MySQL\.\n[^]*\nGoodbye for now\.\n/);
+  assert.ok(wrapCues([{start: 0, end: 4, speaker: 'Pip', text: 'word '.repeat(30).trim()}], 30).every((c) => c.speaker === 'Pip'));
+  const second = doc.timeline.scenes[1];
+  const slice = sliceScene(doc, second.id);
+  assert.equal(sliceScene(doc, doc.timeline.scenes[0].id).cues[0].speaker, 'Pip');
+  assert.deepEqual(doc.brief.progressBar, {from: '#123456', to: '#4de1ff'});
+  assert.deepEqual(slice.doc.brief.progressBar, doc.brief.progressBar);
+  const fps = doc.timeline.fps, first = Math.round(doc.timeline.scenes[0].duration * fps);
+  assert.deepEqual(slice.progress, {from: first, total: first + Math.round(second.duration * fps)});
+
+  // All three can be turned off with ordinary operations, and then scenes do not depend on the video's length.
+  engine.applyEdit(made.projectId, [{op: 'updateBrief', changes: {progressBar: null}}, {op: 'setCaptionStyle', changes: {speakerNames: null}}]);
+  const off = engine.getProject(made.projectId).doc;
+  assert.equal(captionCues(off)[0].speaker, undefined);
+  assert.equal('progress' in sliceScene(off, second.id), false);
+  for (const changes of [{progressBar: {from: 'url(https://example.com/x)'}}, {narration: {...off.brief.narration, pronunciations: {SQL: 3}}}]) {
+    assert.throws(() => engine.applyEdit(made.projectId, [{op: 'updateBrief', changes}]));
+  }
 });
