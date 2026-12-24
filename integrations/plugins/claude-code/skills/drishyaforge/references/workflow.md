@@ -28,3 +28,5 @@ It is bound to the content of that revision and to the shapes previewed, at its 
 ## Editing supplied footage
 
 Import the recording, add a transcript with `setTranscript` (source times), and place it as a video layer. Keep the person's own voice (`brief.narration.mode` `original`) unless they ask otherwise. Remove mistakes or silences with `cutSourceRanges`, then tell them what was cut so they can check it. Source files are never changed.
+
+With the person's local recogniser set up, `transcribe_local` proposes the transcript and `cuts_propose` the cuts (give `options.fillerWords` for languages other than English). A presentation file is read with `slides_read`; `capture_run` captures pages on this computer only when the person has turned it on, and clicks are real, so list only safe steps. If a tool is refused as unavailable, tell the person what it names.

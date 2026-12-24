@@ -41,3 +41,13 @@ jobs:
           npm ci --prefix tts
           npm ls --prefix tts sharp tar
           cd tts && node --input-type=module -e "await import('sharp'); await import('kokoro-js')"
+      # Optional intake tools on tiny generated fixtures (docs/MEDIA_INTAKE.md). No project media.
+      - name: PDF add-on install and one tiny page
+        run: |
+          node scripts/addon.mjs pdf
+          node test/media-tools-smoke.mjs pdf
+      - name: Stabilisation and LUT command lines with a full FFmpeg
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          DRISHYAFORGE_FFMPEG=/usr/bin/ffmpeg node test/media-tools-smoke.mjs ffmpeg
