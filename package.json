@@ -29,6 +29,7 @@
     "tsconfig.json",
     "addons/*/package.json",
     "addons/*/package-lock.json",
+    "addons/voices/models.json",
     "tts/narrate.mjs",
     "tts/package.json",
     "tts/package-lock.json",
@@ -67,6 +68,7 @@
   "scripts": {
     "setup": "node scripts/setup.mjs",
     "doctor": "node scripts/doctor.mjs",
+    "voices": "node scripts/voice-packs.mjs",
     "new": "node scripts/new-episode.mjs",
     "history": "node scripts/history.mjs",
     "validate": "node scripts/validate.mjs",

@@ -2,6 +2,7 @@
 //   {id, remote, model, origin, deliveries[], speed: {min, max}, voiceFor(name) -> id|null, cost(text) -> usd,
 //    synthesize({text, voice, delivery, speed, signal}) -> {data (WAV), seconds}}
 // Request shapes checked against the providers' API references on 2026-12-23 (docs/PROVIDERS.md). Never sent.
+import {installedPiperVoices} from '../audio/voice-packs.mjs';
 import {EngineError} from '../schema.mjs';
 import {readWav, wavFromPcm} from './files.mjs';
 import {baseUrl, isLoopback, request} from './http.mjs';
@@ -90,9 +91,13 @@ export const voiceFromEnv = (id, env = {}, deps = {}) => {
     return {...elevenLabsSpeech({key, model, voice, voices: env.DRISHYAFORGE_ELEVENLABS_VOICES, usdPer1kChars: env.DRISHYAFORGE_ELEVENLABS_USD_PER_1K_CHARS, ...deps}), ...stated(env.DRISHYAFORGE_ELEVENLABS_LANGUAGES)};
   }
   if (id === 'piper') {
-    const {DRISHYAFORGE_PIPER_BIN: bin, DRISHYAFORGE_PIPER_VOICES: voices} = env;
-    if (!bin || !voices) return null;
-    return piperSpeech({bin, voices, run: deps.run, timeoutMs: deps.timeoutMs});
+    const {DRISHYAFORGE_PIPER_BIN: bin, DRISHYAFORGE_PIPER_VOICES: given} = env;
+    if (!bin) return null;
+    // Voices named by the person, or else the catalogue packs they installed.
+    const installed = given ? {} : installedPiperVoices(env);
+    const voices = given || (Object.keys(installed).length ? Object.fromEntries(Object.entries(installed).map(([l, v]) => [l, {model: v.model}])) : null);
+    if (!voices) return null;
+    return piperSpeech({bin, voices, packs: Object.fromEntries(Object.entries(installed).map(([l, v]) => [l, v.pack])), run: deps.run, timeoutMs: deps.timeoutMs});
   }
   return null;
 };

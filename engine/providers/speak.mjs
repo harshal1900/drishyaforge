@@ -75,7 +75,7 @@ export const createSpeaker = (options = {}) => {
       }));
     const {file} = save(cacheDir, sound.data, {prefix: 'ai-voice', extension: '.wav'});
     const terms = TERMS[provider.id];
-    const rights = generatedRights({provider: provider.id, model: provider.model, input: text, type: 'audio', terms: termsFrom(env[terms?.env]), termsUrl: terms?.url, now: now()});
+    const rights = generatedRights({provider: provider.id, model: provider.model, input: text, type: 'audio', terms: termsFrom(env[terms?.env]), termsUrl: terms?.url, now: now(), voice: provider.rightsFor?.(language)});
     writeFileSync(known, JSON.stringify({file: path.basename(file), provider: provider.id, rights}, null, 2) + '\n');
     return {file, seconds: sound.seconds, provider: provider.id, rights: voiced(rights, provider, voice), reused: false};
   };

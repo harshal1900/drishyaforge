@@ -9,10 +9,18 @@ export const termsFrom = (value) => {
   return {commercial: said.has('commercial'), modify: said.has('modify'), redistribute: said.has('redistribute'), attributionRequired: said.has('attribution')};
 };
 
-export const generatedRights = ({provider, model, input, type, terms, termsUrl, now}) => ({
-  status: terms ? 'licensed' : 'unverified',
+// A voice model from the catalogue: its licence was read from the publisher's model card when it was listed.
+const catalogued = ({license, credit, url, attributionRequired}, now) => ({
+  status: 'licensed', license: 'CUSTOM', terms: {commercial: true, modify: true, redistribute: true, attributionRequired},
+  attribution: `Voice model (${license}): ${credit}`,
+  evidence: {url, checkedAt: now, method: `model card: ${license}`},
+});
+
+export const generatedRights = ({provider, model, input, type, terms, termsUrl, now, voice}) => ({
+  ...(!terms && voice ? catalogued(voice, now) : {}),
+  ...(!terms && voice ? {} : {status: terms ? 'licensed' : 'unverified'}),
   ...(terms ? {license: 'CUSTOM', terms, evidence: {url: termsUrl, checkedAt: now, method: 'declared by the person in their configuration'}} : {}),
-  type, provider, creator: `${provider}${model ? ` (${model})` : ''}`, title: `AI-generated ${type}`, sourcePage: termsUrl,
+  type, provider, creator: `${provider}${model ? ` (${model})` : ''}`, title: `AI-generated ${type}`, sourcePage: (!terms && voice?.url) || termsUrl,
   aiGenerated: true, ...(model ? {model} : {}), generatedAt: now,
   // Enough to recognise the request again without keeping its text in the record.
   inputSha256: createHash('sha256').update(String(input)).digest('hex'),
