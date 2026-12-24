@@ -1,9 +1,14 @@
 // Regressions for defects found in the pre-release review.
 import assert from 'node:assert/strict';
+import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
+import {readPresentation} from '../engine/intake-slides.mjs';
 import {applyOps} from '../engine/ops.mjs';
 import {cameraAt, carriedState, persistentState, sceneActions} from '../engine/rig-pose.mjs';
 import {emptyDocument} from '../engine/schema.mjs';
+import {textExport} from '../engine/text-export.mjs';
 
 const directed = () => applyOps(emptyDocument(), [
   {op: 'setCast', cast: [{id: 'ada', name: 'Ada', rig: 'pip'}]},
@@ -48,4 +53,22 @@ test('trimming the start keeps what had already happened', () => {
   // Trimming the end drops what no longer happens.
   const short = applyOps(directed(), [{op: 'trimScene', sceneId: 's1', from: 0, to: 6}]);
   assert.deepEqual(short.timeline.scenes[0].actions.map((a) => a.type), ['walk', 'expression']);
+});
+
+test('exported captions are timed from the recording, as the video is', () => {
+  const doc = emptyDocument();
+  doc.assets.push({id: 'take', kind: 'audio', file: 'sources/a.wav', duration: 6});
+  const project = {doc: applyOps(doc, [{op: 'addScene', scene: {id: 's1', duration: 2, narration: [{id: 'n1', text: 'Short words.', assetId: 'take'}]}}])};
+  assert.match(textExport(project, 'captions.srt'), /--> 00:00:06,000/);
+});
+
+test('a PDF whose page and content lists are separate objects is read', async (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'df-pdf-'));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  const content = 'BT (Quarterly plan) Tj ET';
+  writeFileSync(path.join(dir, 'a.pdf'), ['%PDF-1.4', '1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj', '2 0 obj << /Type /Pages /Kids 3 0 R >> endobj',
+    '3 0 obj [4 0 R] endobj', '4 0 obj << /Type /Page /Contents 5 0 R >> endobj', '5 0 obj [6 0 R] endobj',
+    `6 0 obj << /Length ${content.length} >>\nstream\n${content}\nendstream endobj`, ''].join('\n'));
+  const {slides} = await readPresentation(path.join(dir, 'a.pdf'));
+  assert.equal(slides[0].title, 'Quarterly plan');
 });

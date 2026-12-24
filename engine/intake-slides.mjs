@@ -150,7 +150,15 @@ const parsePdf = (buf) => {
   }
   if ([...objects.values()].some((o) => /\/Subtype\s*\/Type0\b/.test(o.dict))) refuse('This PDF uses composite fonts, whose text cannot be read reliably here.');
   // Numbers are bounded and lists stop at the next bracket, so a crafted file cannot make the search quadratic.
-  const refs = (dict, key) => (dict.match(new RegExp(`/${key}\\s*(\\[[^\\][]*\\]|\\d{1,10}\\s{1,9}\\d{1,5}\\s{1,9}R)`))?.[1].match(/\b\d{1,10}(?=\s{1,9}\d{1,5}\s{1,9}R)/g) ?? []).map(Number);
+  const numbers = (text) => (text.match(/\b\d{1,10}(?=\s{1,9}\d{1,5}\s{1,9}R)/g) ?? []).map(Number);
+  const refs = (dict, key) => {
+    const value = dict.match(new RegExp(`/${key}\\s*(\\[[^\\][]*\\]|\\d{1,10}\\s{1,9}\\d{1,5}\\s{1,9}R)`))?.[1];
+    if (!value) return [];
+    const ids = numbers(value);
+    // A single reference may be to the list itself rather than to one item. It is followed once.
+    const only = value.startsWith('[') ? undefined : objects.get(ids[0]);
+    return only && !only.stream && /^\s*\[/.test(only.dict) ? numbers(only.dict) : ids;
+  };
   const pages = [], seen = new Set();
   const walk = (id) => {
     const dict = objects.get(id)?.dict;

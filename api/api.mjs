@@ -9,7 +9,8 @@ import {editorContext} from '../engine/brain/editor.mjs';
 import {creditConsumption, redactCosts, sentAsIs} from '../engine/costs.mjs';
 import {canvasSize, outputSettings} from '../engine/output.mjs';
 import {emptyDocument, EngineError, FORMATS, validateDocument} from '../engine/schema.mjs';
-import {captionCues, toSrt, toTranscriptText, toVtt} from '../engine/timing.mjs';
+import {exportCues} from '../engine/text-export.mjs';
+import {toSrt, toTranscriptText, toVtt} from '../engine/timing.mjs';
 import {editorialRoutes} from './editorial.mjs';
 import {confined, fail, MIME, readJsonBody, sendFile, sendJson, sendText, streamToFile, uploadName} from './http.mjs';
 import {providerRoutes, renderConsent} from './providers.mjs';
@@ -359,7 +360,7 @@ export const ROUTES = [
       return sendText(ctx.res, 'application/json', JSON.stringify({projectId, name, revision, hash, schemaVersion, approvals, document: publicDoc(project.doc)}, null, 2) + '\n', filename);
     }
     if (file === 'credits.txt') return sendText(ctx.res, 'text/plain; charset=utf-8', await credits(ctx.modules, project.doc), filename);
-    const cues = captionCues(project.doc);
+    const cues = exportCues(project.doc);
     if (!cues.length) fail('NOT_FOUND', 'this revision has no caption text');
     const format = {'captions.srt': toSrt, 'captions.vtt': toVtt, 'transcript.txt': toTranscriptText}[file];
     return sendText(ctx.res, 'text/plain; charset=utf-8', format(cues), filename);
