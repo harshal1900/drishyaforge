@@ -48,14 +48,15 @@ Exports are in `<workspace>/projects/<id>/exports/<jobId>/`. Sources are copied 
 
 ## The package
 
-The package is `private` and not published to any registry. Two ways to use it elsewhere:
+The package is `private` and not published to any registry. Three ways to use it elsewhere:
 
 - **A checkout (supported for everything):** `npm install --ignore-scripts /absolute/path/to/drishyaforge` links the folder.
-- **A tarball:** `npm pack` makes one from the `files` list in `package.json` (source, profiles and docs only; no tests, media, models or your work). Install it with `npm install /path/to/drishyaforge-<version>.tgz`; dependencies come from the npm registry. CI packs, installs and uses it on Linux, macOS and Windows up to compiling the compositions; a video has not been rendered from an installed copy.
+- **A tarball:** `npm pack` makes one from the `files` list in `package.json` (source, profiles and docs only; no tests, media, models or your work). Install it with `npm install /path/to/drishyaforge-<version>.tgz`; dependencies come from the npm registry. `node test/install-smoke.mjs` packs, installs and uses it up to compiling the compositions (CI runs it on Linux, macOS, Windows and Node 22.18); a video has not been rendered from an installed copy.
+- **A Git URL:** `npm install git+https://github.com/harshal1900/drishyaforge.git` (add `#<tag-or-sha>` to pin a reviewed commit). npm packs the same file list. Tried with a local Git URL on macOS; not yet from GitHub.
 
-It adds the commands `drishyaforge` (CLI), `drishyaforge-api` (REST) and `drishyaforge-mcp` (MCP over stdio). Under `node_modules`:
+An installed copy adds the commands `drishyaforge` (CLI), `drishyaforge-api` (REST) and `drishyaforge-mcp` (MCP over stdio). The MCP server has its own dependencies: `npm ci --ignore-scripts --prefix node_modules/drishyaforge/mcp`. Under `node_modules`:
 
 - **Setup:** run `npx drishyaforge setup` (options: `npx drishyaforge setup --help`) and `npx drishyaforge doctor`. Where other documents say `npm run setup` or `npm run doctor`, use these. The voice, MCP and capture add-ons are installed inside the package folder, so set them up again after reinstalling or upgrading it. Your work, the downloaded voice model (`drishyaforge-workspace/models/`, about 330 MB) and the render browser (your project's `node_modules/.remotion`) are kept outside the package; `DRISHYAFORGE_MODELS` names another folder for the model. A fresh `npm ci` of your project removes the browser, and it is downloaded again.
-- **Overrides:** npm applies the engine's dependency override only in a checkout. Add `"overrides": {"semver@7.5.3": "7.8.6"}` to your own `package.json`, or `npm audit` reports a moderate `semver` advisory through Remotion's studio packages.
+- **Overrides:** npm applies the engine's dependency override only in a checkout. Add `"overrides": {"semver@7.5.3": "7.8.6"}` to your own `package.json`, or `npm audit` reports moderate findings for a `semver` advisory through Remotion's packages.
 - **Your work:** it is kept in `drishyaforge-workspace/` in the folder the command runs in, never in the package. `DRISHYAFORGE_WORKSPACE`, or `drishyaforge.local.json` in that folder, chooses another place.
 - **TypeScript:** Node does not load TypeScript from `node_modules`, so the engine strips the types of its own `src/` as it loads it. Your own code can import `drishyaforge/timeline/*.ts` after `await import('drishyaforge/register')`; the `.tsx` compositions are for a bundler.

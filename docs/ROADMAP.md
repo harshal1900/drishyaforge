@@ -2,6 +2,10 @@
 
 Everything under "Next" is a plan, not a feature. No step here allows spending, installing, account connections or publishing without the owner's approval.
 
+## Before the first public release (target 2026-12-27)
+
+Consolidate and push the work, pass CI on three systems, verify voice synthesis or ship without the add-on, run cloud acceptance, and decide the package version and `private` flag. Details: [release readiness](ENGINE_COMPLETION_MATRIX.md#release-readiness). Everything below the table is for later.
+
 ## Today
 
 The table describes the older episode pipeline, as tried on one Intel Mac at earlier commits. The project engine (timeline, revisions, rigs, REST, MCP, plugins) is written and unit-tested but has never rendered a real video; see the [completion matrix](ENGINE_COMPLETION_MATRIX.md).
@@ -25,7 +29,7 @@ Measured at 1 and 5 minutes, and estimated beyond, in [LONGFORM_BENCHMARK.md](LO
 
 | # | Step | Done when |
 | --- | --- | --- |
-| 1 | **Audio polish**: fix music ducking across loops; then a 15-minute run | Music stays lowered under all speech |
+| 1 | **Audio polish**: ducking now follows the video clock across music loops; still to run at 15 minutes and listen | Music stays lowered under all speech |
 | 2 | **Chapter manifest and project state** | A project lists chapters and scenes with status; one command continues where it stopped, in any session |
 | 3 | **Per-scene render with a content-addressed cache**, then join without re-encoding | Changing one line re-renders one scene; frames and sound at joins are checked |
 | 4 | **Continuity bible**: cast, voices, sets, terms, timeline in one checked file | A renamed character or changed voice is reported before rendering |

@@ -2,7 +2,7 @@
 
 **None of these acceptance steps has been run on the current code.** Development so far is type checks and unit tests with stand-ins. No render, narration, browser session or provider call has happened. Treat every item as NOT RUN until you record a result. Acceptance is its own phase and starts only when the owner says so.
 
-Use a fresh clone, never your working folder. Node 22.18 or newer.
+Run it on cloud resources ([cloud acceptance](CLOUD_ACCEPTANCE.md)), not on a development laptop. Use a fresh clone, never a working folder. Node 22.18 or newer.
 
 ```bash
 git clone https://github.com/harshal1900/drishyaforge.git ~/df-acceptance
@@ -114,6 +114,17 @@ Evidence to keep: the job manifest and `qa.json`, `ffprobe` output, loudness (ab
 | 7 | Cloud: Codespaces, Colab, Kaggle, manual workflow | [Cloud acceptance](CLOUD_ACCEPTANCE.md) | Setup from a clean environment, one preview, download | NOT RUN |
 | 8 | Plugin install and use in each client you care about | [Installation](PLUGIN_INSTALLATION.md) | Install, call capabilities, make one edit, uninstall | NOT RUN |
 | 9 | Rights, cost, security and cancellation (H, J to M) | Test tenants, low limits | Refusals happen, spending matches the provider, cancel and retry work | NOT RUN |
+
+### 5.3 Behaviour added in the final cycle
+
+| What | Must show | Result |
+| --- | --- | --- |
+| Render from an installed package (tarball or Git URL, [INTEGRATE.md](INTEGRATE.md#the-package)) | A preview renders; the browser and models survive an upgrade | NOT RUN |
+| Kill a render and a derivation midway, on Windows and Linux too | `df recover` removes only their leftovers; a retry finishes | NOT RUN |
+| Fill a small quota with two renders at once | One is refused or stopped; usage returns afterwards | NOT RUN |
+| Quarantine with a real scanner | Refused file listed and inspected; release only after a clean scan; purge works | NOT RUN |
+| Converted legacy episode with recorded voices | Captions match the speech phrase by phrase, in the video and the SRT | NOT RUN |
+| Hosted API and remote MCP with a customer account | No provider cost or USD amount in any answer, error or download | NOT RUN |
 
 ## 6. Creative scenarios
 

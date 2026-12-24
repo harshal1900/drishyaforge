@@ -40,4 +40,4 @@ Defined and checked in [schema.mjs](../engine/schema.mjs). Times are seconds; bo
 | `engine/assets/index.mjs` | `checkRights(rights,intent)`, `searchAssets(query,options)`, `creditsFor(doc)` |
 | `engine/audio/index.mjs` | `voiceCapabilities(backend)`, `planMix(doc)`, `proposeCuts(segments,options)` |
 
-The renderer computes its own gains in `src/timeline/audio.ts`; `planMix` is a planning view that is not yet its input. Keep the two rules in step, or merge them.
+Renders are mixed by FFmpeg from `planMix` ([one mixer](AUDIO.md#one-mixer)); previews in a player still use the gains in `src/timeline/audio.ts`. Keep the two rules in step.

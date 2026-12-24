@@ -28,8 +28,8 @@ Packages: `integrations/plugins/chatgpt/` and `integrations/plugins/codex/`, bot
 
 Prerequisites before submission:
 
-1. An externally hosted remote MCP endpoint with OAuth (streamable HTTP) for public directory submission, or OpenAI partner allowlisting of the submitting organization for **Desktop only** local MCP submissions. Neither exists yet; the hosted remote MCP work belongs to the core integration engineer.
-2. `mcp.remote.example.json` is a configurable `example.invalid` template only. Replace it with the real HTTPS endpoint, OAuth endpoints and registration mode after the remote MCP server is implemented and reviewed.
+1. An externally hosted remote MCP endpoint with OAuth (streamable HTTP) for public directory submission, or OpenAI partner allowlisting of the submitting organization for **Desktop only** local MCP submissions. Neither exists yet: the server code is in `mcp/serve-http.mjs`, but nothing hosts it.
+2. `mcp.remote.example.json` is a configurable `example.invalid` template only. Replace it with the real HTTPS endpoint, OAuth endpoints and registration mode once an endpoint is hosted and reviewed.
 3. Complete submission prerequisites (developer/business identity verification, privacy and terms URLs, interface copy, review of skills and tool permissions) in the OpenAI plugin submission portal.
 
 Official references: `https://developers.openai.com/plugins/build/plugins`, `https://developers.openai.com/plugins/deploy/desktop-only`, `https://developers.openai.com/plugins/deploy/submission`.
@@ -44,6 +44,6 @@ Package: `integrations/plugins/gemini/drishyaforge/` with `gemini-extension.json
 - [ ] `node integrations/tooling/package-plugins.mjs` produces checksums; review `integrations/dist/release-manifest.json`.
 - [ ] `claude plugin validate` passes for the marketplace and plugin in a real Claude Code install.
 - [ ] All client connections tested in clean local sessions; revisions, jobs and approvals match the REST/CLI contract.
-- [ ] Remote MCP endpoint and authentication implemented and reviewed (outstanding dependency, core team).
+- [ ] Remote MCP server hosted with an identity provider, and reviewed (code exists; no deployment).
 - [ ] Human review of marketing copy, privacy/terms pages and licence notices.
 - [ ] No repository safety hooks disabled; no push, merge or submission performed by the integration worker.

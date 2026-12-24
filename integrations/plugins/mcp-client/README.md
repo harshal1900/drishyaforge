@@ -8,4 +8,4 @@ Install: copy the `mcpServers.drishyaforge` object into your client's configurat
 
 Validate: `node integrations/tooling/validate-packages.mjs`. Upgrade: update the paths/manifest from a newer checkout and restart the client. Uninstall: delete the `drishyaforge` server entry from the client config.
 
-Untested with a live client; no remote endpoint exists in this repository.
+Untested with a live client; no remote endpoint is hosted.

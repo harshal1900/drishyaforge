@@ -1,6 +1,6 @@
 # DrishyaForge plugin installation
 
-Status: **development packaging, not run end to end**. All packages reuse the existing local `mcp/server.mjs`, `engine/cli.mjs`, REST API and `skills/drishyaforge/`. There is no duplicate engine and no remote MCP server in this repository yet. No live client connection, paid API call or marketplace submission has been performed.
+Status: **development packaging, not run end to end**. All packages reuse the existing local `mcp/server.mjs`, `engine/cli.mjs`, REST API and `skills/drishyaforge/`. There is no duplicate engine. The repository also has an authenticated remote MCP server (`npm run mcp:http`, [MCP.md](MCP.md)); no hosted endpoint exists, and none of these packages points at a real one. No live client connection, paid API call or marketplace submission has been performed.
 
 ## Prerequisites (all clients)
 
@@ -49,7 +49,7 @@ claude plugin --plugin-dir "$PWD/integrations/plugins/claude-code"  # single-ses
 Package: `integrations/plugins/chatgpt/` (Agent Plugins 1.0.0 `plugin.json`, `mcp.json`, `skills/drishyaforge/`, `launcher.mjs`). It declares `requires_local_executor: true` and a local stdio MCP server.
 
 - Local/repo marketplace authoring: point `$REPO_ROOT/.agents/plugins/marketplace.json` or `~/.agents/plugins/marketplace.json` at the plugin folder, then install from the Plugins Directory in the ChatGPT desktop app.
-- Public ChatGPT plugin directory: **prerequisite** is an externally hosted remote MCP endpoint with OAuth plus OpenAI partner allowlist for local MCP submissions. `mcp.remote.example.json` is a configurable `example.invalid` template only; it is not a working endpoint and no submission has been made. The remote MCP implementation belongs to the core integration work.
+- Public ChatGPT plugin directory: **prerequisite** is an externally hosted remote MCP endpoint with OAuth plus OpenAI partner allowlist for local MCP submissions. `mcp.remote.example.json` is a configurable `example.invalid` template only; it is not a working endpoint and no submission has been made. `mcp/serve-http.mjs` implements the server side; hosting it with an identity provider is up to the operator and has not been done.
 
 Set `DRISHYAFORGE_HOME` and `DRISHYAFORGE_WORKSPACE` in the desktop app's local execution environment before using tools. Upgrade by refreshing the plugin from its marketplace; uninstall from the Plugins Directory.
 

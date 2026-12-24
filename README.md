@@ -8,7 +8,7 @@ An open-source, local-first engine for creating videos from a brief and editing 
 
 [Project website and demonstrations](https://harshal1900.github.io/drishyaforge/) · [Architecture](docs/ARCHITECTURE.md) · [Development status](docs/STATUS.md) · [Acceptance guide](docs/ACCEPTANCE.md)
 
-> **Alpha — v0.1.0-alpha.** The current project engine has code-level and mocked-test evidence, not end-to-end video acceptance. Historical demos and compatibility results refer to earlier commits. The new renderer, media providers and MCP client integrations have not been validated in real production. Do not use this software for untrusted public uploads or assume it is a production SaaS.
+> **Alpha — v0.1.0-alpha.** The current project engine is checked by type checks, unit tests with stand-ins and an install test; no video from it has been accepted end to end. Historical demos and compatibility results refer to earlier commits. The new renderer, media providers and MCP client integrations have not been validated in real production. Do not use this software for untrusted public uploads or assume it is a production SaaS.
 
 ## What you can build
 
@@ -22,7 +22,7 @@ An open-source, local-first engine for creating videos from a brief and editing 
 | Presentation or documentary | Slides, photographs, footage and narration |
 | Creator or talking-head edit | Preserve original speech, trim and split clips, add inserts, captions and picture-in-picture |
 
-The engine includes eight starting templates, a versioned scene and track model, non-destructive editing, audio gain and ducking, transitions, job progress and cancellation, and selected-format exports. It supports landscape (16:9), portrait (4:5), vertical (9:16) and square (1:1). See [requirements and verification status](docs/REQUIREMENTS.md).
+The engine includes eight starting templates, a versioned scene and track model, non-destructive editing, audio gain and ducking, transitions, job progress and cancellation, and selected-format exports. It supports landscape (16:9), portrait (4:5), vertical (9:16) and square (1:1). See the [completion matrix](docs/ENGINE_COMPLETION_MATRIX.md) for what is implemented, what it depends on and what has been accepted.
 
 It is powered by Remotion and FFmpeg. A language model can plan a video or propose edits; it does not replace the renderer. External media generation, expressive speech, transcription and stock discovery are optional provider integrations, subject to configuration, rights, consent and cost limits.
 
@@ -43,9 +43,21 @@ npm run df -- capabilities
 
 The first doctor command may report missing dependencies; setup installs the engine and its headless browser locally. `npm run setup -- --help` lists the variants: `--light` (dependencies only, enough to plan and edit), `--mcp`, `--capture`, `--dry-run`. `npm run doctor -- --json` prints the readiness report as data. Allow roughly 1.5 GB for the full setup, plus your media and render outputs. No global engine install or AI API key is required.
 
-**Why start without the voice add-on?** Its dependency overrides for earlier security advisories have not passed compatibility and rendering verification. Start with captions or your own recorded voice. See [VA-001](docs/VA-001.md) and [Security](SECURITY.md). After resolving that gate, the full setup command is `npm run setup` (the local Kokoro voice model may download approximately 330 MB on first use).
+**Why start without the voice add-on?** Its libraries are overridden to patched versions: `npm audit` is clean and it installs and imports, but speech produced with them has not been checked. Start with captions or your own recorded voice. See [VA-001](docs/VA-001.md) and [Security](SECURITY.md). With the add-on, the full setup command is `npm run setup` (the local Kokoro voice model downloads about 330 MB on first use).
 
 Optional screen/browser capture: `npm run setup -- --no-voice --capture`.
+
+### Or install it as a package
+
+To use the engine from another project without a checkout, install it from a Git URL or a tarball (`npm pack` in a checkout makes one):
+
+```bash
+npm install git+https://github.com/harshal1900/drishyaforge.git
+npx drishyaforge setup --no-voice
+npx drishyaforge doctor
+```
+
+Setup, updates and the dependency override differ from a checkout; read [the package notes](docs/INTEGRATE.md#the-package). The package is not on the npm registry.
 
 ## 2. Choose how to use DrishyaForge
 
@@ -259,15 +271,17 @@ const project = engine.createProject({
 console.log(project.id);
 ```
 
-See [the schema and module contracts](docs/ARCHITECTURE.md). The npm package is private and not published; [the package notes](docs/INTEGRATE.md) say what works from a linked checkout and from a packed tarball.
+See [the schema and module contracts](docs/ARCHITECTURE.md). The package is `private` and not on the npm registry; [the package notes](docs/INTEGRATE.md#the-package) cover a linked checkout, a tarball and a Git URL.
 
 ## Current limitations and validation
 
-- Checks so far are type checks and unit tests with stand-ins. No acceptance run, render, playback review or real provider call has happened on the current code. What is connected, and what is only partly built, is listed per requirement in the [completion matrix](docs/ENGINE_COMPLETION_MATRIX.md).
+- Checks so far are type checks, unit tests with stand-ins, and an install test that packs the engine and compiles its compositions. No acceptance run, render, playback review or real provider call has happened on the current code. What is connected, and what is only partly built, is listed per requirement in the [completion matrix](docs/ENGINE_COMPLETION_MATRIX.md).
 - Stock adapters and external generation providers are implemented in source; the engine cannot guarantee photorealistic footage, correct licenses or natural voices. Use your own footage or verified assets first. Local narration cannot reliably perform the full emotional range.
 - Transcription and forced alignment need a provider or local tools you install; audio cleanup and other FFmpeg operations require runtime verification. Long-form cache performance, portrait caption readability and real creative quality need testing.
 - No malware scanner is bundled (ClamAV is used only if you install and switch it on). Do not publish the local API or use it for untrusted public uploads.
-- The optional TTS dependency gate is still open ([VA-001](docs/VA-001.md)).
+- The optional TTS dependency gate is still open until synthesis is verified ([VA-001](docs/VA-001.md)).
+- No per-scene wardrobe, stabilisation corrects translation only, and reframing needs subject boxes you supply.
+- Storage quotas apply by default only to engines serving remote clients; a writer can pass its quota by what it writes in a quarter second before it is stopped ([limits](docs/MCP.md#render-and-storage-limits)).
 - The project format and interfaces are alpha and can change. Review every preview, rights record, source claim and cost estimate before publishing or spending.
 
 Cloud environments for a later acceptance run (Codespaces, Colab, Kaggle, a manual GitHub workflow) are described in [cloud acceptance](docs/CLOUD_ACCEPTANCE.md); none has been run.
@@ -282,6 +296,8 @@ For maintainers: [Development status](docs/STATUS.md) · [Requirements](docs/REQ
 | MCP tool unavailable | Check its isolated dependencies, absolute paths and client config; call capabilities |
 | Model fell back offline | Verify model ID, provider settings, consent, price ceilings and budget |
 | Voice unavailable | Use captions or recorded voice; check VA-001 before installing the optional local TTS add-on |
+| A render was killed, or storage is full | `npm run df -- recover PROJECT_ID` removes what stopped jobs left; `--cache` also drops what can be remade |
+| A file was refused at import | `npm run df -- quarantine PROJECT_ID` lists it; only you can delete or release it |
 | Render is slow | Start with one short preview and one format; avoid concurrent rendering on older computers |
 | Layout or captions overlap | Request a targeted scene edit, shorten text and review the next preview |
 

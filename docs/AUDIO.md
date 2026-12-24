@@ -11,7 +11,7 @@ Code: `engine/media/`, `engine/audio/`. Nothing here has been run on real media 
 ## Transcripts and cuts
 
 - `transcriptOps(assetId, text, format)` turns SRT, VTT or word-timing JSON into a `setTranscript` operation. JSON may be `[{word,start,end}]`, `{words}` or `{segments}`.
-- No transcription tool is included. `registerTranscriber` accepts a local adapter for a tool already installed; otherwise the capability reports unavailable.
+- No transcription tool is included. A whisper.cpp you installed is used by `transcribeLocal`, and a Montreal Forced Aligner by `alignLocal` ([environment variables](../engine/audio/recognisers.mjs)); `registerTranscriber` accepts other local adapters. Otherwise the capability reports unavailable.
 - `proposeCuts(segments, {sceneId, layerId, from, to})` proposes `cutSourceRanges` for long silences, fillers (um, uh, erm) and immediate restarts. It never takes part of a word, leaves a longer pause after a sentence, and gives up a cut rather than lose a short word. Applying it makes a new revision, so it can be undone. Without word timings only gaps between segments are cut. Review repeats: they can be deliberate. `proposeCutOps(doc, assetId)` covers every scene using a clip.
 
 ## Voice
@@ -48,4 +48,4 @@ In episode videos, looping music now keeps its ducking and fades on the video's 
 
 ## Not verified
 
-No ffmpeg, ffprobe, narration or render was run; the tests in `test/media-intake.test.mjs`, `test/audio-planning.test.mjs` and `test/audio-ducking.test.mjs` were written but not run. To verify later: run the tests, import one real file of each type, compare ffprobe output for rotated phone footage, listen to a looped-music render past two loops, and measure loudness and true peak of an export.
+No media has been processed: no probe, mix, narration or render of real files. The tests in `test/media-intake.test.mjs`, `test/audio-planning.test.mjs` and `test/audio-ducking.test.mjs` use stand-ins. To verify later: import one real file of each type, compare ffprobe output for rotated phone footage, listen to a looped-music render past two loops, and measure loudness and true peak of an export.

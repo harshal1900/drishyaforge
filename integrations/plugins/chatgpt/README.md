@@ -6,7 +6,7 @@ Prerequisites: Node.js 22.18+, an engine checkout with `npm ci` and `npm ci --ig
 
 Local installation: add this folder to a repository-local or user-level plugins marketplace (`.agents/plugins/marketplace.json`) and enable `drishyaforge-chatgpt` from the ChatGPT desktop Plugins Directory. Set `DRISHYAFORGE_HOME` and `DRISHYAFORGE_WORKSPACE` in the local executor environment. `requires_local_executor` is true; `launcher.mjs` forwards stdio to `$DRISHYAFORGE_HOME/mcp/server.mjs`.
 
-Public directory prerequisite: an externally hosted streamable-HTTP MCP endpoint with OAuth plus OpenAI partner allowlisting for local MCP submissions. `mcp.remote.example.json` uses `https://mcp.example.invalid/drishyaforge` as a configuration template only; it is not a live endpoint. Remote MCP implementation belongs to the core integration work.
+Public directory prerequisite: an externally hosted streamable-HTTP MCP endpoint with OAuth plus OpenAI partner allowlisting for local MCP submissions. `mcp.remote.example.json` uses `https://mcp.example.invalid/drishyaforge` as a configuration template only; it is not a live endpoint. The server code is `mcp/serve-http.mjs`; no endpoint is hosted.
 
 Validate: `node integrations/tooling/validate-packages.mjs`. Upgrade: refresh the plugin from its marketplace after checking out a newer repository version. Uninstall: remove the plugin from the Plugins Directory; your engine checkout and video workspace remain intact.
 
