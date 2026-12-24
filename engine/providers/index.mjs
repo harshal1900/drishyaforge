@@ -19,6 +19,7 @@ import {close, hold, ledgerDirFromEnv, limitsFromEnv, MEDIA_CONSENT, openLedger,
 import {save} from './files.mjs';
 import {GENERATOR_KINDS, generatorFromEnv} from './generators.mjs';
 import {generatedRights, termsFrom} from './rights.mjs';
+import {restrictRights} from '../assets/rights.mjs';
 import {createSpeaker} from './speak.mjs';
 import {AUDIO_TYPES, MAX_UPLOAD, transcriberFromEnv, unavailable} from './transcribe.mjs';
 import {stockFromEnv} from './stock.mjs';
@@ -105,10 +106,11 @@ export const createMediaService = ({env = process.env, dir, billing, fetch, asse
   };
 
   /** Checked parameters, the adapter and the estimated charge. Nothing is sent. */
-  const prepare = ({kind, prompt, provider, seconds, aspect, instrumental, loop, voice: name, delivery, speed} = {}) => {
+  const prepare = ({kind, prompt, provider, seconds, aspect, instrumental, loop, voice: name, delivery, speed, assetId} = {}) => {
     if (!KINDS.includes(kind)) throw bad(`kind must be one of: ${KINDS.join(', ')}`);
     if (typeof prompt !== 'string' || !prompt.trim() || prompt.length > (kind === 'voice' ? 2000 : 4000)) throw bad('give a text of at most 4000 characters (2000 for voice)');
     if (aspect !== undefined && !ASPECTS.includes(aspect)) throw bad(`aspect must be one of: ${ASPECTS.join(', ')}`);
+    if (assetId !== undefined && kind !== 'video') throw bad('only a video can be made from a picture');
     if (kind === 'voice') {
       const chain = voice(provider);
       const line = {text: prompt, voice: name, delivery, speed};
@@ -117,8 +119,11 @@ export const createMediaService = ({env = process.env, dir, billing, fetch, asse
       const only = chain.filter((p) => p.id === first);
       return {kind, provider: first, model: only[0]?.model, line, chain: only, usd: usd ?? NaN, remote: only.some((p) => p.remote)};
     }
-    const adapter = generatorFromEnv(kind, env, deps);
+    const adapter = generatorFromEnv(kind, env, deps, provider);
     if (!adapter || (provider && provider !== adapter.id)) throw new EngineError('UNAVAILABLE', `no ${kind} provider${provider ? ` "${provider}"` : ''} is configured`);
+    if (kind === 'video' && !adapter.inputs.includes(assetId === undefined ? 'text' : 'image')) {
+      throw new EngineError('UNSUPPORTED', `${adapter.id} is not set up to make video from ${assetId === undefined ? 'words alone; choose a picture' : 'a picture'}`);
+    }
     const params = {prompt, aspect, instrumental, loop};
     if (adapter.seconds) {
       params.seconds = seconds ?? adapter.seconds.default;
@@ -134,8 +139,18 @@ export const createMediaService = ({env = process.env, dir, billing, fetch, asse
     if (!(maxUsd >= plan.usd)) throw new EngineError('APPROVAL_REQUIRED', `this is estimated at $${plan.usd.toFixed(4)}; accept it by passing maxUsd of at least that amount`);
   };
 
-  const rightsFor = (adapter, prompt) => generatedRights({provider: adapter.id, model: adapter.model, input: prompt, type: adapter.type,
-    terms: termsFrom(env[adapter.terms.env]), termsUrl: adapter.terms.url, now: now()});
+  /** A clip made from a picture is bound by that picture's terms too, and is never cleared by a picture that is not. */
+  const rightsFor = (adapter, prompt, source) => {
+    const made = generatedRights({provider: adapter.id, model: adapter.model, input: prompt, type: adapter.type,
+      terms: termsFrom(env[adapter.terms.env]), termsUrl: adapter.terms.url, now: now()});
+    if (!source) return made;
+    const from = {derivedFrom: {assetId: source.assetId, sha256: source.sha256}, modifications: ['animated by a video model']};
+    if (!source.rights || source.rights.status === 'unverified') {
+      const {license, terms, evidence, ...rest} = made;
+      return {...rest, ...from, status: 'unverified', limitations: [...made.limitations, 'made from a picture whose rights are not recorded']};
+    }
+    return {...restrictRights(made, source.rights), ...from};
+  };
 
   const result = (data, extension, kind, rights, costUsd, into = staging) => ({
     state: 'done', ...save(into, data, {prefix: `ai-${kind}`, extension}), kind, rights, origin: 'ai-generated', aiGenerated: true, ...(costUsd >= 0 ? {costUsd} : {}),
@@ -158,6 +173,7 @@ export const createMediaService = ({env = process.env, dir, billing, fetch, asse
 
     status() {
       const price = (adapter, params) => { const usd = adapter.cost(params); return Number.isFinite(usd) ? usd : null; };
+      const videoInfo = (a) => (a.kind === 'video' ? {inputs: a.inputs, license: a.license, cancellable: !!a.cancel} : {});
       return {
         consent: env.DRISHYAFORGE_MEDIA_CONSENT === MEDIA_CONSENT,
         limits: {maxRequestUsd: limits.maxRequestUsd, budgetUsd: limits.budgetUsd, period: limits.period}, spentUsd: openLedger(ledgerDir, {now}).spent(limits.period),
@@ -170,7 +186,7 @@ export const createMediaService = ({env = process.env, dir, billing, fetch, asse
         voiceOrder: String(env.DRISHYAFORGE_VOICE_PROVIDERS ?? '').split(',').map((s) => s.trim()).filter(Boolean),
         generation: GENERATOR_KINDS.map((kind) => {
           const a = generatorFromEnv(kind, env, {});
-          return {kind, configured: !!a, ...(a ? {id: a.id, model: a.model, remote: a.remote, async: !!a.async, priced: price(a, {seconds: a.seconds?.default}) !== null} : {})};
+          return {kind, configured: !!a, ...(a ? {id: a.id, model: a.model, remote: a.remote, async: !!a.async, priced: price(a, {seconds: a.seconds?.default}) !== null, ...videoInfo(a)} : {})};
         }),
       };
     },
@@ -197,8 +213,9 @@ export const createMediaService = ({env = process.env, dir, billing, fetch, asse
     },
 
     estimate(request) {
-      const {kind, provider, model, usd} = prepare(request);
-      return {kind, provider, model, estimatedUsd: Number.isFinite(usd) ? usd : null, chargeable: usd !== 0, basis: 'the price configured on this installation'};
+      const {kind, provider, model, usd, adapter} = prepare(request);
+      return {kind, provider, model, estimatedUsd: Number.isFinite(usd) ? usd : null, chargeable: usd !== 0, basis: 'the price configured on this installation',
+        ...(kind === 'video' ? {license: adapter.license, termsUrl: adapter.terms.url} : {})};
     },
 
     async search(query, {provider = 'openverse', kind = 'image', limit = 10, consent, signal} = {}) {
@@ -250,9 +267,10 @@ export const createMediaService = ({env = process.env, dir, billing, fetch, asse
       return {state: 'done', ...saved, kind: item.kind, rights: {...item.rights, hash: saved.sha256}, origin: 'stock'};
     },
 
-    async generate(request, {consent, maxUsd, signal, projectId, room} = {}) {
+    async generate(request, {consent, maxUsd, signal, projectId, room, source, target} = {}) {
       const plan = prepare(request);
-      allowed(consent, 'your description', plan.remote);
+      if (request.assetId !== undefined && !source) throw bad('a video from a picture is made inside a project');
+      allowed(consent, source ? 'your description and the picture' : 'your description', plan.remote);
       accept(plan, maxUsd);
       if (plan.kind === 'voice') {
         const into = (plan.usd === 0 ? undefined : room?.(VOICE_ROOM)) ?? staging;
@@ -271,13 +289,13 @@ export const createMediaService = ({env = process.env, dir, billing, fetch, asse
       }
       const held = await hold(account(), {provider: adapter.id, kind: plan.kind, usd, project: projectId});
       let remoteId;
-      try { ({remoteId} = await adapter.submit(params, signal)); } catch (error) {
+      try { ({remoteId} = await adapter.submit(source ? {...params, image: source.image} : params, signal)); } catch (error) {
         await close(account(), held, {charged: error.billable !== false, outcome: 'unknown', reason: error.message});
         if (held && error.billable !== false) error.spent = {provider: adapter.id, kind: plan.kind, estimatedUsd: usd};
         throw error;
       }
       const job = {id: randomBytes(8).toString('hex'), remoteId, held, kind: plan.kind, provider: adapter.id, state: 'pending', polls: 0,
-        createdAt: now(), estimatedUsd: usd, ...(projectId ? {projectId} : {}), rights: rightsFor(adapter, params.prompt)};
+        createdAt: now(), estimatedUsd: usd, ...(projectId ? {projectId} : {}), ...(target ? {target} : {}), model: adapter.model, rights: rightsFor(adapter, params.prompt, source)};
       saveJob(job);
       return {state: 'pending', jobId: job.id, provider: adapter.id, model: adapter.model, estimatedUsd: usd};
     },
@@ -300,13 +318,14 @@ export const createMediaService = ({env = process.env, dir, billing, fetch, asse
       const settle = async (charge) => {
         if (job.held) { const {held} = job; job.held = null; saveJob(job); await close(account(), held, charge); }
       };
-      if (job.polls >= MAX_POLLS || Date.parse(now()) - Date.parse(job.createdAt) > MAX_JOB_MS) {
+      // The service that took the job is the one asked about it, whatever is configured now.
+      const adapter = generatorFromEnv(job.kind, env, deps, job.provider);
+      if (job.polls >= (adapter?.maxPolls ?? MAX_POLLS) || Date.parse(now()) - Date.parse(job.createdAt) > (adapter?.maxJobMs ?? MAX_JOB_MS)) {
         await settle({outcome: 'unknown'});
         saveJob({...job, state: 'abandoned', message: 'the service did not finish in time; check with the provider before trying again'});
         return publicJob(jobs()[jobId]);
       }
-      const adapter = generatorFromEnv(job.kind, env, deps);
-      if (!adapter) throw new EngineError('UNAVAILABLE', `the ${job.kind} provider is no longer configured`);
+      if (!adapter) throw new EngineError('UNAVAILABLE', `the ${job.kind} provider "${job.provider}" is no longer configured`);
       allowed(consent, 'the job request', adapter.remote);
       job.polls++;
       saveJob(job);
@@ -314,7 +333,7 @@ export const createMediaService = ({env = process.env, dir, billing, fetch, asse
       if (seen.state === 'pending' || seen.state === 'in_progress') return publicJob(job);
       await settle({costUsd: seen.costUsd, outcome: seen.state === 'completed' ? 'done' : 'failed'});
       if (seen.state !== 'completed') {
-        saveJob({...job, state: 'failed', message: `the service reported ${seen.state}`});
+        saveJob({...job, state: 'failed', message: seen.message ?? `the service reported ${seen.state}`});
         return publicJob(jobs()[jobId]);
       }
       if (!seen.contentUrl) throw new EngineError('PROVIDER_FAILED', 'the finished video has no usable address');
@@ -325,6 +344,30 @@ export const createMediaService = ({env = process.env, dir, billing, fetch, asse
       const delivered = deliver ? await deliver(done) : {file: done.file};
       saveJob({...job, state: 'done', ...delivered});
       return publicJob(jobs()[jobId]);
+    },
+
+    /** Generation jobs of one project (or all, without one), newest first. Nothing is asked of any service. */
+    listJobs({projectId} = {}) {
+      return Object.values(jobs()).filter((j) => !projectId || j.projectId === projectId).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(publicJob);
+    },
+
+    /** Stops a pending job. The estimate stays charged: what the service bills for a stopped job is not known. */
+    async cancelJob(jobId, {consent, signal, projectId} = {}) {
+      const release = Object.hasOwn(jobs(), jobId) ? await acquire(dir, `job-${jobId}`, {signal}) : () => {};
+      try {
+        const job = Object.hasOwn(jobs(), jobId) ? jobs()[jobId] : null;
+        if (!job || (projectId && job.projectId !== projectId)) throw new EngineError('NOT_FOUND', 'no such generation job');
+        if (job.state !== 'pending') return publicJob(job);
+        const adapter = generatorFromEnv(job.kind, env, deps, job.provider);
+        if (!adapter?.cancel) throw new EngineError('UNSUPPORTED', `${job.provider} offers no way to stop a job here; it may finish and be charged`);
+        allowed(consent, 'the cancel request', adapter.remote);
+        const {cancelled} = await adapter.cancel(job.remoteId, signal);
+        if (!cancelled) throw new EngineError('PROVIDER_FAILED', 'the job was not stopped; it may have finished, so look at it with a status request');
+        const {held} = job;
+        saveJob({...job, held: null, state: 'cancelled'});
+        if (held) await close(account(), held, {outcome: 'unknown'});
+        return publicJob(jobs()[jobId]);
+      } finally { release(); }
     },
   };
 };
@@ -352,6 +395,17 @@ export const projectMedia = (service, engine, projectId) => {
   engine.getProject(projectId);
   // The project's own count of outside calls, shown in its render manifests.
   const count = (call) => { if (engine.projectDir) recordUsage(engine.projectDir(projectId), call); };
+  /** The picture a video is made from, read from the project. Its licence must allow changing it. */
+  const still = (assetId) => {
+    const asset = engine.getProject(projectId).doc.assets.find((a) => a.id === assetId);
+    if (!asset) throw new EngineError('NOT_FOUND', 'no such asset');
+    if (asset.kind !== 'image') throw bad('choose a picture to make the video from');
+    if (/-ND(-|$)/i.test(asset.rights?.license ?? '')) throw new EngineError('RIGHTS_REFUSED', 'the licence of this picture does not allow changing it');
+    const file = sourcePath(engine.projectDir(projectId), asset);
+    const extension = path.extname(file).toLowerCase().replace('.jpeg', '.jpg');
+    if (!['.png', '.jpg', '.webp'].includes(extension) || statSync(file).size > 20 * 1024 ** 2) throw new EngineError('UNSUPPORTED', 'use a PNG, JPEG or WebP picture up to 20 MB');
+    return {assetId, sha256: asset.sha256, rights: asset.rights, image: {data: readFileSync(file), extension}};
+  };
   const spoken = (assetId) => {
     const asset = engine.getProject(projectId).doc.assets.find((a) => a.id === assetId);
     if (!asset) throw new EngineError('NOT_FOUND', 'no such asset');
@@ -405,20 +459,45 @@ export const projectMedia = (service, engine, projectId) => {
     },
     /** Narration is estimated from the project's own lines; everything else from the request. */
     async estimate(request) {
-      if (request?.kind !== 'narration') return service.estimate(request);
+      if (request?.kind !== 'narration') {
+        if (request?.assetId !== undefined) still(request.assetId);
+        const {target, ...rest} = request ?? {};
+        return service.estimate(rest);
+      }
       return {kind: 'narration', ...narrationEstimate(engine.getProject(projectId).doc, {speaker: service.speaker()}), basis: 'the prices configured on this installation'};
     },
-    async generate(request, options = {}) {
+    async generate({target, ...request}, options = {}) {
       engine.checkRoom?.(projectId); // before anything is charged
+      if (target !== undefined) {
+        const scene = engine.getProject(projectId).doc.timeline.scenes.find((s) => s.id === target.sceneId);
+        if (request.kind !== 'video' || !scene || (target.layerId !== undefined && !scene.layers?.some((l) => l.id === target.layerId))) throw bad('target names a scene (and layer) of this project, for a video');
+      }
+      const source = request.assetId === undefined ? undefined : still(request.assetId);
       return holding(async (room, settle) => {
-        const made = await counted(() => service.generate(request, {...options, projectId, room}));
+        const made = await counted(() => service.generate(request, {...options, projectId, room, source, target}));
         count({...made, kind: request.kind});
         const done = made.state === 'done' ? await imported(made, settle) : made;
         if (charged()) service.trim?.();
         return done;
       });
     },
-    job: (jobId, options = {}) => holding((room, settle) => service.jobStatus(jobId, {...options, projectId, room,
-      deliver: async (made) => { settle(); count({jobId, kind: made.kind, costUsd: made.costUsd}); const {asset, revision} = await importResult(engine, projectId, made); return {assetId: asset.id, revision, costUsd: made.costUsd}; }})),
+    jobs: () => service.listJobs({projectId}),
+    cancel: (jobId, options = {}) => service.cancelJob(jobId, {...options, projectId}),
+    /** A finished clip that was made for a place on the timeline comes back with the operations that put it there. */
+    async job(jobId, options = {}) {
+      const found = await holding((room, settle) => service.jobStatus(jobId, {...options, projectId, room,
+        deliver: async (made) => { settle(); count({jobId, kind: made.kind, costUsd: made.costUsd}); const {asset, revision} = await importResult(engine, projectId, made); return {assetId: asset.id, revision, costUsd: made.costUsd}; }}));
+      if (found.state !== 'done' || !found.target || !found.assetId) return found;
+      const {revision, doc} = engine.getProject(projectId);
+      const {sceneId, layerId} = found.target;
+      const layers = doc.timeline.scenes.find((s) => s.id === sceneId)?.layers ?? [];
+      if (layers.some((l) => l.assetId === found.assetId)) return found; // already placed
+      // The timeline may have moved on while the clip was made; the clip is kept either way.
+      if (!doc.timeline.scenes.some((s) => s.id === sceneId) || (layerId !== undefined && !layers.some((l) => l.id === layerId && l.type === 'image'))) {
+        return {...found, placement: {baseRevision: revision, ops: [], warnings: ['the place it was made for has changed; add the clip yourself']}};
+      }
+      const {placeMotion} = await import('../motion-plan.mjs');
+      return {...found, placement: {baseRevision: revision, ...placeMotion(doc, {sceneId, layerId, assetId: found.assetId})}};
+    },
   };
 };

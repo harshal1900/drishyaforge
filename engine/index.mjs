@@ -3,6 +3,7 @@ import {constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSyn
 import path from 'node:path';
 import {screeningFromEnv} from './assets/screen.mjs';
 import {assertContinuity, checkContinuity} from './continuity.mjs';
+import {assertMotion, MOTION_INTENTS} from './motion-plan.mjs';
 import {assertStoryboardApproved} from './editorial-approval.mjs';
 import {cancelJob, createJob, listJobs, readJob, resumeJob, startWorker} from './jobs.mjs';
 import {hashFile, openStore, writeJson} from './store.mjs';
@@ -67,6 +68,8 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
 
   /** An engine that serves remote clients never spends the operator's money or network on their behalf. */
   const localOnly = (what) => { if (strict || localVoiceOnly) throw new EngineError('NOT_ENTITLED', `${what} is not offered on this service`); };
+  // Converting with LibreOffice runs a program on the operator's machine, so only local callers may cause it.
+  const slideReading = () => ({env: deps.env, office: !(strict || localVoiceOnly), officeRun: deps.officeRun, pdfjsRun: deps.pdfjsRun});
 
   const connected = async (id, request) => {
     localOnly('looking at samples with a model');
@@ -185,6 +188,7 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       schemaVersion: SCHEMA_VERSION, formats: FORMATS, genres: GENRES, styles: STYLES, layerTypes: LAYER_TYPES, shotRoles: SHOT_ROLES,
       transitions: TRANSITIONS, animations: ANIMATIONS, narrationModes: NARRATION_MODES, deliveries: DELIVERIES, operations: CLIENT_OPERATIONS, ...editingCapabilities(),
       contractVersion: CONTRACT_VERSION, capabilityGroups: CAPABILITY_GROUPS,
+      motionIntents: Object.keys(MOTION_INTENTS),
       voiceLanguages: languages(), speech: speechCapabilities(deps.env ?? process.env),
     }),
     createProject: (input) => store.create(migrateDocument(input)),
@@ -279,7 +283,7 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       const asset = store.get(id).doc.assets.find((a) => a.id === assetId);
       if (!asset) throw new EngineError('NOT_FOUND', 'no such asset');
       const {derive} = await import('./media/derive.mjs');
-      return derive({projectDir: projectDir(id), asset, type, options, signal, maxBytes, run: deps.ffmpeg, filters: deps.filters, fullTool: deps.fullFfmpeg,
+      return derive({projectDir: projectDir(id), asset, type, options, signal, maxBytes, run: deps.ffmpeg, filters: deps.filters, fullTool: deps.fullFfmpeg, env: deps.env,
         reserve: (folder) => hold(id, {paths: [folder]}),
         importFile: (file, info) => take(id, file, {...info, maxBytes, derived: true, temporary: true})});
     },
@@ -336,6 +340,16 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       const research = await import('./editorial-research.mjs');
       return sources === undefined && claims === undefined && script === undefined ? research.checkDocumentClaims(doc) : research.checkResearch({sources, claims, script});
     }),
+    /** Searches free sources for the claims (by default the project's own words). Offers quotes; decides nothing. */
+    async discoverResearch(id, {claims, script, queries, language, ...options} = {}) {
+      localOnly('searching for sources');
+      const {doc} = store.get(id);
+      const {discoverSources} = await import('./research/discovery.mjs');
+      const own = claims === undefined && script === undefined
+        ? doc.timeline.scenes.flatMap((s) => [...(s.narration ?? []).map((n) => n.text), ...(s.layers ?? []).map((l) => l.text).filter(Boolean)]).join('\n') : script;
+      return discoverSources({...options, claims, script: own, queries, language: language ?? doc.brief.language ?? 'en'},
+        {env: deps.env ?? process.env, fetch: deps.assetFetch, lookup: deps.lookup, request: deps.searchFetch});
+    },
     /** Held material only. The shared catalogue is read only when this engine was given one. */
     planBroll: (id, {intent, perMoment} = {}) => onHead(id, async (doc) => {
       const catalog = catalogDir ? (await import('./assets/catalog.mjs')).openCatalog(catalogDir).all() : [];
@@ -343,7 +357,9 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
     }),
     /** A follow-up such as "shorten the part where I say ...". May use a model the person configured (`options.provider`). */
     proposeRevision: async (id, input = {}) => (await import('./editorial-revision.mjs')).proposeRevision({onUsage: (await import('./usage.mjs')).planningUsage(projectDir(id)), ...input, project: store.get(id)}),
-    planVariant: (id, input = {}) => onHead(id, async (doc) => (await import('./editorial-variants.mjs')).planVariant(doc, input)),
+    planVariant: (id, input = {}) => onHead(id, async (doc) => (await import('./editorial-variants.mjs')).planVariant(doc, input, {env: deps.env ?? process.env})),
+    /** Asks for real subject motion from a still or from words; generation itself is the media service's. */
+    planMotion: (id, input = {}) => onHead(id, async (doc) => (await import('./motion-plan.mjs')).planMotion(doc, input, {env: deps.env ?? process.env})),
     /**
      * Local checks only, unless `analyse` asks a configured model to look (consent, accepted price and budget as for
      * any paid service; never on an engine that serves remote clients) or the embedding code passes its own
@@ -379,27 +395,57 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
     planSlides: (id, {file, outline, slides, images} = {}) => onHead(id, async (doc) => {
       const intake = await import('./intake-slides.mjs');
       if ([file, outline, slides].filter((v) => v !== undefined).length !== 1) throw new EngineError('BAD_REQUEST', 'give one of: a file, an outline or slides');
-      const read = file !== undefined ? await intake.readPresentation(file)
+      const read = file !== undefined ? await intake.readPresentation(file, slideReading())
         : {format: 'outline', slides: outline !== undefined ? intake.parseOutline(outline) : intake.parseOutline(outlineOf(slides))};
-      return {format: read.format, ...intake.planSlides(doc, {slides: read.slides, images})};
+      const plan = intake.planSlides(doc, {slides: read.slides, images});
+      return {format: read.format, ...plan, warnings: [...(read.warnings ?? []), ...plan.warnings]};
     }),
-    readPresentation: async (file) => (await import('./intake-slides.mjs')).readPresentation(file),
-    /** Imports a picture of each page of a local PDF, in order, for `planSlides({images})`. Needs the person's pdftoppm. */
+    readPresentation: async (file) => (await import('./intake-slides.mjs')).readPresentation(file, slideReading()),
+    /** Imports a picture of each page of a local presentation, in order, for `planSlides({images})` (media/slide-pages.mjs). */
     async importSlidePages(id, file, {signal} = {}) {
       localOnly('rendering presentation pages');
       store.get(id);
-      const {renderPdfPages} = await import('./media/slide-pages.mjs');
+      const {renderPresentationPages} = await import('./media/slide-pages.mjs');
       const dir = mkdtempSync(tempPrefix('pages'));
       try {
-        const assetIds = [];
-        for (const page of await renderPdfPages(file, dir, {env: deps.env, run: deps.pdfRun, signal})) assetIds.push((await take(id, page, {})).asset.id);
-        return {assetIds, revision: store.get(id).revision};
+        const assetIds = [], warnings = [];
+        const pages = await renderPresentationPages(file, dir, {env: deps.env, run: deps.pdfRun, pdfjsRun: deps.pdfjsRun, officeRun: deps.officeRun, signal, onWarning: (w) => warnings.push(w)});
+        for (const page of pages) assetIds.push((await take(id, page, {})).asset.id);
+        return {assetIds, revision: store.get(id).revision, ...(warnings.length ? {warnings} : {})};
       } finally {
         rmSync(dir, {recursive: true, force: true});
       }
     },
     planCapture: async (input) => (await import('./intake-capture.mjs')).planCapture(input),
     planFromCapture: (id, input) => onHead(id, async (doc) => (await import('./intake-capture.mjs')).planFromCapture(doc, input)),
+    /**
+     * Captures listed pages in a headless browser, imports the pictures and proposes scenes; nothing is applied. Only the
+     * validated plan runs: no commands or scripts. A caller acting for an agent or over the network (`agent`) needs the
+     * operator's DRISHYAFORGE_CAPTURE=on and may open only pages on this computer.
+     */
+    async runCapture(id, {url, scenarios} = {}, {agent = false, allowRemote = false, signal} = {}) {
+      localOnly('capturing pages');
+      if (agent && (deps.env ?? process.env).DRISHYAFORGE_CAPTURE !== 'on') {
+        throw new EngineError('NOT_ENTITLED', 'capturing through this interface is off; the person can set DRISHYAFORGE_CAPTURE=on, or run "df captureRun" themselves');
+      }
+      store.get(id);
+      const {planCapture, planFromCapture} = await import('./intake-capture.mjs');
+      const {config, captions} = planCapture({episode: 'capture', url, scenarios, allowRemote: !agent && allowRemote});
+      if (!config) throw new EngineError('BAD_REQUEST', 'list at least one scenario with a step');
+      const {runCapture} = await import('./capture-run.mjs');
+      const dir = mkdtempSync(tempPrefix('capture'));
+      try {
+        const manifest = await runCapture(config, {outDir: dir, env: deps.env, chromium: deps.chromium, ffmpeg: deps.ffmpeg, ffprobe: deps.ffprobe, signal});
+        const assets = {};
+        for (const result of Object.values(manifest.scenarios)) {
+          for (const item of result.recording ? [result.recording] : result.screenshots) assets[item.file] = (await take(id, path.join(dir, item.file), {})).asset.id;
+        }
+        const plan = await onHead(id, async (doc) => planFromCapture(doc, {manifest, assets, captions}));
+        return {...plan, assets, ...(manifest.blocked ? {blocked: manifest.blocked, warnings: [`requests to other hosts were blocked, so parts of the page may be missing: ${manifest.blocked.join(', ')}`]} : {})};
+      } finally {
+        rmSync(dir, {recursive: true, force: true});
+      }
+    },
 
     // Assets and rights. Searches use held material only; nothing is downloaded.
     async planAssets(id, needs, {intent} = {}) {
@@ -526,9 +572,10 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
         const asset = assetOf(doc, layer.assetId);
         const {sourcePath} = await import('./render/preflight.mjs');
         const {analyseMotion} = await import('./media/motion.mjs');
-        measured = await analyseMotion({file: sourcePath(projectDir(id), asset), fps: asset.fps, width: asset.width, height: asset.height, given: deps.fullFfmpeg});
+        measured = await analyseMotion({file: sourcePath(projectDir(id), asset), fps: asset.fps, width: asset.width, height: asset.height, given: deps.fullFfmpeg, env: deps.env});
       }
       const {keys, warnings} = framing.planStabilisation(measured, {smoothing});
+      if (analyse) warnings.push('measured shake is corrected sideways and up and down only; for rotation too, derive a "stabilize" copy of the clip');
       return change({stabilize: {keys}}, warnings);
     }),
     getSourceTimeMap(id, assetId) {
@@ -556,6 +603,7 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       if (!project.doc.timeline.scenes.length) throw new EngineError('NOTHING_TO_RENDER', 'the timeline has no scenes');
       if (quality === 'final') {
         assertContinuity(project.doc);
+        assertMotion(project.doc);
         assertStoryboardApproved(projectDir(id), project.doc);
         store.assertFinalApproved(id, {revision: project.revision, formats: chosen});
       }

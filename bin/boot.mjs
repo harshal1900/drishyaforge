@@ -10,7 +10,7 @@ export const boot = async (relative) => {
     return await import(url.href);
   } catch (error) {
     if (error?.code !== 'ERR_MODULE_NOT_FOUND' || !/@modelcontextprotocol|'zod'/.test(error.message)) throw error;
-    console.error(`The MCP dependencies are not installed. Run: npm ci --ignore-scripts --prefix "${fileURLToPath(new URL('../mcp', import.meta.url))}"`);
+    console.error('The MCP dependencies are not installed. Run: npx drishyaforge setup --addon mcp (in a checkout: npm run setup -- --addon mcp)');
     process.exitCode = 1;
     return null;
   }

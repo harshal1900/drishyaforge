@@ -47,6 +47,8 @@ export const OPERATIONS = {
   estimateGeneration: ['POST', 'projects/:id/generate/estimate'],
   generate: ['POST', 'projects/:id/generate'],
   generationJob: ['POST', 'projects/:id/generate/jobs/:jobId'],
+  generationJobs: ['GET', 'projects/:id/generate/jobs'],
+  cancelGeneration: ['POST', 'projects/:id/generate/jobs/:jobId/cancel'],
   estimateTranscription: ['POST', 'projects/:id/transcribe/estimate'],
   transcribe: ['POST', 'projects/:id/transcribe'],
   planAssets: ['POST', 'projects/:id/asset-plan'],
@@ -75,13 +77,16 @@ export const OPERATIONS = {
   planStoryboard: ['POST', 'projects/:id/storyboard'],
   approveStoryboard: ['POST', 'projects/:id/storyboard/approvals'],
   checkResearch: ['POST', 'projects/:id/research'],
+  discoverResearch: ['POST', 'projects/:id/research/discover'],
   planBroll: ['POST', 'projects/:id/broll'],
   proposeRevision: ['POST', 'projects/:id/revise'],
   planVariant: ['POST', 'projects/:id/variants'],
+  planMotion: ['POST', 'projects/:id/motion'],
   reviewRender: ['POST', 'projects/:id/review'],
   planSlides: ['POST', 'projects/:id/slides'],
   planCapture: ['POST', 'capture'],
   planFromCapture: ['POST', 'projects/:id/capture'],
+  runCapture: ['POST', 'projects/:id/capture/run'],
 };
 
 export class ApiError extends Error {

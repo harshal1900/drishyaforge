@@ -27,7 +27,7 @@ echo "  commit:    $(git -C "$ROOT" rev-parse --short HEAD)"
 if [ "$MODE" = install ]; then
   echo "Installing Node dependencies only (no model weights, no rendering)."
   npm ci --prefix "$DRISHYAFORGE_HOME"
-  npm ci --ignore-scripts --prefix "$DRISHYAFORGE_HOME/mcp"
+  node "$DRISHYAFORGE_HOME/scripts/addon.mjs" install mcp
 fi
 
 echo "Package validation:"

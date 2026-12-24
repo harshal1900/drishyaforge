@@ -45,7 +45,7 @@ The first doctor command may report missing dependencies; setup installs the eng
 
 **Why start without the voice add-on?** Its libraries are overridden to patched versions: `npm audit` is clean and it installs and imports, but speech produced with them has not been checked. Start with captions or your own recorded voice. See [VA-001](docs/VA-001.md) and [Security](SECURITY.md). With the add-on, the full setup command is `npm run setup` (the local Kokoro voice model downloads about 330 MB on first use).
 
-Optional screen/browser capture: `npm run setup -- --no-voice --capture`.
+Optional screen/browser capture: `npm run setup -- --no-voice --capture`. Optional add-ons are kept in your workspace, so upgrades keep them; [clean and reproducible installation](docs/INSTALL.md) lists them and what is pinned.
 
 ### Or install it as a package
 

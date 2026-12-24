@@ -8,6 +8,7 @@ Everything you make lives in one ignored folder, never in the engine's tracked f
 | `outputs/<id>/` | finished videos, subtitles, metadata, thumbnails and previews |
 | `jobs/<job id>/job.json` | render job records (`npm run jobs`) |
 | `history/`, `preferences/` | topic history and your preferences |
+| `addons/<name>/` | optional add-ons ([installation](INSTALL.md#optional-add-ons)); kept when the engine is upgraded |
 | `cache/public/` | narration, sounds and copied pictures the renderer reads; safe to delete |
 
 ## Putting it elsewhere

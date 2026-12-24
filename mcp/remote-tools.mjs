@@ -18,14 +18,17 @@ export const REMOTE_TOOLS = [
 ];
 /** Why the others are left out; the parity registry and docs use the same words. */
 export const LOCAL_ONLY = {
+  research_discover: 'sends search words and reads pages from this server; a tenant has no consent switch of its own',
   asset_import: 'reads a path on the server; remote clients upload through a signed URL',
   asset_search: 'uses the operator\'s shared catalogue and network',
   catalog_add: 'reads the operator\'s shared catalogue',
   provider_status: 'outside providers use the operator\'s keys and budget; needs a per-tenant billing hook',
-  media_search: 'same', media_add: 'same', media_estimate: 'same', media_generate: 'same', media_job: 'same',
+  media_search: 'same', media_add: 'same', media_estimate: 'same', media_generate: 'same', media_job: 'same', media_jobs: 'same', media_job_cancel: 'same',
+  motion_propose: 'names the operator\'s video provider; needs a per-tenant billing hook to be of use',
   asset_derive: 'long media processing on the server; needs a worker queue and per-tenant quota',
   plan_request: 'may spend the operator\'s model budget; needs a per-tenant planner',
   revision_propose: 'same',
+  capture_run: 'opens pages from a browser on the server',
   slides_read: 'reads a path on the server; remote clients send an outline to slides_propose',
   transcribe_local: 'runs programs the operator installed; needs a worker queue and per-tenant quota',
   align_local: 'same',

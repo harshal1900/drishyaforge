@@ -5,7 +5,7 @@ import {creditQuote} from '../engine/costs.mjs';
 import {createMediaService, projectMedia} from '../engine/providers/index.mjs';
 import {fail} from './http.mjs';
 
-const GENERATE = {'kind': 'string', 'prompt?': 'string', 'provider?': 'string', 'seconds?': 'number', 'aspect?': 'string', 'instrumental?': 'boolean', 'loop?': 'boolean', 'voice?': 'string', 'delivery?': 'string', 'speed?': 'number'};
+const GENERATE = {'kind': 'string', 'prompt?': 'string', 'provider?': 'string', 'seconds?': 'number', 'aspect?': 'string', 'instrumental?': 'boolean', 'loop?': 'boolean', 'voice?': 'string', 'delivery?': 'string', 'speed?': 'number', 'assetId?': 'string', 'target?': 'object'};
 
 /** A hosted service keeps each tenant's record apart and must supply `billingFor(user)`, the customer's hook. */
 const serviceFor = (ctx, id, create = createMediaService) => {
@@ -78,6 +78,11 @@ export const providerRoutes = ({route, body, P, create = createMediaService}) =>
       const {assetId, maxUsd, maxCredits, ...options} = await body(ctx, {assetId: 'string', 'language?': 'string', 'consent?': 'boolean', 'maxUsd?': 'number', 'maxCredits?': 'number'});
       const limit = await accepted(ctx, {maxUsd, maxCredits}, async () => on(ctx, id).transcriptionEstimate(assetId));
       return on(ctx, id).transcribe(assetId, {...options, maxUsd: limit});
+    }),
+    route('GET', `projects/${P}/generate/jobs`, (ctx, id) => on(ctx, id).jobs()),
+    route('POST', `projects/${P}/generate/jobs/${P}/cancel`, async (ctx, id, jobId) => {
+      const {consent} = await body(ctx, {'consent?': 'boolean'});
+      return on(ctx, id).cancel(jobId, {consent});
     }),
     // A POST because a finished job is imported into the project.
     route('POST', `projects/${P}/generate/jobs/${P}`, async (ctx, id, jobId) => {

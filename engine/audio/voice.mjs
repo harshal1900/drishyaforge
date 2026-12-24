@@ -4,6 +4,7 @@ import {existsSync, readFileSync} from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {root} from '../../scripts/lib/workspace.mjs';
+import {addonVersion} from '../addons.mjs';
 import {readWav} from '../providers/files.mjs';
 import {VOICE_IDS, voiceFromEnv} from '../providers/voice.mjs';
 import {builtInLanguages} from './language.mjs';
@@ -32,7 +33,7 @@ export const enableExpressiveProvider = (id, {by} = {}) => {
 };
 export const removeExpressiveProvider = (id) => { enabled.delete(id); providers.delete(id); };
 
-export const kokoroInstalled = () => existsSync(path.join(root, 'tts/node_modules/kokoro-js/package.json'));
+export const kokoroInstalled = () => !!addonVersion('tts', 'kokoro-js');
 
 export const voiceCapabilities = (backend = 'kokoro', {env = process.env} = {}) => {
   if (VOICE_IDS.includes(backend)) {

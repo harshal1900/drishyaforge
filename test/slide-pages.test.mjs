@@ -14,7 +14,7 @@ test('pages of a PDF become picture assets in page order, ready for the slide pl
   const root = temp(t), file = path.join(root, 'deck.pdf');
   writeFileSync(file, '%PDF-1.7\n');
   const run = async (bin, args) => { for (const n of [10, 2]) writeFileSync(`${args.at(-1)}-${n}.png`, Buffer.concat([PNG, Buffer.from([n])])); };
-  const engine = createEngine({dir: path.join(root, 'projects'), deps: {env: {}, pdfRun: run, inspect: async () => ({kind: 'image', width: 1920, height: 1080})}});
+  const engine = createEngine({dir: path.join(root, 'projects'), deps: {env: {DRISHYAFORGE_PDFTOPPM: 'pdftoppm'}, pdfRun: run, inspect: async () => ({kind: 'image', width: 1920, height: 1080})}});
   const {id} = engine.createProject({name: 'Deck'});
   const {assetIds} = await engine.importSlidePages(id, file);
   const plan = await engine.planSlides(id, {slides: [{title: 'One'}, {title: 'Two'}], images: assetIds});
@@ -25,7 +25,7 @@ test('pages of a PDF become picture assets in page order, ready for the slide pl
 test('page rendering refuses without the program, another format or too many pages', async (t) => {
   const root = temp(t), file = path.join(root, 'deck.pdf');
   writeFileSync(file, 'not a pdf');
-  await assert.rejects(renderPdfPages(file, root, {env: {}}), {code: 'UNAVAILABLE'});
+  await assert.rejects(renderPdfPages(file, root, {env: {DRISHYAFORGE_ADDONS: path.join(root, 'none')}}), {code: 'UNAVAILABLE'});
   await assert.rejects(renderPdfPages(file, root, {env: {}, run: async () => {}}), {code: 'BAD_SOURCE'});
   writeFileSync(file, '%PDF-1.7\n');
   const many = async (bin, args) => { for (let n = 1; n <= 101; n++) writeFileSync(`${args.at(-1)}-${n}.png`, PNG); };

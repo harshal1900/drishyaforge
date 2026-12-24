@@ -1,0 +1,15 @@
+{
+  "name": "drishyaforge-mcp",
+  "version": "0.1.0-alpha",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "zod": "4.6.7"
+  },
+  "drishyaforge": {"ignoreScripts": true}
+}

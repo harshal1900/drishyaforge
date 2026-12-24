@@ -4,6 +4,7 @@
 import {createHash} from 'node:crypto';
 import {existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import {resolve} from 'node:path';
+import {importAddon} from '../engine/addons.mjs';
 import {publicDir, root, voiceModelDir} from '../scripts/lib/workspace.mjs';
 import {ESPEAK_VOICES, espeakAvailable} from '../engine/audio/espeak.mjs';
 import {kokoroSpeak} from '../engine/audio/kokoro-speak.mjs';
@@ -107,8 +108,8 @@ const writeWav = (file, samples, rate) => {
 let tts;
 const load = async () => {
   if (silent) return {generate: async (text) => quietTake(text)};
-  const {env} = await import('@huggingface/transformers');
-  const {KokoroTTS} = await import('kokoro-js');
+  const {env} = await importAddon('tts', '@huggingface/transformers');
+  const {KokoroTTS} = await importAddon('tts', 'kokoro-js');
   env.cacheDir = `${voiceModelDir()}/`;
   const model = await KokoroTTS.from_pretrained(`onnx-community/Kokoro-82M-v1.0-ONNX${timestamps ? '-timestamped' : ''}`, {dtype: 'fp32', device: 'cpu'});
   // kokoro-js lists only its English voices; the package also ships the others, one file each.

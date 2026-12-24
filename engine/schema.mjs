@@ -228,6 +228,11 @@ export const validateDocument = (doc) => {
       oneOf(l.type, LAYER_TYPES, `${p}.type`);
       actor(l.actorId, `${p}.actorId`);
       if (l.type === 'legacy') for (const message of legacyProblems(l, brief.formats, assets)) need(false, `${p}.legacy`, message);
+      if (l.generatedMotion !== undefined) {
+        need((l.type === 'image' || l.type === 'video') && isObject(l.generatedMotion) && ID.test(l.generatedMotion.intent ?? '')
+          && (l.generatedMotion.description === undefined || (typeof l.generatedMotion.description === 'string' && l.generatedMotion.description.length <= 500))
+          && Object.keys(l.generatedMotion).every((k) => ['intent', 'description', 'from'].includes(k)), `${p}.generatedMotion`, 'a picture or clip takes {intent, description?}');
+      }
       if (l.motion !== undefined && need(isObject(l.motion), `${p}.motion`, 'must be an object')) {
         optional(l.motion.channel, MOTION_CHANNELS, `${p}.motion.channel`);
         optionalNum(l.motion.amount, `${p}.motion.amount`, 0, 4);

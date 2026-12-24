@@ -46,7 +46,7 @@ test('manual acceptance workflow cannot trigger automatically and does not rende
 
 test('devcontainer and notebooks are lightweight development scaffolding', () => {
   const devcontainer = readJSON('.devcontainer/devcontainer.json');
-  assert.match(devcontainer.postCreateCommand, /--check-only/);
+  assert.match(devcontainer.postCreateCommand, /df-cloud-setup\.sh --install && node scripts\/doctor\.mjs/);
   assert.equal(existsSync(path.join(root, 'integrations/cloud/Dockerfile')), true);
   for (const name of ['colab', 'kaggle']) {
     const notebook = readJSON(`integrations/cloud/${name}/drishyaforge_acceptance.ipynb`);

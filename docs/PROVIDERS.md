@@ -11,7 +11,7 @@ Code: `engine/providers/`. Every service is off until you configure it with your
    `DRISHYAFORGE_PROJECT_BUDGET_USD` and `DRISHYAFORGE_JOB_BUDGET_USD` (unset: no cap; unreadable: nothing allowed) cap one project and one render job. The project cap covers voices, generation, transcription, frame review and remote planning; a resumed render keeps its job's cap. Amounts are held in the record before each call and stay counted when a call may have been billed. Records written before these caps carry no project and do not count towards them. The media total does not include planning, which has its own [daily limits](AI_BRAIN.md).
 4. **Billing hook**, when an application connects one (below).
 
-A paid request is repeated only when the service answers 429 or 503 (not processed), at most twice. A video job is polled only when asked, at most 240 times over two hours, then recorded as `abandoned` and charged at the estimate.
+A paid request is repeated only when the service answers 429 or 503 (not processed), at most twice. A video job is polled only when asked, at most 240 times over two hours (2,000 times over six for ComfyUI), then recorded as `abandoned` and charged at the estimate.
 
 `DRISHYAFORGE_MEDIA_TIMEOUT_MS` (default 180000) bounds each request.
 
@@ -29,6 +29,7 @@ Keys come from the environment only. They are never written to a project, the re
 | Stock | Openverse needs no key; Wikimedia Commons needs none; `FREESOUND_API_KEY`; `PEXELS_API_KEY`; `PIXABAY_API_KEY` |
 | Pictures | `DRISHYAFORGE_IMAGE_BASE_URL` (`https://openrouter.ai/api/v1`, `https://api.openai.com/v1` or a compatible server), `_MODEL`; `_API_KEY` (or `OPENROUTER_API_KEY` / `OPENAI_API_KEY` for their own hosts), `_USD_PER_IMAGE`, `_TERMS` |
 | Video (OpenRouter) | `OPENROUTER_API_KEY`, `DRISHYAFORGE_VIDEO_MODEL`, `_USD_PER_SECOND`; `_BASE_URL`, `_API_KEY`, `_TERMS` |
+| Video (your own ComfyUI) | `DRISHYAFORGE_COMFYUI_URL`, `_WORKFLOW`: [VIDEO_GENERATION.md](VIDEO_GENERATION.md) |
 
 Speech recognition (`POST …/transcribe/estimate`, `/transcribe`, `df transcribe`) needs a model that answers `verbose_json` with word times. On 2026-12-23 OpenAI's reference gave that only for `whisper-1`, listed as shutting down on 2027-02-26; a local server with the same API avoids both the date and the charge. Files over 25 MB (our limit) are refused. The transcript is saved as a revision.
 
@@ -81,7 +82,7 @@ release({operationId, reservationId, provider, kind, estimatedUsd, reason})     
 
 ## Using it
 
-`npm run df -- providers | search | add | estimate | generate | generation`; REST `GET /api/v1/providers` and `POST /api/v1/projects/{id}/media/search`, `/media`, `/generate/estimate`, `/generate`, `/generate/jobs/{jobId}`; MCP `provider_status`, `media_search`, `media_add`, `media_estimate`, `media_generate`, `media_job`.
+`npm run df -- providers | search | add | estimate | generate | generation | generations | generationCancel | motion`; REST `GET /api/v1/providers` and `POST /api/v1/projects/{id}/media/search`, `/media`, `/generate/estimate`, `/generate`, `/generate/jobs/{jobId}`; MCP `provider_status`, `media_search`, `media_add`, `media_estimate`, `media_generate`, `media_job`.
 
 ## Verification of request shapes (2026-12-23, documentation only)
 

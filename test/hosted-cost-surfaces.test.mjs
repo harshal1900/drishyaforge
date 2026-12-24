@@ -44,6 +44,8 @@ POST projects/:/generate/estimate
 POST projects/:/generate
 POST projects/:/transcribe/estimate
 POST projects/:/transcribe
+GET projects/:/generate/jobs
+POST projects/:/generate/jobs/:/cancel
 POST projects/:/generate/jobs/:
 POST projects/:/asset-plan
 POST projects/:/sound
@@ -71,15 +73,18 @@ POST projects/:/storyboard
 POST projects/:/storyboard/approvals
 GET projects/:/continuity
 POST projects/:/research
+POST projects/:/research/discover
 POST projects/:/broll
 POST projects/:/revise
 POST projects/:/variants
+POST projects/:/motion
 POST projects/:/review
 GET projects/:/assets/:/footage
 POST projects/:/assets/:/footage
 POST projects/:/slides
 POST capture
 POST projects/:/capture
+POST projects/:/capture/run
 GET session
 GET capabilities
 GET credits
