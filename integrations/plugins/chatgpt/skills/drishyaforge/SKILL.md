@@ -31,3 +31,9 @@ Use the `drishyaforge` MCP tools if connected. Otherwise use `node "$DRISHYAFORG
 8. **Export.** After they approve the preview themselves, render final and report paths, checks done and gaps.
 
 Commands for each step: [workflow](references/workflow.md). Errors and resuming: [recovery](references/recovery.md).
+
+## Framing around a subject
+
+`df subjects <project> <assetId>` (MCP `subjects_detect`) finds faces, people and objects with the optional local detector; `df frame` (MCP `framing_propose`) with `detect: true` proposes reframing for every shape, and `subjects` boxes you supply are used as given. If nothing is detected, say so and ask for boxes. The person installs the detector (`df detector install`). See `docs/VISUAL_COMPOSITION.md`.
+
+`df compose <project>` (MCP `compose_propose`) proposes a separate arrangement for each shape, and `df layout` (MCP `layout_get`) reports collisions, overflowing text, covered subjects and missing fonts. Review both before rendering. Chinese, Japanese and Korean need the fonts the person installs with `df fonts install`.
