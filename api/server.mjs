@@ -11,6 +11,7 @@ import {createEngine} from '../engine/index.mjs';
 import {redactCosts} from '../engine/costs.mjs';
 import {EngineError} from '../engine/schema.mjs';
 import {handleApi} from './api.mjs';
+import {guardResponse} from './guard-response.mjs';
 import {drain, fail, SECURITY_HEADERS, sendJson} from './http.mjs';
 import {defaultModules} from './modules.mjs';
 
@@ -59,6 +60,8 @@ export const configure = async (env = process.env, {hosted} = {}) => {
  * own role checks for anything more than reading or editing projects.
  * `webhook(context)` answers paths under /api/hooks/ for machine callers. No sign-in, session or CSRF check is
  * made there, so it must verify each request itself (for example a signature over the raw body) and bound its size.
+ * In hosted mode both are filtered for provider costs, whether they return a value or write `res` (guard-response.mjs);
+ * only a cost administrator gets the real response from `extension`.
  */
 export const createApiServer = (config, {engine, modules = defaultModules(), uiDir, extension, webhook} = {}) => {
   const {hosted, limits, csrfKey} = config;
@@ -68,6 +71,8 @@ export const createApiServer = (config, {engine, modules = defaultModules(), uiD
   const server = createServer(async (req, res) => {
     try {
       for (const [key, value] of Object.entries(SECURITY_HEADERS)) res.setHeader(key, value);
+      // Filtered until a cost administrator is recognised, so no error or callback answer goes out unfiltered.
+      if (hosted) res.redact = redactCosts;
       const port = server.address().port;
       const hostHeader = String(req.headers.host ?? '').toLowerCase();
       const allowed = hosted ? config.allowedHosts : LOOPBACK.map((h) => `${h.includes(':') ? `[${h}]` : h}:${port}`);
@@ -94,8 +99,9 @@ export const createApiServer = (config, {engine, modules = defaultModules(), uiD
       }
 
       if (webhook && url.pathname.startsWith('/api/hooks/')) {
-        const result = await webhook({req, res, url});
-        if (res.headersSent) return undefined;
+        const out = hosted ? guardResponse(res) : res;
+        const result = await webhook({req, res: out, url});
+        if (out.headersSent) return undefined;
         if (result === undefined) fail('NOT_FOUND', 'no such endpoint');
         return sendJson(res, 200, result);
       }
@@ -111,7 +117,7 @@ export const createApiServer = (config, {engine, modules = defaultModules(), uiD
       }
       // Who may see provider costs is the server's configuration alone. A tenant's own "admin" role is not enough.
       const costAdmin = !hosted || await Promise.resolve().then(() => hosted.isCostAdmin?.(user)).catch(() => false) === true;
-      if (!costAdmin) res.redact = redactCosts;
+      if (costAdmin) delete res.redact;
       if (!sid) {
         if (url.pathname !== '/api/v1/session' || req.method !== 'GET') fail('FORBIDDEN', 'reload the page to start a session');
         issue();
@@ -130,8 +136,9 @@ export const createApiServer = (config, {engine, modules = defaultModules(), uiD
       // An engine that cannot be told to require a scanner is refused rather than trusted.
       if (hosted) requireScanning(tenantEngine);
       if (extension && url.pathname.startsWith('/api/x/')) {
-        const result = await extension({req, res, url, user, csrf, canWrite, engine: tenantEngine});
-        if (res.headersSent) return undefined;
+        const out = costAdmin ? res : guardResponse(res);
+        const result = await extension({req, res: out, url, user, csrf, canWrite, engine: tenantEngine});
+        if (out.headersSent) return undefined;
         if (result === undefined) fail('NOT_FOUND', 'no such endpoint');
         return sendJson(res, 200, result);
       }
