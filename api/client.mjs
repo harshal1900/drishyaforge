@@ -81,6 +81,7 @@ export const OPERATIONS = {
   planSlides: ['POST', 'projects/:id/slides'],
   planCapture: ['POST', 'capture'],
   planFromCapture: ['POST', 'projects/:id/capture'],
+  runCapture: ['POST', 'projects/:id/capture/run'],
 };
 
 export class ApiError extends Error {

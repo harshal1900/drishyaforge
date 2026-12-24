@@ -158,6 +158,10 @@ export const editorialRoutes = ({route, body, P, shape, proposal}) => {
       }
     }),
     route('POST', 'capture', async (ctx) => ctx.engine.planCapture(await readJsonBody(ctx.req))),
+    route('POST', `projects/${P}/capture/run`, async (ctx, id) => {
+      if (ctx.hosted) fail('NOT_ENTITLED', 'capturing pages is not offered on this service');
+      return shown(ctx, id, await ctx.engine.runCapture(id, await body(ctx, {url: 'string', scenarios: 'array'}), {agent: true, signal: AbortSignal.timeout(600_000)}));
+    }),
     route('POST', `projects/${P}/capture`, async (ctx, id) => shown(ctx, id, await ctx.engine.planFromCapture(id, await body(ctx, {manifest: 'object', 'assets?': 'object', 'captions?': 'array'})))),
   ];
 };

@@ -56,6 +56,7 @@ export const CAPABILITIES = [
   row('intake.slides', {cli: ['slides'], rest: ['POST projects/:id/slides'], mcp: ['slides_read', 'slides_propose']}),
   row('intake.slide-pages', {cli: ['slidePages'], why: {rest: 'runs a program the operator installed on a file path of this computer', mcp: 'same'}}),
   row('intake.capture-plan', {cli: ['capture'], rest: ['POST capture'], mcp: ['capture_plan']}),
+  row('intake.capture-run', {cli: ['captureRun'], rest: ['POST projects/:id/capture/run'], mcp: ['capture_run']}),
   row('intake.capture-scenes', {cli: ['captureScenes'], rest: ['POST projects/:id/capture'], mcp: ['capture_propose']}),
   row('asset.plan', {cli: ['assets'], rest: ['POST projects/:id/asset-plan'], mcp: ['assets_plan']}),
   row('asset.sound', {cli: ['sound'], rest: ['POST projects/:id/sound'], mcp: ['sound_find']}),

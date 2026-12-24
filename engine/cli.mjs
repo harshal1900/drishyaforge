@@ -49,6 +49,7 @@ df footage <project> <assetId>           what is recorded about a picture or cli
 df slides <project> <file.pptx|pdf|ppt|odp|key|txt|md> [assetId...]
 df slidePages <project> <file.pdf|pptx|ppt|odp|key>   import a picture of each page (the pdf add-on or pdftoppm; other formats also LibreOffice)
 df capture <input.json>                  plan a tutorial capture; nothing is run
+df captureRun <project> <input.json> [--allow-remote]   capture {url, scenarios} and propose scenes (capture add-on)
 df captureScenes <project> <input.json>  {"manifest": ..., "assets": ...}
 df assets <project> <needs.json>         [{"id", "query", "kind"}] from held material
 df sound <project> <music|ambience> "<mood>"
@@ -131,7 +132,7 @@ const models = async (args) => {
 };
 
 // Where each command's required file or folder sits among its words.
-const NEEDS_FILE = {import: 2, propose: 2, apply: 2, storyboardPlan: 2, episode: 1, variant: 2, slides: 2, slidePages: 2, capture: 1, captureScenes: 2, assets: 2,
+const NEEDS_FILE = {import: 2, propose: 2, apply: 2, storyboardPlan: 2, episode: 1, variant: 2, slides: 2, slidePages: 2, capture: 1, captureRun: 2, captureScenes: 2, assets: 2,
   transcript: 3, rig: 2, mouth: 2, align: 3, cueMusic: 2, frame: 2, rights: 3, confirmRights: 3, clearedImport: 3, estimate: 2, generate: 2};
 
 const requireFileArgument = (argv) => {
@@ -203,6 +204,11 @@ export const run = async (argv, engine = createEngine()) => {
     slides: () => engine.planSlides(a, {file: b, images: rest.length ? rest : undefined}),
     slidePages: () => engine.importSlidePages(a, b),
     capture: () => engine.planCapture(json(a)),
+    captureRun: () => {
+      const allowRemote = rest.includes('--allow-remote');
+      if (allowRemote) person('capturing a page on another machine');
+      return engine.runCapture(a, json(b), {allowRemote});
+    },
     captureScenes: () => engine.planFromCapture(a, json(b)),
     assets: () => engine.planAssets(a, json(b)),
     sound: () => engine.findSound(a, {type: b, mood: rest.join(' ')}),

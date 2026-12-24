@@ -404,6 +404,34 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
     },
     planCapture: async (input) => (await import('./intake-capture.mjs')).planCapture(input),
     planFromCapture: (id, input) => onHead(id, async (doc) => (await import('./intake-capture.mjs')).planFromCapture(doc, input)),
+    /**
+     * Captures listed pages in a headless browser, imports the pictures and proposes scenes; nothing is applied. Only the
+     * validated plan runs: no commands or scripts. A caller acting for an agent or over the network (`agent`) needs the
+     * operator's DRISHYAFORGE_CAPTURE=on and may open only pages on this computer.
+     */
+    async runCapture(id, {url, scenarios} = {}, {agent = false, allowRemote = false, signal} = {}) {
+      localOnly('capturing pages');
+      if (agent && (deps.env ?? process.env).DRISHYAFORGE_CAPTURE !== 'on') {
+        throw new EngineError('NOT_ENTITLED', 'capturing through this interface is off; the person can set DRISHYAFORGE_CAPTURE=on, or run "df captureRun" themselves');
+      }
+      store.get(id);
+      const {planCapture, planFromCapture} = await import('./intake-capture.mjs');
+      const {config, captions} = planCapture({episode: 'capture', url, scenarios, allowRemote: !agent && allowRemote});
+      if (!config) throw new EngineError('BAD_REQUEST', 'list at least one scenario with a step');
+      const {runCapture} = await import('./capture-run.mjs');
+      const dir = mkdtempSync(tempPrefix('capture'));
+      try {
+        const manifest = await runCapture(config, {outDir: dir, env: deps.env, chromium: deps.chromium, ffmpeg: deps.ffmpeg, ffprobe: deps.ffprobe, signal});
+        const assets = {};
+        for (const result of Object.values(manifest.scenarios)) {
+          for (const item of result.recording ? [result.recording] : result.screenshots) assets[item.file] = (await take(id, path.join(dir, item.file), {})).asset.id;
+        }
+        const plan = await onHead(id, async (doc) => planFromCapture(doc, {manifest, assets, captions}));
+        return {...plan, assets, ...(manifest.blocked ? {blocked: manifest.blocked, warnings: [`requests to other hosts were blocked, so parts of the page may be missing: ${manifest.blocked.join(', ')}`]} : {})};
+      } finally {
+        rmSync(dir, {recursive: true, force: true});
+      }
+    },
 
     // Assets and rights. Searches use held material only; nothing is downloaded.
     async planAssets(id, needs, {intent} = {}) {
