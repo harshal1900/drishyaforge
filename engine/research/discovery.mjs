@@ -46,7 +46,9 @@ const api = (address, params) => {
   return url;
 };
 
-const wikipedia = async ({get, query, lang, limit, at}) => {
+const wikipedia = async ({get, query, lang: tag, limit, at}) => {
+  // "en-IN" is read from the English Wikipedia.
+  const lang = tag.split('-')[0];
   const base = `https://${lang}.wikipedia.org/w/api.php`;
   const found = await json(get, api(base, {action: 'query', list: 'search', srsearch: query, srlimit: String(limit), srprop: ''}));
   const out = [];

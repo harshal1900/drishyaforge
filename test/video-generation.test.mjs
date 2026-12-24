@@ -245,3 +245,17 @@ test('command line and REST reach motion, the job list and cancel', async () => 
   assert.equal((await call('GET', `projects/${P}/generate/jobs`, {}, id))[0].id, started.jobId);
   assert.equal((await call('POST', `projects/${P}/generate/jobs/${P}/cancel`, {payload: {}}, id, started.jobId)).state, 'cancelled');
 });
+
+test('a finished job is not cancelled away, and a changed timeline keeps the clip', async () => {
+  const {engine, id} = await project();
+  const media = projectMedia(createMediaService({env: env(), dir: temp()}), engine, id);
+  const plan = await engine.planMotion(id, {sceneId: 's1', layerId: 'still'});
+  const started = await media.generate(plan.request, {});
+  finish();
+  await assert.rejects(media.cancel(started.jobId), code('PROVIDER_FAILED'));
+  engine.applyEdit(id, [{op: 'removeLayer', sceneId: 's1', layerId: 'still'}]);
+  const done = await media.job(started.jobId);
+  assert.equal(done.state, 'done');
+  assert.deepEqual(done.placement.ops, []);
+  assert.match((await media.job(started.jobId)).placement.warnings[0], /changed/);
+});

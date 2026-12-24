@@ -3,7 +3,7 @@ import {constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSyn
 import path from 'node:path';
 import {screeningFromEnv} from './assets/screen.mjs';
 import {assertContinuity, checkContinuity} from './continuity.mjs';
-import {assertMotion} from './motion-plan.mjs';
+import {assertMotion, MOTION_INTENTS} from './motion-plan.mjs';
 import {assertStoryboardApproved} from './editorial-approval.mjs';
 import {cancelJob, createJob, listJobs, readJob, resumeJob, startWorker} from './jobs.mjs';
 import {hashFile, openStore, writeJson} from './store.mjs';
@@ -186,6 +186,7 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       schemaVersion: SCHEMA_VERSION, formats: FORMATS, genres: GENRES, styles: STYLES, layerTypes: LAYER_TYPES, shotRoles: SHOT_ROLES,
       transitions: TRANSITIONS, animations: ANIMATIONS, narrationModes: NARRATION_MODES, deliveries: DELIVERIES, operations: CLIENT_OPERATIONS, ...editingCapabilities(),
       contractVersion: CONTRACT_VERSION, capabilityGroups: CAPABILITY_GROUPS,
+      motionIntents: Object.keys(MOTION_INTENTS),
       voiceLanguages: languages(), speech: speechCapabilities(deps.env ?? process.env),
     }),
     createProject: (input) => store.create(migrateDocument(input)),

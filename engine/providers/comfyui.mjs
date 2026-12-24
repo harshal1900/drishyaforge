@@ -141,6 +141,8 @@ export const comfyui = (env = {}, deps = {}) => {
     },
 
     async cancel(remoteId, signal) {
+      // A finished job is not thrown away: its file is there to be fetched.
+      if (await history(remoteId, signal)) return {cancelled: false};
       await tell('/queue', {delete: [remoteId]}, signal);
       // Older servers interrupt whatever is running, so only a job seen running is interrupted.
       if (await queued(remoteId, signal) === 'in_progress') await tell('/interrupt', {prompt_id: remoteId}, signal);

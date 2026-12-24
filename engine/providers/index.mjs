@@ -362,7 +362,7 @@ export const createMediaService = ({env = process.env, dir, billing, fetch, asse
         if (!adapter?.cancel) throw new EngineError('UNSUPPORTED', `${job.provider} offers no way to stop a job here; it may finish and be charged`);
         allowed(consent, 'the cancel request', adapter.remote);
         const {cancelled} = await adapter.cancel(job.remoteId, signal);
-        if (!cancelled) throw new EngineError('PROVIDER_FAILED', 'the service did not stop the job');
+        if (!cancelled) throw new EngineError('PROVIDER_FAILED', 'the job was not stopped; it may have finished, so look at it with a status request');
         const {held} = job;
         saveJob({...job, held: null, state: 'cancelled'});
         if (held) await close(account(), held, {outcome: 'unknown'});
@@ -489,8 +489,15 @@ export const projectMedia = (service, engine, projectId) => {
         deliver: async (made) => { settle(); count({jobId, kind: made.kind, costUsd: made.costUsd}); const {asset, revision} = await importResult(engine, projectId, made); return {assetId: asset.id, revision, costUsd: made.costUsd}; }}));
       if (found.state !== 'done' || !found.target || !found.assetId) return found;
       const {revision, doc} = engine.getProject(projectId);
+      const {sceneId, layerId} = found.target;
+      const layers = doc.timeline.scenes.find((s) => s.id === sceneId)?.layers ?? [];
+      if (layers.some((l) => l.assetId === found.assetId)) return found; // already placed
+      // The timeline may have moved on while the clip was made; the clip is kept either way.
+      if (!doc.timeline.scenes.some((s) => s.id === sceneId) || (layerId !== undefined && !layers.some((l) => l.id === layerId && l.type === 'image'))) {
+        return {...found, placement: {baseRevision: revision, ops: [], warnings: ['the place it was made for has changed; add the clip yourself']}};
+      }
       const {placeMotion} = await import('../motion-plan.mjs');
-      return {...found, placement: {baseRevision: revision, ...placeMotion(doc, {...found.target, assetId: found.assetId})}};
+      return {...found, placement: {baseRevision: revision, ...placeMotion(doc, {sceneId, layerId, assetId: found.assetId})}};
     },
   };
 };
