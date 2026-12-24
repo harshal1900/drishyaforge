@@ -1,5 +1,6 @@
 // How many frames are drawn at once when the person has not said, and where a render's time went.
-import {readFileSync} from 'node:fs';
+import {execFile} from 'node:child_process';
+import {readdirSync, readFileSync} from 'node:fs';
 import {availableParallelism, totalmem} from 'node:os';
 
 const GB = 2 ** 30;
@@ -32,7 +33,7 @@ export const childCpuMs = (read = () => readFileSync('/proc/self/stat', 'utf8'))
 
 /**
  * What a stretch of work cost this process, from when this is called. `childCpuMs` covers the FFmpeg, voice and
- * browser processes that had exited, and is null where unavailable; their memory is not measured anywhere.
+ * browser processes that had exited, and is null where unavailable; treeMeter() below samples them while they run.
  */
 export const usageMeter = ({cpu = process.cpuUsage, resources = process.resourceUsage, children = childCpuMs} = {}) => {
   const before = cpu(), childBefore = children();
@@ -43,4 +44,129 @@ export const usageMeter = ({cpu = process.cpuUsage, resources = process.resource
       childCpuMs: childNow === null || childBefore === null ? null : childNow - childBefore,
     };
   };
+};
+
+// Child processes (FFmpeg, voice, browser) while they run. Each system is asked for every process as
+// {pid, ppid, cpuMs, rssBytes}; only Node and what the system ships are used.
+
+/** One /proc/<pid>/stat. Ticks are 1/100 s and resident pages 4 KiB, as on the usual Linux builds. */
+export const parseProcStat = (stat) => {
+  const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+  const row = {pid: parseInt(stat, 10), ppid: Number(fields[1]), cpuMs: (Number(fields[11]) + Number(fields[12])) * 10, rssBytes: Number(fields[21]) * 4096};
+  return Object.values(row).every(Number.isFinite) ? row : null;
+};
+
+/** `ps -A -o pid=,ppid=,rss=,time=`: RSS in KiB; time as [[days-]hours:]minutes:seconds. */
+export const parsePs = (text) => String(text).split('\n').flatMap((line) => {
+  const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(?:(\d+)-)?([\d:.,]+)\s*$/.exec(line);
+  if (!m) return [];
+  const clock = m[5].replace(',', '.').split(':').reduce((t, part) => t * 60 + Number(part), 0);
+  const cpuMs = Math.round((Number(m[4] ?? 0) * 86400 + clock) * 1000);
+  return Number.isFinite(cpuMs) ? [{pid: Number(m[1]), ppid: Number(m[2]), cpuMs, rssBytes: Number(m[3]) * 1024}] : [];
+});
+
+/** Win32_Process as CSV. Processor times are in 100 ns, the working set in bytes; columns are found by name. */
+export const parseCimCsv = (text) => {
+  const [head = '', ...lines] = String(text).replace(/^\uFEFF/, '').split(/\r?\n/);
+  const cells = (line) => line.split(',').map((c) => c.replace(/^"|"$/g, ''));
+  const names = cells(head);
+  const at = ['ProcessId', 'ParentProcessId', 'KernelModeTime', 'UserModeTime', 'WorkingSetSize'].map((n) => names.indexOf(n));
+  if (at.includes(-1)) return [];
+  return lines.filter(Boolean).flatMap((line) => {
+    const c = cells(line);
+    const [pid, ppid, kernel, user, rss] = at.map((i) => Number(c[i] || 0));
+    return Number.isInteger(pid) && pid > 0 ? [{pid, ppid, cpuMs: (kernel + user) / 10000, rssBytes: rss}] : [];
+  });
+};
+
+/** Every process below `root`, leaving out `skip` and what it started. */
+export const descendants = (rows, root, skip) => {
+  const under = new Map();
+  for (const row of rows) under.set(row.ppid, [...(under.get(row.ppid) ?? []), row]);
+  const found = [], seen = new Set([root, skip]), queue = [root];
+  while (queue.length) {
+    for (const row of under.get(queue.pop()) ?? []) {
+      if (seen.has(row.pid)) continue;
+      seen.add(row.pid);
+      found.push(row);
+      queue.push(row.pid);
+    }
+  }
+  return found;
+};
+
+const run = (command, args, {signal, timeoutMs = 10_000} = {}) => new Promise((resolve, reject) => {
+  const child = execFile(command, args, {timeout: timeoutMs, maxBuffer: 16 * 2 ** 20, windowsHide: true, signal, env: {...process.env, LC_ALL: 'C'}},
+    (error, stdout) => (error ? reject(error) : resolve({stdout, pid: child.pid})));
+});
+
+const CIM = 'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,KernelModeTime,UserModeTime,WorkingSetSize | ConvertTo-Csv -NoTypeInformation';
+
+/** How this system lists its processes, or null where none of the three applies. */
+export const processSource = (platform = process.platform, {exec = run, list = () => readdirSync('/proc'), read = (pid) => readFileSync(`/proc/${pid}/stat`, 'utf8')} = {}) => {
+  if (platform === 'linux') {
+    return {name: 'proc', intervalMs: 500, rows: async () => ({rows: list().filter((n) => /^\d+$/.test(n)).flatMap((pid) => {
+      try { return parseProcStat(read(pid)) ?? []; } catch { return []; } // gone between the two reads
+    })})};
+  }
+  const [name, command, args, parse, intervalMs] = platform === 'darwin' ? ['ps', '/bin/ps', ['-A', '-o', 'pid=,ppid=,rss=,time='], parsePs, 1000]
+    : platform === 'win32' ? ['powershell-cim', 'powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', CIM], parseCimCsv, 3000] : [];
+  if (!name) return null;
+  return {name, intervalMs, rows: async (options) => { const {stdout, pid} = await exec(command, args, options); return {rows: parse(stdout), skip: pid}; }};
+};
+
+/**
+ * Samples this process's children until stop(). Never throws and gives up after three failures in a row.
+ * Processor time counts from the first sample and misses what a process used after it was last seen, so it is a
+ * lower bound; memory is the largest sum of resident sets seen at once (shared pages counted in each).
+ */
+export const treeMeter = ({source = processSource(), root = process.pid, intervalMs = source?.intervalMs} = {}) => {
+  const seen = new Map(), control = new AbortController();
+  let samples = 0, failures = 0, peak = 0, spent = 0, timer, pending, stopped = !source;
+
+  const take = async () => {
+    try {
+      const {rows, skip} = await source.rows({signal: control.signal});
+      if (!rows.length) throw new Error('no processes listed');
+      const tree = descendants(rows, root, skip);
+      for (const {pid, cpuMs} of tree) {
+        const known = seen.get(pid);
+        // A time that went back means the number now belongs to another process.
+        if (known && cpuMs < known.last) spent += known.last - known.base;
+        seen.set(pid, {base: known ? (cpuMs < known.last ? 0 : known.base) : samples ? 0 : cpuMs, last: cpuMs});
+      }
+      peak = Math.max(peak, tree.reduce((n, p) => n + p.rssBytes, 0));
+      samples++;
+      failures = 0;
+    } catch {
+      if (++failures >= 3) stopped = true;
+    }
+  };
+  /** One sample now; waits for one already under way. */
+  const sample = () => (stopped ? Promise.resolve() : (pending ??= take().finally(() => { pending = undefined; })));
+  const schedule = () => {
+    if (stopped) return;
+    timer = setTimeout(() => sample().then(schedule), intervalMs);
+    timer.unref?.();
+  };
+  sample().then(schedule);
+
+  return {
+    sample,
+    stop() {
+      stopped = true;
+      clearTimeout(timer);
+      control.abort();
+      const cpu = [...seen.values()].reduce((n, p) => n + p.last - p.base, spent);
+      return samples ? {childCpuMs: Math.round(cpu), childPeakRssBytes: peak, childSource: source.name, childSamples: samples}
+        : {childCpuMs: null, childPeakRssBytes: null, childSource: null, childSamples: 0};
+    },
+  };
+};
+
+/** The meter's figures with the tree samples; on Linux the kernel's total for exited children is kept when larger. */
+export const withTree = (used, tree) => {
+  const exact = used.childCpuMs, sampled = tree.childCpuMs;
+  const fromKernel = exact !== null && (sampled === null || exact >= sampled);
+  return {...used, ...tree, childCpuMs: fromKernel ? exact : sampled, childCpuSource: fromKernel ? '/proc/self/stat' : tree.childSource};
 };

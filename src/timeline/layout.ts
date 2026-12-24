@@ -129,6 +129,16 @@ export const fitText = (text: string, rect: {w: number; h: number}, max: number,
 
 export const captionChars = (format: Format, size: Size, scale = 1) => Math.floor((captionBand(format, size, scale).w * size.width - 60) / (captionSize(format, scale) * CHAR));
 
+/** Characters a caption line holds with these settings; capitals are wider, so fewer of them fit. */
+export const captionLine = (format: Format, size: Size, settings: {size?: number; uppercase?: boolean} = {}) =>
+  Math.floor(captionChars(format, size, captionScale(settings.size)) * (settings.uppercase ? 0.85 : 1));
+
+/** Whether text at `size` (by default the smallest fitText chooses) is wider or taller than its rectangle. */
+export const textOverflows = (text: string, rect: {w: number; h: number}, size = 20, lineHeight = 1.18) => {
+  const perLine = Math.floor(rect.w / (size * CHAR));
+  return textUnits(text).some((u) => textWidth(u.text) > perLine) || lineCount(text, perLine) * size * lineHeight > rect.h;
+};
+
 /** Splits long cues so each fits two lines, sharing the time by length. */
 export const wrapCues = (cues: Cue[], perLine: number): Cue[] => cues.flatMap((cue) => {
   const parts: string[] = [];

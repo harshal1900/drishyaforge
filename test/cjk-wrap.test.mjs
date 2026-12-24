@@ -7,6 +7,7 @@ import {splitNarration} from '../engine/narration-edit.mjs';
 import {emptyDocument} from '../engine/schema.mjs';
 import {breakLines, joinText, textUnits, textWidth} from '../engine/text-break.mjs';
 import {captionCues, toSrt} from '../engine/timing.mjs';
+import {layerFrames} from '../src/timeline/boxes.ts';
 import {cutWord} from '../src/timeline/direction.ts';
 import {breakStyle, captionText, fitText, wrapCues} from '../src/timeline/layout.ts';
 import {words} from '../src/timeline/motion.ts';
@@ -82,4 +83,17 @@ test('narration and timing files without spaces are divided at words', () => {
   const timed = parseTimings('WEBVTT\n\n00:00.000 --> 00:02.000\n我们学习中文\n');
   assert.ok(timed.length > 1 && timed.every((w) => w.approximate));
   assert.equal(alignWords('我们学习中文', timed).coverage, 1);
+});
+
+test('the layout check reports the caption as drawn, overflowing text and graphics past the edges', () => {
+  const doc = {...emptyDocument(), assets: [], timeline: {fps: 30, scenes: [{id: 's', duration: 4, narration: [{id: 'n', text: japanese, seconds: 4}], layers: [
+    {id: 'fits', type: 'title', text: '見出し'},
+    {id: 'big', type: 'text', text: japanese, style: {size: 200}},
+    {id: 'wide', type: 'title', text: 'Wide', scale: 6},
+  ]}]}};
+  const view = layerFrames(doc, {format: 'vertical', time: 2, size: {width: 1080, height: 1920}});
+  assert.ok(view.caption.lines.length <= 2 && view.caption.lines.join('') === view.caption.text);
+  const by = Object.fromEntries(view.layers.map((l) => [l.layerId, l]));
+  assert.deepEqual([by.fits.textOverflow, by.fits.outsideSafe, by.big.textOverflow], [false, false, true]);
+  assert.deepEqual([by.wide.outsideSafe, by.wide.coversCaption], [true, true]);
 });

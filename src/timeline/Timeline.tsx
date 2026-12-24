@@ -14,7 +14,7 @@ import {BRAND_FONT, family, fontFamily, palette, pick} from './brand';
 import {blendMode} from './effects';
 import {LayerView} from './Layers';
 import {textDirection} from './direction';
-import {breakStyle, captionBand, captionChars, captionScale, captionSize, captionText, toPixels, wrapCues} from './layout';
+import {breakStyle, captionBand, captionLine, captionScale, captionSize, captionText, toPixels, wrapCues} from './layout';
 import {transitionStyle} from './motion';
 import {crossfadeInto, cuesFor, sceneFrames, totalFrames} from './plan';
 import {fileSrc} from './source';
@@ -150,8 +150,7 @@ const Captions = ({cues, format, fps, settings = {}, colors}: {cues: Cue[]; form
   const scale = captionScale(settings.size);
   const align = settings.align ?? 'center';
   const plain = settings.background === 'none';
-  // Capitals are wider, so fewer of them fit a line.
-  const perLine = Math.floor(captionChars(format, {width, height}, scale) * (settings.uppercase ? 0.85 : 1));
+  const perLine = captionLine(format, {width, height}, settings);
   const cue = wrapCues(cues, perLine).find((c) => t >= c.start && t < c.end);
   if (!cue) return null;
   const band = toPixels(captionBand(format, {width, height}, scale, settings.position), {width, height});
