@@ -19,7 +19,7 @@ test('a split keeps every word, with or without start times', () => {
   assert.equal(second[0].at, 0.1);
 });
 
-test('a recording is never cut in two', () => {
+test('a recording without word timings is never cut in two', () => {
   const lines = [{id: 'a', text: 'hello', assetId: 'x', seconds: 2}, {id: 'b', text: 'there', assetId: 'y', seconds: 1}];
   assert.throws(() => splitNarration(lines, 4, 1), code);
   assert.throws(() => trimNarration(lines, 4, 0, 2.5), code);

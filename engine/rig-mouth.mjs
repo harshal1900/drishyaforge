@@ -51,7 +51,8 @@ export const sceneMouthCues = (scene, timings = {}) => {
     // Where the line's length is measured, nothing is shaped past its end.
     const limit = line.seconds === undefined ? scene.duration : Math.min(scene.duration, end);
     for (const {viseme, start: from, end: to, approximate: guessed} of phones.length ? fromPhones(phones) : fromWords(words)) {
-      const cue = {start: round(start + from), end: round(Math.min(limit, start + to)), viseme, speakerId, approximate: guessed};
+      // Timings count from the start of the file; a line that plays part of it starts at `in`.
+      const cue = {start: round(Math.max(start, start + from - (line.in ?? 0))), end: round(Math.min(limit, start + to - (line.in ?? 0))), viseme, speakerId, approximate: guessed};
       if (cue.end > cue.start) found.push(cue);
     }
   }

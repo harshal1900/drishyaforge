@@ -31,7 +31,15 @@ export const Soundtrack = ({doc, files, stem}: {doc: Doc; files: Record<string, 
         );
       })}
       {wanted('narration') && narrationTimes(doc).filter((n) => n.line.assetId && !isSilent(n.line)).map((n) => (
-        <Sequence key={n.line.id} from={frames(n.start)}><Audio src={src(n.line.assetId!)} volume={n.line.volume ?? 1} /></Sequence>
+        n.line.in === undefined && n.line.out === undefined
+          ? <Sequence key={n.line.id} from={frames(n.start)}><Audio src={src(n.line.assetId!)} volume={n.line.volume ?? 1} /></Sequence>
+          // Part of a recording: trimmed to it, with the cut edges softened.
+          : (
+            <Sequence key={n.line.id} from={frames(n.start)} durationInFrames={Math.max(1, frames(n.end - n.start))}>
+              <Audio src={src(n.line.assetId!)} trimBefore={frames(n.line.in ?? 0)}
+                volume={(f) => (n.line.volume ?? 1) * ((n.line.in && f === 0) || (n.line.out !== undefined && f >= frames(n.end - n.start) - 1) ? 0.5 : 1)} />
+            </Sequence>
+          )
       ))}
       {(['music', 'sfx'] as const).filter(wanted).flatMap((track) => (doc.audio[track] ?? []).map((item) => {
         const from = frames(item.start ?? 0);

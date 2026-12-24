@@ -298,6 +298,13 @@ export const validateDocument = (doc) => {
       optionalNum(n?.volume, `${p}.volume`, 0, 2);
       need(n?.muted === undefined || typeof n.muted === 'boolean', `${p}.muted`, 'must be true or false');
       if (n?.assetId) assetOf(n.assetId, ['audio'], `${p}.assetId`);
+      // `in` and `out` are seconds of the recording, for a line that plays part of it.
+      if (n?.in !== undefined || n?.out !== undefined) {
+        optionalNum(n.in, `${p}.in`, 0, 86400);
+        optionalNum(n.out, `${p}.out`, 0, 86400);
+        need(n.out === undefined || n.out > (n.in ?? 0), `${p}.out`, 'must be after in');
+        need(!!n.assetId && Number.isFinite(n.seconds) && n.seconds > 0, `${p}.seconds`, 'a line that plays part of a recording needs its assetId and seconds');
+      }
     }
   }
   // Speeds and times reach the mixer as numbers; a speed of 0 would never finish being split into tempo steps.

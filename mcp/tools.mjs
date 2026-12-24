@@ -237,7 +237,7 @@ export const TOOLS = [
   tool('framing_propose', 'Reframe a video layer around a subject (subjects: [{t, box}]) or steady it (motion: [{t, dx, dy}], or analyse: true with a full local ffmpeg). Times are source seconds, boxes and shifts fractions of the frame. Applies nothing.',
     {projectId: id, sceneId: id, layerId: id, subjects: z.array(z.looseObject({})).max(20000).optional(), motion: z.array(z.looseObject({})).max(100000).optional(), analyse: z.boolean().optional(), smoothing: z.number().min(0).max(10).optional()},
     ({projectId, ...input}, {engine}) => engine.proposeFraming(projectId, input), read),
-  tool('timemap_get', 'Where the stretches of a source clip land on the edited timeline.', {projectId: id, assetId: id},
+  tool('timemap_get', 'Where the stretches of a source clip, or of a narration recording, land on the edited timeline.', {projectId: id, assetId: id},
     ({projectId, assetId}, {engine}) => engine.getSourceTimeMap(projectId, assetId), read),
 
   tool('transcript_propose', 'Turn SRT, VTT or JSON word timings the person supplied into a transcript operation. Applies nothing.',

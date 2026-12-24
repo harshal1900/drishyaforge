@@ -83,7 +83,8 @@ const FLAP = [0.15, 0.6, 0.35, 0.75, 0.1, 0.5, 0.8, 0.25];
  */
 export const legacyScene = (spec, spoken, fps, frames, id) => {
   const lines = spoken.map(({line, start, end}, i) => {
-    const take = spec.takes?.[i]?.say === line.text ? spec.takes[i] : undefined;
+    // Stored pieces and levels time the whole take, so they do not fit part of a recording.
+    const take = spec.takes?.[i]?.say === line.text && line.in === undefined && line.out === undefined ? spec.takes[i] : undefined;
     const seconds = Math.max(0.1, end - start);
     const scale = take ? seconds / take.seconds : 1;
     return {

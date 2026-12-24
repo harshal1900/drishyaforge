@@ -88,6 +88,8 @@ export const alignTake = async ({projectDir, doc, lineId, env = process.env, run
   const line = doc.timeline.scenes.flatMap((s) => s.narration ?? []).find((n) => n.id === lineId);
   if (!line) throw new EngineError('NOT_FOUND', 'no such narration line');
   if (!line.assetId) throw new EngineError('BAD_REQUEST', `line "${lineId}" has no recording to align`);
+  // Aligning half a line against the whole file would replace the word timings of its other half.
+  if (line.in !== undefined || line.out !== undefined) throw new EngineError('BAD_REQUEST', `line "${lineId}" plays part of its recording; its word times are already in the recording's transcript`);
   const language = baseLanguage(line.language ?? doc.brief.language);
   const asset = assetOf(doc, line.assetId);
   const aligned = await withWav({projectDir, asset, rate: 16000, ffmpeg, signal}, (wav) => aligner.align(wav, line.text, {language, seconds: line.seconds ?? asset.duration, signal}));

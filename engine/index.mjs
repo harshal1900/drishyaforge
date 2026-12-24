@@ -150,6 +150,12 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
     const made = {};
     for (const scene of doc.timeline.scenes) for (const line of scene.narration ?? []) {
       if (Object.hasOwn(supplied, line.id) || !line.assetId || !(line.speakerId ?? scene.speakerId)) continue;
+      if (line.in !== undefined || line.out !== undefined) {
+        // A divided line was cut on the transcript of its recording, which still times both halves.
+        const words = (await import('./narration-edit.mjs')).playedWords(doc.transcripts?.[line.assetId], line);
+        if (words.length) made[line.id] = words;
+        continue;
+      }
       made[line.id] = await aligner.align(sourcePath(projectDir(id), assetOf(doc, line.assetId)), line.text, {language: line.language ?? doc.brief.language ?? 'en', seconds: line.seconds});
     }
     return made;
@@ -405,7 +411,10 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       const line = doc.timeline.scenes.flatMap((s) => s.narration ?? []).find((n) => n.id === lineId);
       if (!line) throw new EngineError('NOT_FOUND', 'no such narration line');
       const {alignWords} = await import('./audio/word-timings.mjs');
-      return {revision, lineId, ...alignWords(line.text, await wordsOf(timings), {seconds: line.seconds})};
+      let words = await wordsOf(timings);
+      // Timings count from the start of the file; only those of the part this line plays belong to it.
+      if (line.in !== undefined || line.out !== undefined) words = (await import('./narration-edit.mjs')).playedWords({segments: [{words}]}, line);
+      return {revision, lineId, ...alignWords(line.text, words, {seconds: line.out ?? (line.seconds === undefined ? undefined : (line.in ?? 0) + line.seconds)})};
     },
     // Listening to the project's own sound on this computer. Each proposes; nothing is saved until applied.
     detectBeats: (id, assetId, {minBpm, maxBpm, signal} = {}) => onHead(id, (doc) => findBeats({projectDir: projectDir(id), doc, assetId, minBpm, maxBpm, signal, ffmpeg: deps.ffmpeg})),

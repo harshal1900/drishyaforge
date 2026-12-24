@@ -1,6 +1,6 @@
 // Every change to a project is a list of these small operations, so a proposal can be shown before it is
 // applied, and a person, an agent and an application edit in exactly the same way. Source files are never touched.
-import {cutNarration, splitNarration, trimNarration} from './narration-edit.mjs';
+import {cutNarration, freshenTake, splitNarration, trimNarration} from './narration-edit.mjs';
 import {isRamped, shiftRamp, sourceSeconds} from './ramp.mjs';
 import {assertValid, EngineError, FORMATS} from './schema.mjs';
 import {STYLED_LAYER_TYPES} from './style.mjs';
@@ -78,6 +78,12 @@ const sliceLayers = (layers, sceneSeconds, lo, hi) => (layers ?? []).flatMap((la
   return [out];
 });
 
+/** Mouth cues are in scene time, like the lines they were made from. */
+const sliceMouth = (scene, lo, hi) => {
+  if (!scene.mouthCues) return;
+  scene.mouthCues = scene.mouthCues.map((c) => ({...c, start: round(Math.max(c.start, lo) - lo), end: round(Math.min(c.end, hi) - lo)})).filter((c) => c.end > c.start);
+};
+
 /** A legacy layer's timing counts lines from the start of its scene, so its scene keeps its start. */
 const keepsStart = (scene) => { if ((scene.layers ?? []).some((l) => l.type === 'legacy')) fail(`scene "${scene.id}" is drawn by a legacy template and cannot be cut at its start or split; shorten its end or edit its lines`); };
 
@@ -94,7 +100,9 @@ const split = (doc, sceneId, at, newId) => {
   second.duration = round(whole - at);
   second.layers = sliceLayers(scene.layers, whole, at, whole).map((l) => ({...l, id: `${l.id}-${second.id}`.slice(0, 64)}));
   scene.layers = sliceLayers(scene.layers, whole, 0, at);
-  const lines = splitNarration(scene.narration, whole, at, {newId: (id) => `${id}-${second.id}`.slice(0, 64)});
+  const lines = splitNarration(scene.narration, whole, at, {newId: (id) => `${id}-${second.id}`.slice(0, 64), assets: doc.assets, transcripts: doc.transcripts});
+  sliceMouth(second, at, whole);
+  sliceMouth(scene, 0, at);
   scene.narration = lines.first;
   second.narration = lines.second;
   doc.timeline.scenes.splice(index + 1, 0, second);
@@ -151,7 +159,8 @@ const trim = (doc, {sceneId, from = 0, to, allowRemoval = false}) => {
   const end = to ?? whole;
   if (!(Number.isFinite(from) && Number.isFinite(end) && from >= 0 && end <= whole + 0.001 && end - from >= 0.1)) fail(`trim needs 0 <= from < to <= ${whole}`);
   if (from > 0) keepsStart(scene);
-  scene.narration = trimNarration(scene.narration, whole, from, end, {allowRemoval: allowRemoval === true}).lines;
+  scene.narration = trimNarration(scene.narration, whole, from, end, {allowRemoval: allowRemoval === true, assets: doc.assets, transcripts: doc.transcripts}).lines;
+  sliceMouth(scene, from, end);
   scene.layers = sliceLayers(scene.layers, whole, from, end);
   scene.duration = round(end - from);
 };
@@ -195,7 +204,9 @@ const cutRanges = (doc, {sceneId, layerId, ranges}) => {
     }).filter(Boolean);
     return piece;
   });
-  const narration = cutNarration(scene.narration, scene.duration, scenes.map((s) => s.duration));
+  const narration = cutNarration(scene.narration, scene.duration, scenes.map((s) => s.duration), {assets: doc.assets, transcripts: doc.transcripts});
+  let cutAt = 0;
+  for (const piece of scenes) sliceMouth(piece, cutAt, (cutAt = round(cutAt + piece.duration)));
   for (const [i, piece] of scenes.entries()) piece.narration = narration[i];
   doc.timeline.scenes.splice(index, 1, ...scenes);
 };
@@ -272,10 +283,17 @@ export const OPERATIONS = {
     const [layer] = layers.splice(itemAt(layers, layerId, 'layer'), 1);
     insert(layers, layer, index);
   },
-  setNarration: (doc, {sceneId, lines}) => { sceneAt(doc, sceneId).scene.narration = structuredClone(lines ?? []); },
+  setNarration: (doc, {sceneId, lines}) => {
+    const {scene} = sceneAt(doc, sceneId);
+    const old = new Map((scene.narration ?? []).map((n) => [n.id, n]));
+    scene.narration = structuredClone(lines ?? []).map((n) => freshenTake(old.get(n.id), n));
+  },
   updateNarration: (doc, {sceneId, lineId, changes}) => {
     const {narration = []} = sceneAt(doc, sceneId).scene;
-    patch(narration[itemAt(narration, lineId, 'narration line')], changes);
+    const line = narration[itemAt(narration, lineId, 'narration line')];
+    const old = {...line};
+    patch(line, changes);
+    freshenTake(old, line);
   },
   addAudio: (doc, {track, item}) => {
     if (!['music', 'sfx'].includes(track)) fail('track must be music or sfx');

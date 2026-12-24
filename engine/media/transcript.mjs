@@ -47,7 +47,8 @@ const toWord = (w) => {
   const text = clean(w?.text ?? w?.word), start = Number(w?.start), end = Number(w?.end);
   if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end < start) throw bad('every word needs text, start and end in seconds');
   const confidence = w?.confidence ?? w?.probability ?? w?.score;
-  return {text, start, end, ...(Number.isFinite(confidence) && confidence >= 0 && confidence <= 1 ? {confidence} : {})};
+  // A guessed time stays marked, so a recording is never cut on it.
+  return {text, start, end, ...(Number.isFinite(confidence) && confidence >= 0 && confidence <= 1 ? {confidence} : {}), ...(w?.approximate === true ? {approximate: true} : {})};
 };
 
 /** Accepts [{word|text,start,end}], {words:[…]} or {segments:[{start,end,text,words?}]}. */

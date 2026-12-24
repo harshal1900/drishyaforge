@@ -10,6 +10,8 @@ import {captionCues, sceneTimes, totalSeconds} from '../timing.mjs';
 
 // The same ramps as the episode renderer's 10 and 14 frames at 30 fps.
 const ATTACK = 0.33, RELEASE = 0.47;
+// Long enough to hide the click where a recording was cut, short enough not to soften a word.
+export const CUT_FADE = 0.015;
 const round = (t) => Math.round(t * 1000) / 1000;
 
 const merge = (spans, bridge = ATTACK + RELEASE) => {
@@ -45,7 +47,7 @@ export const planMix = (doc, {rules = mixRules(doc)} = {}) => {
       // The composition let a recording play past its scene.
       const span = [round(at), round(Math.min(composition ? duration : end, at + length))];
       narrated.push(span);
-      tracks.push({kind: 'narration', id: line.id, assetId: line.assetId ?? null, start: span[0], end: span[1], in: 0, gainDb: round(20 * Math.log10(line.volume ?? 1)), fadeIn: 0, fadeOut: 0, loop: false, duck: false});
+      tracks.push({kind: 'narration', id: line.id, assetId: line.assetId ?? null, start: span[0], end: span[1], in: line.in ?? 0, gainDb: round(20 * Math.log10(line.volume ?? 1)), fadeIn: line.in ? CUT_FADE : 0, fadeOut: line.out === undefined ? 0 : CUT_FADE, loop: false, duck: false});
     }
   }
 

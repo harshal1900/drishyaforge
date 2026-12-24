@@ -37,9 +37,25 @@ export const sourceSpans = (doc, assetId) =>
 export const editedAt = (span, t) => span.start + (span.ramp ? timeAtSource(span, t - span.from) : (t - span.from) / span.speed);
 
 /** Every playing stretch of a source on the edited timeline, in edited order: the source-to-edited time map. */
-export const sourceTimeMap = (doc, assetId) =>
-  sourceSpans(doc, assetId).map((s) => ({sceneId: s.sceneId, layerId: s.layerId, sourceFrom: s.from, sourceTo: s.to,
-    start: s.start, end: round(editedAt(s, s.to)), speed: s.speed, ...(s.ramp ? {ramp: s.ramp} : {}), muted: s.muted}));
+export const sourceTimeMap = (doc, assetId) => [
+  ...sourceSpans(doc, assetId).map((s) => ({sceneId: s.sceneId, layerId: s.layerId, sourceFrom: s.from, sourceTo: s.to,
+    start: s.start, end: round(editedAt(s, s.to)), speed: s.speed, ...(s.ramp ? {ramp: s.ramp} : {}), muted: s.muted})),
+  ...recordingSpans(doc, assetId),
+];
+
+/** The stretches of a recording that narration lines play, placed like their captions. */
+const recordingSpans = (doc, assetId) => sceneTimes(doc).flatMap(({scene, start}) => {
+  let next = start;
+  return (scene.narration ?? []).flatMap((line) => {
+    const at = line.at !== undefined ? start + line.at : next;
+    const known = line.seconds ?? doc.assets?.find((a) => a.id === line.assetId)?.duration;
+    const length = known ?? Math.max(1, line.text.length / 15);
+    next = at + length + (line.pauseAfter ?? 0);
+    if (line.assetId !== assetId || known === undefined) return [];
+    const from = line.in ?? 0;
+    return [{sceneId: scene.id, lineId: line.id, sourceFrom: from, sourceTo: round(from + length), start: round(at), end: round(at + length), speed: 1, muted: !!line.muted || line.volume === 0}];
+  });
+});
 
 /** Every edited time at which source second `t` plays; empty when the edit removed it. */
 export const toEditedTimes = (doc, assetId, t) =>
