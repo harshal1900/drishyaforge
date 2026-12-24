@@ -8,6 +8,14 @@ on:
 permissions: {contents: read}
 
 jobs:
+  oldest-node: # an installed copy relies on Node's own type stripping, so the oldest supported version is tried too
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22.18.0}
+      - run: node test/install-smoke.mjs
   lightweight:
     strategy:
       fail-fast: false

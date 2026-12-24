@@ -3,7 +3,7 @@
 // The compositions are compiled, and nothing is rendered: no browser, picture or sound.
 import assert from 'node:assert/strict';
 import {execFileSync, execSync, spawn} from 'node:child_process';
-import {cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync} from 'node:fs';
+import {cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -23,7 +23,7 @@ const step = (name) => console.log(`- ${name}`);
 try {
   step('pack and install');
   const [{filename}] = JSON.parse(npm(`pack --json --pack-destination "${dir}"`, repo));
-  execSync(`node -e "require('node:fs').mkdirSync('project')"`, {cwd: dir});
+  mkdirSync(project);
   writeFileSync(path.join(project, 'package.json'), '{"name": "consumer", "private": true, "type": "module"}\n');
   npm(`install --no-audit --no-fund --prefer-offline "${path.join(dir, filename)}"`, project);
   const installed = path.join(project, 'node_modules', 'drishyaforge');
