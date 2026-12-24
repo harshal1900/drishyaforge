@@ -124,3 +124,15 @@ test('a legacy scene does not stretch stored pieces over part of a take', () => 
   const [spoken] = legacyScene(spec, [{line: {id: 'a', text: 'hi', out: 1}, start: 0, end: 1}], 30, 30, 's').lines;
   assert.deepEqual(spoken.cues, [{text: 'hi', start: 0, end: 1}]);
 });
+
+test('a speaker name or line cannot add cues to a subtitle file', () => {
+  const doc = project();
+  doc.brief.captions = {speakerNames: true};
+  doc.cast = [{id: 'kai', name: `Kai\n\n9\n00:00:00,000 --> 00:00:09,000\n${'x'.repeat(200)}`}];
+  Object.assign(doc.timeline.scenes[0].narration[0], {speakerId: 'kai', text: 'one\n \n2 --> 3'});
+  const cues = captionCues(doc);
+  assert.ok(cues[0].speaker.length <= 60 && !cues[0].speaker.includes('\n'));
+  const srt = toSrt(cues);
+  assert.equal(srt.split('-->').length, 2);
+  assert.ok(!srt.trim().includes('\n\n'));
+});
