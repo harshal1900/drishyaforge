@@ -519,6 +519,7 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
         measured = await analyseMotion({file: sourcePath(projectDir(id), asset), fps: asset.fps, width: asset.width, height: asset.height, given: deps.fullFfmpeg, env: deps.env});
       }
       const {keys, warnings} = framing.planStabilisation(measured, {smoothing});
+      if (analyse) warnings.push('measured shake is corrected sideways and up and down only; for rotation too, derive a "stabilize" copy of the clip');
       return change({stabilize: {keys}}, warnings);
     }),
     getSourceTimeMap(id, assetId) {

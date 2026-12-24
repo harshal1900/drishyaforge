@@ -313,7 +313,7 @@ export const TOOLS = [
       const {waveform} = await import('../engine/media/waveform.mjs');
       return waveform({projectDir: engine.projectDir(projectId), asset, buckets, signal});
     }, read),
-  tool('asset_derive', 'Make a new working copy of an asset with local media tools; the types are listed by capabilities or the error. The original is kept.',
+  tool('asset_derive', 'Make a new working copy of an asset with local media tools (cleanup, normalize, extract-audio, proxy, lut with options {cube, strength}, stabilize with options {shakiness, smoothing}). The original is kept.',
     {projectId: id, assetId: id, type: z.string().min(1).max(40), options: z.looseObject({}).optional()},
     async ({projectId, assetId, type, options}, {engine, load, signal}) => {
       await need(load, 'media');
