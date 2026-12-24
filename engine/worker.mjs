@@ -40,7 +40,7 @@ export const runJob = async (projectDir, id, {render, env = process.env} = {}) =
       ...(localVoiceOnly ? {localVoiceOnly} : {}),
       // A resumed job keeps the key of the job it continues, so a per-job spending cap is not reset by resuming.
       spendScope: {project: job.projectId, job: job.spendKey ?? id},
-      projectDir, doc: record.doc, revision: job.revision, formats: job.formats, quality: job.quality, outDir,
+      projectDir, doc: record.doc, jobId: id, revision: job.revision, formats: job.formats, quality: job.quality, outDir,
       signal: controller.signal, ...(job.timeoutMs ? {timeoutMs: job.timeoutMs} : {}),
       onCheckpoint: ({done, total, ...segment}) => updateJob(projectDir, id, (now) => ({checkpoint: {done, total, segments: [...(now.checkpoint?.segments ?? []), segment]}})),
       // A cancellation whose signal never arrived is still noticed in the record.

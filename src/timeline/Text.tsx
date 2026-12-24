@@ -1,8 +1,9 @@
 // Drawn layers: type, cards, diagrams, particles and characters. Each fills the rectangle it is given.
 import {AbsoluteFill, Img} from 'remotion';
 import {pick, type Palette} from './brand';
+import {hasUnspaced, joinText} from '../../engine/text-break.mjs';
 import {cutWord, flexSide, textDirection} from './direction';
-import {fitText} from './layout';
+import {breakStyle, fitText} from './layout';
 import {ease, particles, wordProgress, words} from './motion';
 import {fileSrc} from './source';
 import type {Box, Layer} from './types';
@@ -26,17 +27,17 @@ const aligned = (layer: Layer): React.CSSProperties => (layer.style?.align ? {al
 const Marked = ({layer, colors, reveal}: {layer: Layer; colors: Palette; reveal: number}) => {
   const list = words(layer.text ?? '', layer.highlight);
   const byWord = layer.enter?.type === 'wordByWord';
-  const total = list.reduce((n, w) => n + w.word.length + 1, 0);
+  const total = list.reduce((n, w) => n + w.word.length + (w.space ? 1 : 0), 0);
   let used = 0;
   return (
     <>
-      {list.map(({word, highlighted}, i) => {
+      {list.map(({word, highlighted, space}, i) => {
         const chars = byWord ? (reveal * list.length > i ? word.length : 0) : Math.max(0, Math.min(word.length, Math.round(reveal * total) - used));
         const [shown, rest] = cutWord(word, chars);
-        used += word.length + 1;
+        used += word.length + (space ? 1 : 0);
         return (
           <span key={i} style={{color: highlighted ? colors.secondary : undefined}}>
-            {shown}<span style={{visibility: 'hidden'}}>{rest}</span>{' '}
+            {shown}<span style={{visibility: 'hidden'}}>{rest}</span>{space ? ' ' : ''}
           </span>
         );
       })}
@@ -61,13 +62,15 @@ const Kinetic = ({layer, rect, colors, t, length, creator}: DrawnProps) => {
   const s = styled(layer, colors, fitText(layer.text ?? '', rect, creator ? 150 : 100), 800, colors.text);
   const size = s.size;
   const direction = textDirection(layer.text);
+  // Without spaces between words the gap goes only where the text has one.
+  const gap = hasUnspaced(layer.text) ? 0 : size * 0.28;
   return (
     <div style={{...centre, width: '100%', height: '100%', ...aligned(layer)}}>
-      <div style={{display: 'flex', direction, flexWrap: 'wrap', justifyContent: flexSide(layer.style?.align ?? 'center', direction), columnGap: size * 0.28, fontSize: size, fontWeight: s.weight, lineHeight: 1.14, textShadow: shadow, textTransform: creator ? 'uppercase' : undefined}}>
-        {list.map(({word, highlighted}, i) => {
+      <div style={{display: 'flex', direction, flexWrap: 'wrap', justifyContent: flexSide(layer.style?.align ?? 'center', direction), columnGap: gap, fontSize: size, fontWeight: s.weight, lineHeight: 1.14, textShadow: shadow, textTransform: creator ? 'uppercase' : undefined}}>
+        {list.map(({word, highlighted, space}, i) => {
           const p = wordProgress(i, list.length, t, length);
           return (
-            <span key={i} style={{display: 'inline-block', opacity: Math.min(1, Math.max(0, p * 2)), transform: `translateY(${(1 - p) * size * 0.4}px) scale(${highlighted && creator ? 1.08 : 1})`, color: highlighted ? colors.secondary : s.color}}>{word}</span>
+            <span key={i} style={{display: 'inline-block', marginRight: !gap && space ? size * 0.28 : undefined, opacity: Math.min(1, Math.max(0, p * 2)), transform: `translateY(${(1 - p) * size * 0.4}px) scale(${highlighted && creator ? 1.08 : 1})`, color: highlighted ? colors.secondary : s.color}}>{word}</span>
           );
         })}
       </div>
@@ -92,7 +95,7 @@ const LowerThird = ({layer, rect, colors}: DrawnProps) => {
       <div style={{width: 10, background: colors.primary}} />
       <div style={{flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '0 22px', background: `linear-gradient(${direction === 'rtl' ? 270 : 90}deg, rgba(3,6,14,0.9), rgba(3,6,14,0.55))`}}>
         <div style={{fontSize: size, fontWeight: s.weight, color: s.color}}>{name}</div>
-        {rest.length > 0 && <div style={{fontSize: size * 0.6, color: colors.secondary}}>{rest.join(' ')}</div>}
+        {rest.length > 0 && <div style={{fontSize: size * 0.6, color: colors.secondary}}>{joinText(rest)}</div>}
       </div>
     </div>
   );
@@ -149,7 +152,13 @@ const Particles = ({layer, rect, colors, t}: DrawnProps) => (
   </AbsoluteFill>
 );
 
+/** Line-breaking rules are inherited, so one box around a layer covers all of its text. */
 export const Drawn = (p: DrawnProps) => {
+  const rules = breakStyle([p.layer.text, ...(Array.isArray(p.layer.items) ? p.layer.items : []), p.brand.name, p.brand.tagline, p.brand.cta].join(' '));
+  return Object.keys(rules).length ? <div style={{display: 'contents', ...rules}}><Kind {...p} /></div> : <Kind {...p} />;
+};
+
+const Kind = (p: DrawnProps) => {
   switch (p.layer.type) {
     case 'color': return <AbsoluteFill style={{background: pick(p.layer.color, p.colors, p.colors.background)}} />;
     case 'title': return <Words {...p} max={p.creator ? 130 : 104} weight={800} />;

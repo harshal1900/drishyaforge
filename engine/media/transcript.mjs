@@ -1,6 +1,7 @@
 // Imports subtitle and word-timing files as a setTranscript operation, in source time. The text is data: it is
 // stripped of markup and control characters and never read as instructions.
 import {EngineError} from '../schema.mjs';
+import {joinText} from '../text-break.mjs';
 
 const MAX_CHARS = 5_000_000, MAX_WORDS = 100_000;
 const bad = (message) => new EngineError('BAD_TRANSCRIPT', message);
@@ -21,7 +22,7 @@ export const parseSubtitles = (text) =>
     const [from, to] = lines[at].split('-->');
     const start = seconds(from), end = seconds(to.trim().split(/\s+/)[0]);
     if (!(end >= start)) throw bad(`bad timing line "${lines[at].slice(0, 60)}"`);
-    const words = clean(lines.slice(at + 1).join(' '));
+    const words = joinText(lines.slice(at + 1).map(clean).filter(Boolean)).slice(0, 2000);
     return words ? [{start, end, text: words}] : [];
   });
 
@@ -30,7 +31,7 @@ const group = (words) => {
   const segments = [];
   let current = [];
   const flush = () => {
-    if (current.length) segments.push({start: current[0].start, end: current.at(-1).end, text: current.map((w) => w.text).join(' '), words: current});
+    if (current.length) segments.push({start: current[0].start, end: current.at(-1).end, text: joinText(current.map((w) => w.text)), words: current});
     current = [];
   };
   for (const word of words) {
@@ -62,7 +63,7 @@ export const parseJsonWords = (text) => {
   return data.segments.flatMap((s) => {
     if (Array.isArray(s?.words) && s.words.length) {
       const words = list(s.words);
-      return words.length ? [{start: words[0].start, end: words.at(-1).end, text: words.map((w) => w.text).join(' '), words}] : [];
+      return words.length ? [{start: words[0].start, end: words.at(-1).end, text: joinText(words.map((w) => w.text)), words}] : [];
     }
     const segment = toWord(s);
     return segment.text ? [segment] : [];

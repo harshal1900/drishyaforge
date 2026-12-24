@@ -1,5 +1,5 @@
 // Where things go in each shape. No React or Remotion here, so it can be tested directly.
-import {textWidth} from './direction.ts';
+import {breakLines, hasUnspaced, textUnits, textWidth} from '../../engine/text-break.mjs';
 import type {Box, Cue, Format, Layer, Size} from './types.ts';
 
 export const WHOLE: Box = {x: 0, y: 0, w: 1, h: 1};
@@ -106,19 +106,20 @@ export const mediaGeometry = (source: Size, rect: Box, {fit = 'cover', crop = WH
 };
 
 const CHAR = 0.56; // average glyph width of the bundled sans faces, in em
-const lineCount = (text: string, perLine: number) => text.split('\n').reduce((lines, paragraph) => {
-  let n = 1, used = 0;
-  for (const word of paragraph.split(/\s+/)) {
-    const width = textWidth(word);
-    const next = used ? used + 1 + width : width;
-    if (next > perLine && used) { n++; used = width; } else used = next;
-  }
-  return lines + n;
-}, 0);
+const lineCount = (text: string, perLine: number) => breakLines(text, perLine).length;
+
+/** A caption as drawn: Chinese and Japanese carry their line breaks, so the picture breaks where the estimate does. */
+export const captionText = (text: string, perLine: number) => (hasUnspaced(text) ? breakLines(text, perLine).join('\n') : text);
+
+/** CSS that keeps the browser to the same rules: Korean breaks at spaces, Japanese and Chinese keep kinsoku. */
+export const breakStyle = (text: string): {wordBreak?: 'keep-all'; lineBreak?: 'strict'} => ({
+  ...(/\p{Script=Hangul}/u.test(text) ? {wordBreak: 'keep-all' as const} : {}),
+  ...(hasUnspaced(text) ? {lineBreak: 'strict' as const} : {}),
+});
 
 /** The largest size up to `max` at which the text fits the rectangle. An estimate, checked again by eye at review. */
 export const fitText = (text: string, rect: {w: number; h: number}, max: number, min = 20, lineHeight = 1.18) => {
-  const longest = Math.max(1, ...text.split(/\s+/).map(textWidth));
+  const longest = Math.max(1, ...textUnits(text).map((u) => textWidth(u.text)));
   for (let size = max; size > min; size -= 2) {
     const perLine = Math.floor(rect.w / (size * CHAR));
     if (longest <= perLine && lineCount(text, perLine) * size * lineHeight <= rect.h) return size;
@@ -128,12 +129,22 @@ export const fitText = (text: string, rect: {w: number; h: number}, max: number,
 
 export const captionChars = (format: Format, size: Size, scale = 1) => Math.floor((captionBand(format, size, scale).w * size.width - 60) / (captionSize(format, scale) * CHAR));
 
+/** Characters a caption line holds with these settings; capitals are wider, so fewer of them fit. */
+export const captionLine = (format: Format, size: Size, settings: {size?: number; uppercase?: boolean} = {}) =>
+  Math.floor(captionChars(format, size, captionScale(settings.size)) * (settings.uppercase ? 0.85 : 1));
+
+/** Whether text at `size` (by default the smallest fitText chooses) is wider or taller than its rectangle. */
+export const textOverflows = (text: string, rect: {w: number; h: number}, size = 20, lineHeight = 1.18) => {
+  const perLine = Math.floor(rect.w / (size * CHAR));
+  return textUnits(text).some((u) => textWidth(u.text) > perLine) || lineCount(text, perLine) * size * lineHeight > rect.h;
+};
+
 /** Splits long cues so each fits two lines, sharing the time by length. */
 export const wrapCues = (cues: Cue[], perLine: number): Cue[] => cues.flatMap((cue) => {
   const parts: string[] = [];
   let part = '';
-  for (const word of cue.text.split(/\s+/).filter(Boolean)) {
-    const next = part ? `${part} ${word}` : word;
+  for (const {text: word, space} of textUnits(cue.text)) {
+    const next = part ? `${part}${space ? ' ' : ''}${word}` : word;
     if (part && lineCount(next, perLine) > CAPTION_LINES) { parts.push(part); part = word; } else part = next;
   }
   if (part) parts.push(part);

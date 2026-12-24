@@ -73,7 +73,7 @@ export const ttsRequest = (doc, {skip = new Set(), substitute = false} = {}) => 
   };
 };
 
-export const addNarration = async ({doc, workDir, stageDir, files, synthesize, signal, speaker, localOnly = false, env = process.env, permit, scope}) => {
+export const addNarration = async ({doc, workDir, stageDir, files, synthesize, signal, speaker, localOnly = false, env = process.env, permit, scope, onTake}) => {
   const lines = spokenLines(doc);
   if (!lines.length) return {doc, warnings: [], voices: []};
   if (!speaker) await loadExpressiveFromEnv(env);
@@ -114,7 +114,10 @@ export const addNarration = async ({doc, workDir, stageDir, files, synthesize, s
       const count = usage.providers[take.provider] ??= {lines: 0, reused: 0, estimatedUsd: 0};
       count.lines++;
       if (take.reused) count.reused++;
-      else count.estimatedUsd = quoted === null || count.estimatedUsd === null ? null : count.estimatedUsd + quoted;
+      else {
+        count.estimatedUsd = quoted === null || count.estimatedUsd === null ? null : count.estimatedUsd + quoted;
+        if (speaker.providers.find((p) => p.id === take.provider)?.remote) onTake?.({provider: take.provider, estimatedUsd: quoted});
+      }
       voices.push({lineId: line.id, provider: take.provider, model: take.rights?.model, voice: take.rights?.voice, rights: take.rights});
     }
     if (done.size) warnings.push({code: 'AI_VOICE', message: `narration was synthesised by ${[...services].join(', ')} (an AI-generated voice; label it where required)`});

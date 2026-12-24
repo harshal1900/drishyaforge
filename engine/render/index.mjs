@@ -21,13 +21,13 @@ import {sceneTimes, toSrt, toTranscriptText, toVtt, totalSeconds} from '../timin
 import {normalize} from './audio.mjs';
 import {cacheKey, clearWorkDirs, engineHash, pin, pinned, prune, pruneCache, segmentKey} from './cache.mjs';
 import {chapterMarks, ffmetadata} from './chapter-marks.mjs';
-import {usageSummary} from '../usage.mjs';
+import {recordUsage, usageSummary} from '../usage.mjs';
 import * as heavy from './heavy.mjs';
 import {acquire} from './lock.mjs';
 import {inspectRender} from './qa.mjs';
 import {addNarration} from './narration.mjs';
 import {checkRequest, stageAssets, usedAssets} from './preflight.mjs';
-import {defaultConcurrency, stopwatch, usageMeter} from './resources.mjs';
+import {defaultConcurrency, stopwatch, treeMeter, usageMeter, withTree} from './resources.mjs';
 import {COPY_VIDEO, copyProblem, reencodeVideo} from './streams.mjs';
 
 // Preview draws at 0.6 of full size: every shape still has even sides, which H.264 needs.
@@ -71,6 +71,9 @@ export const render = async (options, deps = {}) => {
   const settings = {...QUALITY[quality], scale: renderScale(doc, quality)};
   const concurrency = options.concurrency ?? (Number(process.env.DRISHYAFORGE_CONCURRENCY) || defaultConcurrency());
   const watch = stopwatch(), used = usageMeter();
+  // Outside calls made by this render are tagged, so its own total can be told from the project's.
+  const renderId = options.jobId ?? `render-${randomBytes(6).toString('hex')}`;
+  let tree;
   const timeoutMs = options.timeoutMs ?? (Number(process.env.DRISHYAFORGE_RENDER_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS);
 
   const control = new AbortController();
@@ -90,6 +93,7 @@ export const render = async (options, deps = {}) => {
   let workDir, renderer;
   try {
     check();
+    tree = (d.treeMeter ?? treeMeter)();
     mkdirSync(cacheDir, {recursive: true});
     mkdirSync(outDir, {recursive: true});
     checkDisk(cacheDir, {need: Number(process.env.DRISHYAFORGE_MIN_FREE_BYTES ?? MIN_FREE_BYTES), free: d.freeBytes});
@@ -116,6 +120,7 @@ export const render = async (options, deps = {}) => {
       // The recorder reads and writes fixed names in cache/tts, so one render of a project records at a time.
       const release = await acquire(cacheDir, 'tts', {signal: control.signal});
       const recording = addNarration({doc, workDir: path.join(cacheDir, 'tts'), stageDir, files, synthesize: d.synthesize, signal: control.signal, localOnly: options.localVoiceOnly, scope: options.spendScope,
+        onTake: ({provider, estimatedUsd}) => recordUsage(projectDir, {kind: 'narration', provider, estimatedUsd, renderId}),
         permit: quality === 'final' ? (voice) => Boolean(consentFor(recorded('voice-consents.json'), voice, doc.brief.intendedUse ?? 'commercial')) : undefined});
       // Let go when the recorder has stopped, which after a cancellation can be later than this render gives up.
       recording.then(release, release);
@@ -341,6 +346,8 @@ export const render = async (options, deps = {}) => {
     onProgress({step: 'package', fraction: 0.95});
     // Closed before the figures are read, so the browser's processor time is among the finished children's.
     const rendererStarted = !!renderer;
+    // The browser is still running here, so its memory and time are seen once more.
+    await tree.sample();
     await renderer?.close().catch(() => {});
     renderer = undefined;
     const cues = cuesFor(timed);
@@ -357,17 +364,18 @@ export const render = async (options, deps = {}) => {
       await text('obligations.txt', 'credits', obligationsText(rights));
       await text('rights-report.json', 'credits', JSON.stringify(rights, null, 2) + '\n');
     }
-    const providerUsage = usageSummary(projectDir);
+    const providerUsage = usageSummary(projectDir), jobUsage = usageSummary(projectDir, {renderId});
     const manifest = {
       schemaVersion: 1, documentHash: contentHash(doc), engine, quality, formats,
       output: Object.fromEntries(formats.map((f) => [f, outputSettings(timed, f, quality)])), encoding: settings,
       sceneTimes: sceneTimes(timed).map(({scene, start}) => ({sceneId: scene.id, start, duration: scene.duration})),
       ...(providerUsage ? {providerUsage} : {}),
+      ...(jobUsage ? {jobUsage} : {}),
       fps: timed.timeline.fps, frames: totalFrames(timed), seconds: totalSeconds(timed), loudness: sound.loudness, chapterMarks: marks.length, scenes: record, joins, warnings,
       assets: usedAssets(doc).map((a) => ({id: a.id, sha256: hashes[a.id], rights: a.rights ?? {status: 'unverified'}})),
       ...(voices.length ? {voices: voices.map(({lineId, provider, model, voice}) => ({lineId, provider, model, voice, aiGenerated: true}))} : {}),
       files: artifacts,
-      metrics: {...watch.read(), ...used(), voice: voiceUse, concurrency, rendererStarted, segments: record.length, segmentsReused: record.filter((r) => r.reused).length},
+      metrics: {...watch.read(), ...withTree(used(), tree.stop()), voice: voiceUse, concurrency, rendererStarted, segments: record.length, segmentsReused: record.filter((r) => r.reused).length},
     };
     await text('manifest.json', 'manifest', JSON.stringify(manifest, null, 2) + '\n');
     onProgress({step: 'qa', fraction: 0.97});
@@ -384,6 +392,7 @@ export const render = async (options, deps = {}) => {
     throw control.signal.aborted ? control.signal.reason : error;
   } finally {
     clearTimeout(timer);
+    tree?.stop();
     signal?.removeEventListener('abort', cancel);
     await renderer?.close().catch(() => {});
     if (workDir) rmSync(workDir, {recursive: true, force: true});
