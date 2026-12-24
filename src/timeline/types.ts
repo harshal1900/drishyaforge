@@ -30,11 +30,11 @@ export type Scene = {id: string; duration: number; role?: string; title?: string
 export type Asset = {id: string; kind: string; file: string; sha256?: string; width?: number; height?: number; duration?: number; hasAudio?: boolean};
 export type AudioItem = {id: string; assetId: string; start?: number; gainDb?: number; fadeIn?: number; fadeOut?: number; loop?: boolean; muted?: boolean};
 export type Doc = {
-  brief: {export?: {resolution?: string; stems?: boolean; sizes?: Partial<Record<Format, {width: number; height: number}>>}; style?: string; captions?: {enabled?: boolean; position?: 'bottom' | 'middle' | 'top'; background?: string; uppercase?: boolean} & TypeStyle; narration?: {mode?: string}; brand?: {name?: string; colors?: Record<string, string>; font?: string; logoAssetId?: string; tagline?: string; cta?: string}};
+  brief: {export?: {resolution?: string; stems?: boolean; sizes?: Partial<Record<Format, {width: number; height: number}>>}; style?: string; captions?: {enabled?: boolean; position?: 'bottom' | 'middle' | 'top'; background?: string; uppercase?: boolean; speakerNames?: boolean} & TypeStyle; progressBar?: {from?: string; to?: string}; narration?: {mode?: string}; brand?: {name?: string; colors?: Record<string, string>; font?: string; logoAssetId?: string; tagline?: string; cta?: string}};
   assets: Asset[];
   timeline: {fps: number; scenes: Scene[]};
-  cast?: {id: string; rig?: string; palette?: unknown; wardrobe?: string[]}[]; characters?: {id: string}[]; sets?: ({id: string} & Record<string, unknown>)[];
+  cast?: {id: string; name?: string; captionColor?: string; rig?: string; palette?: unknown; wardrobe?: string[]}[]; characters?: {id: string}[]; sets?: ({id: string} & Record<string, unknown>)[];
   audio: {music?: AudioItem[]; sfx?: AudioItem[]; mix?: {duckDb?: number; targetLufs?: number; truePeakDb?: number}};
   transcripts?: Record<string, {segments: {start: number; end: number; text: string}[]}>;
 };
-export type Cue = {start: number; end: number; text: string};
+export type Cue = {start: number; end: number; text: string; speaker?: string; speakerColor?: string};

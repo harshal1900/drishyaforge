@@ -46,7 +46,7 @@ export const sliceScene = (doc: Doc, sceneId: string) => {
   const {scene, from, frames} = entry;
   const start = from / doc.timeline.fps, length = frames / doc.timeline.fps;
   const cues = cuesFor(doc).filter((c) => c.end > start && c.start < start + length)
-    .map((c) => ({text: c.text, start: round(Math.max(0, c.start - start)), end: round(Math.min(length, c.end - start))}))
+    .map((c) => ({...c, start: round(Math.max(0, c.start - start)), end: round(Math.min(length, c.end - start))}))
     .filter((c) => c.end > c.start);
   const under = crossfadeInto(doc, sceneId);
   const ids = [...new Set([...pictureAssets(doc, scene), ...(under ? pictureAssets(doc, under.scene) : [])])].sort();
@@ -73,11 +73,13 @@ export const sliceScene = (doc: Doc, sceneId: string) => {
   });
   const slice: Doc = {
     // Custom frame sizes go along: the composition takes its width and height from them.
-    brief: {style: doc.brief.style, captions: doc.brief.captions, brand: doc.brief.brand ?? {}, ...(doc.brief.export?.sizes ? {export: {sizes: doc.brief.export.sizes}} : {})},
+    brief: {style: doc.brief.style, captions: doc.brief.captions, brand: doc.brief.brand ?? {}, ...(doc.brief.progressBar ? {progressBar: doc.brief.progressBar} : {}), ...(doc.brief.export?.sizes ? {export: {sizes: doc.brief.export.sizes}} : {})},
     assets: doc.assets.filter((a) => ids.includes(a.id)).map(({id, kind, file, sha256, width, height}) => ({id, kind, file, sha256, width, height})),
     timeline: {fps: doc.timeline.fps, scenes: [silent(scene)]},
     audio: {},
     ...(cast.length ? {cast} : {}), ...(characters.length ? {characters} : {}), ...(sets.length ? {sets} : {}),
   };
-  return {doc: slice, cues, frames, ...(under ? {outgoing: {scene: silent(under.scene), frames: under.frames}} : {})};
+  // A progress bar shows where in the whole video the scene sits, so only then does a slice depend on that.
+  const progress = doc.brief.progressBar ? {progress: {from, total: totalFrames(doc)}} : {};
+  return {doc: slice, cues, frames, ...progress, ...(under ? {outgoing: {scene: silent(under.scene), frames: under.frames}} : {})};
 };

@@ -20,6 +20,7 @@ Nothing here has been rendered yet. The code is type-checked and compiled, and t
 - **Safety.** Text, drawn layers and `fit: "contain"` media are kept inside the safe edges and, with captions on, above the caption strip. Full-bleed media is not moved, so a caption can cover part of it.
 - **Text size** is estimated from character counts, not measured in the browser. Check long words and non-Latin scripts by eye.
 - **Transitions** play inside the incoming scene and never change timing. All but `crossfade` play over the brand background. `crossfade` dissolves from the previous scene, held on its last frame.
+- **Names, progress and spellings.** `brief.captions.speakerNames` names a narration line's speaker from the cast (`captionColor`) on the picture and in caption files. `brief.progressBar` (`{from?, to?}`) draws a bar along the bottom. `brief.narration.pronunciations` (or a line's own) changes what the voice reads, never the captions. A converted episode sets all three from its own settings.
 - **Type.** `layer.style` and `brief.captions` set family, weight, colour and alignment from system font stacks; no fonts are bundled. A layer's family overrides the brand font.
 - **Per shape.** `formats.<format>` may also set `scale` and `rotation`.
 - **Optional layer keys** (the schema allows extra keys): `color`, `items` (diagram), `character` (`pip`, `moss`), `expression`, `pose`, `speaks`, `variant` (`rise`, `fall`), `count`.

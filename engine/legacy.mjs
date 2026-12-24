@@ -14,7 +14,7 @@ import {stateAt} from '../src/studio/dialogue.ts';
 import {EXAMPLE_CHARACTERS} from './rig.mjs';
 import {EngineError, FORMATS, GENRES, TRANSITIONS} from './schema.mjs';
 import {ASSET_REF, pictureSlots} from './legacy-layer.mjs';
-import {CAPTION_POSITIONS} from './style.mjs';
+import {CAPTION_POSITIONS, isColor} from './style.mjs';
 
 const WORDS_PER_SECOND = 2.6; // as scripts/validate.mjs estimates
 const MEDIA = {'.png': 'image', '.jpg': 'image', '.jpeg': 'image', '.webp': 'image', '.svg': 'image', '.mp4': 'video', '.mov': 'video', '.webm': 'video'};
@@ -68,6 +68,9 @@ export const readEpisode = (folder, {sounds: cache = publicDir(), look = 'legacy
   const engine = voice.engine ?? readJson('config/voice.json').engine;
   const formats = (resolved.formats ?? []).filter((f) => FORMATS.includes(f));
   const spoken = (spec.scenes ?? []).some((s) => s.say?.length || s.dialogue?.length);
+  const pronunciations = {...readJson('config/voice.json').pronunciations, ...voice.pronunciations};
+  const spellings = Object.keys(pronunciations).length;
+  if (Object.keys(pronunciations).some((k) => /[\\[\]()*+?^${}|]/.test(k))) note('some pronunciation spellings use pattern characters, which the project engine reads as plain text');
   const brief = {
     genre: GENRES.includes(video?.genre) ? video.genre : 'explainer',
     goal: String(project.subject ?? '').slice(0, 500),
@@ -75,12 +78,11 @@ export const readEpisode = (folder, {sounds: cache = publicDir(), look = 'legacy
     ...(typeof project.language === 'string' ? {language: project.language} : {}),
     ...(project.duration?.targetSeconds ? {durationTargetSeconds: project.duration.targetSeconds} : {}),
     ...(formats.length ? {formats} : {}),
-    narration: {mode: spoken && engine !== 'none' ? 'tts' : 'none', voice: voice.voice ?? 'am_puck', speed: voice.speed ?? 1, delivery: 'conversational'},
+    narration: {mode: spoken && engine !== 'none' ? 'tts' : 'none', voice: voice.voice ?? 'am_puck', speed: voice.speed ?? 1, delivery: 'conversational', ...(spellings ? {pronunciations} : {})},
     captions: {enabled: video?.captions?.enabled !== false},
   };
-  if (voice.pronunciations && Object.keys(voice.pronunciations).length) note('pronunciation spellings are not carried over');
   if (video?.captions?.position && CAPTION_POSITIONS.includes(video.captions.position)) brief.captions.position = video.captions.position;
-  if (video?.captions?.speakerNames) note('speaker names in captions are not carried over');
+  if (video?.captions?.speakerNames) brief.captions.speakerNames = true;
   if (video?.captions?.size) brief.captions.size = Math.max(0.5, Math.min(2, round(video.captions.size / 46)));
 
   const cast = Object.entries(spec.cast ?? {}).map(([id, c]) => {
@@ -90,7 +92,7 @@ export const readEpisode = (folder, {sounds: cache = publicDir(), look = 'legacy
       const stock = readJson(`characters/${drawn}.json`);
       if (c.body !== stock.body || JSON.stringify(c.colors) !== JSON.stringify(stock.colors)) note(`cast member "${id}" is drawn with the stock ${drawn} figure; its own colours or body are not carried over`);
     }
-    return {id, name: c.name ?? id, ...(c.voice ? {voiceId: c.voice} : {}), ...(drawn ? {rig: drawn} : {})};
+    return {id, name: c.name ?? id, ...(isColor(c.colors?.accent) ? {captionColor: c.colors.accent} : {}), ...(c.voice ? {voiceId: c.voice} : {}), ...(drawn ? {rig: drawn} : {})};
   });
   const member = new Map(cast.map((c) => [c.id, c]));
 
@@ -158,7 +160,7 @@ export const readEpisode = (folder, {sounds: cache = publicDir(), look = 'legacy
   });
 
   if (faithful) {
-    note('the progress bar across the bottom of legacy videos is not drawn, and captions are placed and timed by the project engine');
+    note('captions are placed and timed by the project engine, a line at a time rather than in the legacy phrases');
     if (engine !== 'none' && !allRecorded && scenes.some((s) => s.scene.template === 'dialogue')) note('mouths move in a plain pattern on lines without a recorded take');
   } else note('scene templates, backgrounds and animations are not reproduced, and text sits at the engine\'s default positions; review every scene');
   if (spoken && !allRecorded) note('scene lengths are estimated from the words until narration is recorded');
@@ -345,6 +347,9 @@ export const readEpisode = (folder, {sounds: cache = publicDir(), look = 'legacy
 
   const transition = video?.transition ?? 'zoom';
   const style = {colors: {...video?.style?.colors, ...spec.style?.colors}, typography: {...video?.style?.typography, ...spec.style?.typography}, background: video?.style?.background ?? 'grid'};
+  // The legacy bar runs from the episode's blue to its cyan.
+  const barColour = (name) => [style.colors[name], config().colors[name]].find(isColor);
+  brief.progressBar = {from: barColour('blue'), to: barColour('cyan')};
 
   /** The settings with each phrase from the narration turned into [line, fraction], which survives a changed word. */
   const settled = (value, scene, timed, key, inCues = false) => {
