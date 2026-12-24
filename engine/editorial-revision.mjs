@@ -1,5 +1,6 @@
 // Targeted revision: a follow-up names part of the video by scene, time or spoken words. It becomes validated
 // operations with a readable account of what would change. Nothing is applied and nothing is approved here.
+import {legacyAssetIds} from './legacy-layer.mjs';
 import {planRequest} from './brain/index.mjs';
 import {checkOps} from './brain/validate.mjs';
 import {applyOps, diffDocuments} from './ops.mjs';
@@ -91,7 +92,7 @@ const describe = (before, after) => {
 };
 
 const assetIdsIn = (doc) => new Set([
-  ...doc.timeline.scenes.flatMap((s) => [...(s.layers ?? []), ...(s.narration ?? [])].map((x) => x.assetId)),
+  ...doc.timeline.scenes.flatMap((s) => [...(s.layers ?? []), ...(s.narration ?? [])].flatMap((x) => [x.assetId, ...legacyAssetIds(x)])),
   ...doc.audio.music.map((t) => t.assetId), ...doc.audio.sfx.map((t) => t.assetId),
 ].filter(Boolean));
 

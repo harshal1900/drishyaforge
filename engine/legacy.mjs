@@ -1,8 +1,9 @@
 // Brings a legacy episode (project.json and episode.json, rendered by scripts/video.mjs) into the project engine as
 // ordinary operations, so both are edited, checked and approved by one core. The episode is only read and the
-// legacy pipeline is unchanged. Words, order, cast, poses, pictures, recorded takes, sound and claims carry over; the
-// look of the legacy React templates does not, and everything left out is listed. Timing follows the legacy rules,
-// from recorded takes when they match the words and from an estimate otherwise.
+// legacy pipeline is unchanged. Words, order, cast, pictures, recorded takes, sound and claims carry over. Each scene
+// is drawn by its own legacy template (a `legacy` layer, see legacy-layer.mjs); with `look: 'layers'` it becomes plain
+// engine layers instead, which can be edited piece by piece but do not look the same. Everything left out is listed.
+// Timing follows the legacy rules, from recorded takes when they match the words and from an estimate otherwise.
 import {existsSync, realpathSync} from 'node:fs';
 import path from 'node:path';
 import {loadEpisode, config, publicDir, readJson} from '../scripts/lib/studio.mjs';
@@ -12,6 +13,7 @@ import {soundtrack} from '../src/studio/soundtrack.ts';
 import {stateAt} from '../src/studio/dialogue.ts';
 import {EXAMPLE_CHARACTERS} from './rig.mjs';
 import {EngineError, FORMATS, GENRES, TRANSITIONS} from './schema.mjs';
+import {ASSET_REF, pictureSlots} from './legacy-layer.mjs';
 import {CAPTION_POSITIONS} from './style.mjs';
 
 const WORDS_PER_SECOND = 2.6; // as scripts/validate.mjs estimates
@@ -48,7 +50,9 @@ const ids = () => {
  * `assetIds` maps a media key to the id its imported file got. A media entry may carry `rights` to declare.
  * `sounds` is the render cache holding recorded takes and generated sounds; it is only read.
  */
-export const readEpisode = (folder, {sounds: cache = publicDir()} = {}) => {
+export const readEpisode = (folder, {sounds: cache = publicDir(), look = 'legacy'} = {}) => {
+  if (!['legacy', 'layers'].includes(look)) throw new EngineError('BAD_REQUEST', 'look must be legacy or layers');
+  const faithful = look === 'legacy';
   let loaded, resolved;
   try {
     loaded = loadEpisode(folder);
@@ -77,11 +81,12 @@ export const readEpisode = (folder, {sounds: cache = publicDir()} = {}) => {
   if (voice.pronunciations && Object.keys(voice.pronunciations).length) note('pronunciation spellings are not carried over');
   if (video?.captions?.position && CAPTION_POSITIONS.includes(video.captions.position)) brief.captions.position = video.captions.position;
   if (video?.captions?.speakerNames) note('speaker names in captions are not carried over');
+  if (video?.captions?.size) brief.captions.size = Math.max(0.5, Math.min(2, round(video.captions.size / 46)));
 
   const cast = Object.entries(spec.cast ?? {}).map(([id, c]) => {
     const drawn = [c.character, id].find((name) => EXAMPLE_CHARACTERS.includes(name));
-    if (!drawn) note(`cast member "${id}" has no character rig in the project engine, so only the voice is carried over`);
-    else {
+    if (!drawn) { if (!faithful) note(`cast member "${id}" has no character rig in the project engine, so only the voice is carried over`); }
+    else if (!faithful) {
       const stock = readJson(`characters/${drawn}.json`);
       if (c.body !== stock.body || JSON.stringify(c.colors) !== JSON.stringify(stock.colors)) note(`cast member "${id}" is drawn with the stock ${drawn} figure; its own colours or body are not carried over`);
     }
@@ -152,11 +157,14 @@ export const readEpisode = (folder, {sounds: cache = publicDir()} = {}) => {
     return {scene, sceneId, duration, lines, narration, timed, audio};
   });
 
-  note('scene templates, backgrounds and animations are not reproduced, and text sits at the engine\'s default positions; review every scene');
+  if (faithful) {
+    note('the progress bar across the bottom of legacy videos is not drawn, and captions are placed and timed by the project engine');
+    if (engine !== 'none' && !allRecorded && scenes.some((s) => s.scene.template === 'dialogue')) note('mouths move in a plain pattern on lines without a recorded take');
+  } else note('scene templates, backgrounds and animations are not reproduced, and text sits at the engine\'s default positions; review every scene');
   if (spoken && !allRecorded) note('scene lengths are estimated from the words until narration is recorded');
   if (scenes.some((s) => s.audio.length)) note('recorded takes are used as found and not checked against the current voice settings; listen to them');
-  if (scenes.some((s) => s.scene.dialogue?.some((l) => l.sprout !== undefined))) note('the growing sprout of dialogue scenes is not carried over');
-  for (const {scene} of scenes) if (scene.template === 'dialogue' && scene.props?.background && scene.props.background !== 'plain') note(`the "${scene.props.background}" background is not carried over`);
+  if (!faithful && scenes.some((s) => s.scene.dialogue?.some((l) => l.sprout !== undefined))) note('the growing sprout of dialogue scenes is not carried over');
+  if (!faithful) for (const {scene} of scenes) if (scene.template === 'dialogue' && scene.props?.background && scene.props.background !== 'plain') note(`the "${scene.props.background}" background is not carried over`);
 
   // The legacy sound cues themselves: music, effects and environment sounds, with the render's own settings.
   const {audio: levels} = config();
@@ -335,15 +343,53 @@ export const readEpisode = (folder, {sounds: cache = publicDir()} = {}) => {
     return layers;
   };
 
+  const transition = video?.transition ?? 'zoom';
+  const style = {colors: {...video?.style?.colors, ...spec.style?.colors}, typography: {...video?.style?.typography, ...spec.style?.typography}, background: video?.style?.background ?? 'grid'};
+
+  /** The settings with each phrase from the narration turned into [line, fraction], which survives a changed word. */
+  const settled = (value, scene, timed, key, inCues = false) => {
+    const moment = inCues || key === 'at' || key === 'until' || (scene.template === 'finale' && (key === 'turn' || key === 'press'));
+    if (moment && (typeof value === 'string' || (Array.isArray(value) && typeof value[0] === 'string'))) {
+      const what = typeof value === 'string' ? value : value[0];
+      const i = timed.lines.findIndex((l) => l.cues.map((c) => c.text).join(' ').includes(what));
+      if (i < 0) { note(`a moment in scene "${scene.id}" could not be placed in time`); return [0, 0]; }
+      return [i, (momentFrame(timed, value, fps) - timed.lines[i].at) / timed.lines[i].frames];
+    }
+    if (Array.isArray(value)) return value.map((v) => settled(v, scene, timed));
+    if (!value || typeof value !== 'object') return value;
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, settled(v, scene, timed, k, key === 'cues')]));
+  };
+
+  /** One layer that the scene's own legacy template draws, or nothing when a picture it needs is missing. */
+  const legacyLayer = ({scene, sceneId, lines, timed}, index, assetIds) => {
+    const {environmentSounds, ...given} = scene.props ?? {};
+    const props = settled(given, scene, timed);
+    let missing = false;
+    for (const slot of pictureSlots(scene.template, props)) {
+      const key = mediaKey(String(slot.file));
+      if (!key || (assetIds && !assetIds[key])) { missing = true; continue; }
+      // A player addresses files without their endings, so what a layer holds is written down.
+      if (media.get(key).kind === 'video' && 'fit' in slot) slot.kind = 'video';
+      slot.file = `${ASSET_REF}${assetIds?.[key]}`;
+    }
+    if (missing) { if (assetIds) note(`scene "${scene.id}": a picture it needs is missing, so it is converted to plain layers instead`); return undefined; }
+    return {id: `${sceneId}-legacy`.slice(0, 64), type: 'legacy', legacy: {
+      template: scene.template, props, transition, first: index === 0, voiced: engine !== 'none',
+      ...(scene.badge ? {badge: scene.badge} : {}),
+      ...(scene.dialogue ? {dialogue: scene.dialogue, cast: spec.cast} : {}),
+      style,
+      takes: lines.map(({say, take}) => ({say: say.slice(0, 2000), seconds: take.seconds, cues: take.cues, ...(take.mouth ? {mouth: take.mouth, mouthRate: take.mouthRate} : {})})),
+    }};
+  };
+
   // Listing the pictures before they are imported needs one pass with no ids.
-  for (const entry of scenes) layersOf(entry, {});
+  for (const [i, entry] of scenes.entries()) if (!faithful || !legacyLayer(entry, i)) layersOf(entry, {});
 
   const sourcesFile = path.join(dir, 'sources.json');
   const sources = existsSync(sourcesFile) ? readJson(sourcesFile).sources ?? [] : [];
   const claims = sources.flatMap((s) => (s.claims ?? []).map((text) => ({text, from: s.url, evidence: []})));
   if (claims.length) note('sources are listed as claims to check: give research_check each source\'s text and a quote before calling them supported');
 
-  const transition = video?.transition ?? 'zoom';
   return {
     name: String(project.title ?? original.episode).slice(0, 120),
     brief,
@@ -352,13 +398,13 @@ export const readEpisode = (folder, {sounds: cache = publicDir()} = {}) => {
     unmapped: () => [...unmapped],
     build: (assetIds = {}) => [
       ...(cast.length ? [{op: 'setCast', cast}] : []),
-      ...scenes.map((entry, i) => ({op: 'addScene', scene: {
-        id: entry.sceneId, duration: entry.duration, layers: layersOf(entry, assetIds),
+      ...scenes.map((entry, i) => [entry, i, faithful && legacyLayer(entry, i, assetIds)]).map(([entry, i, whole]) => ({op: 'addScene', scene: {
+        id: entry.sceneId, duration: entry.duration, layers: whole ? [whole] : layersOf(entry, assetIds),
         narration: entry.narration.map((line, k) => {
           const take = entry.audio.find((a) => a.line === k);
           return take && assetIds[take.key] ? {...line, assetId: assetIds[take.key], seconds: take.seconds} : line;
         }),
-        ...(i && TRANSITIONS.includes(transition) && transition !== 'cut' ? {transitionIn: {type: transition, seconds: 0.25}} : {}),
+        ...(!whole && i && TRANSITIONS.includes(transition) && transition !== 'cut' ? {transitionIn: {type: transition, seconds: 0.25}} : {}),
       }})),
       ...tracks.filter((t) => assetIds[t.key]).map(({key, track}) => ({op: 'addTrack', track: {...track, assetId: assetIds[key]}})),
       ...(claims.length ? [{op: 'setResearch', research: {sources: [], claims}}] : []),

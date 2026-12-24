@@ -1,4 +1,5 @@
-import {Img, interpolate, staticFile, useCurrentFrame} from 'remotion';
+import {Img, interpolate, useCurrentFrame} from 'remotion';
+import {fileSrc} from '../timeline/source';
 import {Cursor} from '../studio/Cursor';
 import {clamp, rise, useEnter, useMoment, useProgress} from '../studio/motion';
 import {Pill} from '../studio/Text';
@@ -57,7 +58,7 @@ export const AppBeat = ({area, start, ...p}: AppView & {area: Area; start: numbe
 };
 
 const Shot = ({file, at, style}: {file: string; at: number; style: React.CSSProperties}) => (
-  <Img src={staticFile(file)} style={{position: 'absolute', ...style, opacity: useProgress(at, at + 9)}} />
+  <Img src={fileSrc(file)} style={{position: 'absolute', ...style, opacity: useProgress(at, at + 9)}} />
 );
 
 const Ring = ({at, until, accent = 'cyan', label, style}: {at: number; until?: number; accent?: string; label?: string; style: {left: number; top: number; width: number; height: number}}) => {

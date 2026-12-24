@@ -1,5 +1,6 @@
 // Scenes built from captured application screens (demos/capture): reusable for any app or topic.
-import {AbsoluteFill, Img, OffthreadVideo, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
+import {AbsoluteFill, Img, OffthreadVideo, useCurrentFrame, useVideoConfig} from 'remotion';
+import {fileSrc} from '../timeline/source';
 import {CodeEditor} from '../studio/CodeEditor';
 import {Cursor} from '../studio/Cursor';
 import {Message, Node, Wire} from '../studio/Diagram';
@@ -82,7 +83,7 @@ export const AppDemo = (p: AppDemoProps) => {
 };
 
 const ShotImage = ({file, left, width, top, height, at}: {file: string; left: number; width: number; top: number; height: number; at: number}) => (
-  <Img src={staticFile(file)} style={{position: 'absolute', left, width, top: `${top}%`, height: `${height}%`, opacity: useProgress(at, at + 8)}} />
+  <Img src={fileSrc(file)} style={{position: 'absolute', left, width, top: `${top}%`, height: `${height}%`, opacity: useProgress(at, at + 8)}} />
 );
 
 export type RecordingProps = {title: string; file: string; width: number; height: number; seconds: number; startAt: number; label: string};
@@ -103,7 +104,7 @@ export const Recording = (p: RecordingProps) => {
         <Title text={p.title} size={portrait ? 54 : 62} />
       </div>
       <div style={{position: 'absolute', left: (width - w) / 2, top: top + 90, width: w, height: Math.round((w * p.height) / p.width), ...frameStyle, ...rise(enter)}}>
-        <OffthreadVideo src={staticFile(p.file)} startFrom={Math.round(p.startAt * fps)} playbackRate={rate} muted style={{width: '100%', height: '100%'}} />
+        <OffthreadVideo src={fileSrc(p.file)} startFrom={Math.round(p.startAt * fps)} playbackRate={rate} muted style={{width: '100%', height: '100%'}} />
       </div>
       <div style={{position: 'absolute', right: margin, top: 34}}>
         <Pill accent="cyan">{rate > 1.02 ? `${p.label} · ${rate.toFixed(1)}× speed` : p.label}</Pill>

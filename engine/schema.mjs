@@ -5,6 +5,7 @@
 import {CAPTION_POSITIONS, EASINGS, FONT_IDS, FONT_WEIGHTS, FRAME_RATES, isColor, RESOLUTION_IDS, TEXT_ALIGNS, TEXT_SIZE} from './style.mjs';
 import {castProblems} from './rig.mjs';
 import {sceneryProblems} from './rig-stage.mjs';
+import {legacyProblems} from './legacy-layer.mjs';
 import {AUDIO_TRACK_KINDS, CAMERA_SHOTS, MOTION_CHANNELS, VISEME_SYLLABLES} from './contracts.mjs';
 
 export const SCHEMA_VERSION = 1;
@@ -12,7 +13,7 @@ export const SCHEMA_VERSION = 1;
 export const FORMATS = ['landscape', 'portrait', 'vertical', 'square'];
 export const GENRES = ['explainer', 'tutorial', 'product-demo', 'character-story', 'presentation', 'documentary', 'marketing', 'creator'];
 export const STYLES = ['creator', 'restrained', 'cinematic', 'warm-commercial'];
-export const LAYER_TYPES = ['video', 'image', 'color', 'text', 'title', 'kinetic', 'callout', 'lowerThird', 'cta', 'endCard', 'diagram', 'particles', 'character', 'logo'];
+export const LAYER_TYPES = ['video', 'image', 'color', 'text', 'title', 'kinetic', 'callout', 'lowerThird', 'cta', 'endCard', 'diagram', 'particles', 'character', 'logo', 'legacy'];
 export const SHOT_ROLES = ['hook', 'establishing', 'hero', 'detail', 'action', 'lifestyle', 'explain', 'demo', 'payoff', 'reveal', 'cta'];
 export const TRANSITIONS = ['cut', 'fade', 'slide', 'zoom', 'wipe', 'crossfade'];
 export {EASINGS};
@@ -204,6 +205,7 @@ export const validateDocument = (doc) => {
       unique(l.id, `${p}.id`);
       oneOf(l.type, LAYER_TYPES, `${p}.type`);
       actor(l.actorId, `${p}.actorId`);
+      if (l.type === 'legacy') for (const message of legacyProblems(l, brief.formats, assets)) need(false, `${p}.legacy`, message);
       if (l.motion !== undefined && need(isObject(l.motion), `${p}.motion`, 'must be an object')) {
         optional(l.motion.channel, MOTION_CHANNELS, `${p}.motion.channel`);
         optionalNum(l.motion.amount, `${p}.motion.amount`, 0, 4);

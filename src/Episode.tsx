@@ -20,7 +20,7 @@ import {soundtrack} from './studio/soundtrack';
 import {VideoContext} from './studio/video';
 
 // Every scene of every video picks one of these templates by name.
-const templates: Record<string, React.ComponentType<any>> = {
+export const templates: Record<string, React.ComponentType<any>> = {
   hook: Hook, exchange: Exchange, compare: Compare, code: CodeWalkthrough, architecture: Architecture, closing: Closing,
   appdemo: AppDemo, recording: Recording, story: Story, finale: Finale, dialogue: Dialogue,
 };
@@ -44,13 +44,18 @@ export const episodeMetadata: CalculateMetadataFunction<EpisodeProps> = async ({
   return {durationInFrames: frames, props: {...props, timed: scenes}};
 };
 
+/** How a scene arrives and leaves. `first` opens the whole video and `last` closes it; neither is animated. */
+export const sceneMotion = (frame: number, length: number, kind: string, first: boolean, last: boolean) => {
+  const t = animation.transitionFrames;
+  const enter = first || kind === 'cut' ? 1 : interpolate(frame, [0, t], [0, 1], clamp);
+  const leave = kind === 'cut' ? 0 : interpolate(frame, [length - t, length], [0, 1], clamp);
+  return {opacity: Math.min(enter, last ? 1 : 1 - leave), transform: kind === 'zoom' ? `scale(${1 + (1 - enter) * 0.035 - (last ? 0 : leave) * 0.025})` : kind === 'slide' ? `translateX(${(1 - enter) * 80 - (last ? 0 : leave) * 80}px)` : undefined};
+};
+
 const Scene = ({scene, part}: {scene: TimedScene; part?: Part}) => {
   const frame = useCurrentFrame();
-  const t = animation.transitionFrames;
   const {video} = useContext(VideoContext);
   const kind = video?.transition ?? 'zoom';
-  const enter = (scene.from === 0 && (part?.first ?? true)) || kind === 'cut' ? 1 : interpolate(frame, [0, t], [0, 1], clamp);
-  const leave = kind === 'cut' ? 0 : interpolate(frame, [scene.length - t, scene.length], [0, 1], clamp);
   const {durationInFrames} = useVideoConfig();
   // Note: inside a Sequence this duration is the scene's own, so no scene fades out. Changing it would alter existing videos.
   const last = scene.from + scene.length >= durationInFrames;
@@ -58,7 +63,7 @@ const Scene = ({scene, part}: {scene: TimedScene; part?: Part}) => {
   if (!Visual) throw new Error(`Unknown template "${scene.template}". Available: ${Object.keys(templates).join(', ')}`);
   return (
     <SceneContext.Provider value={scene}>
-      <AbsoluteFill style={{opacity: Math.min(enter, last ? 1 : 1 - leave), transform: kind === 'zoom' ? `scale(${1 + (1 - enter) * 0.035 - (last ? 0 : leave) * 0.025})` : kind === 'slide' ? `translateX(${(1 - enter) * 80 - (last ? 0 : leave) * 80}px)` : undefined}}>
+      <AbsoluteFill style={sceneMotion(frame, scene.length, kind, scene.from === 0 && (part?.first ?? true), last)}>
         <Visual {...scene.props} />
       </AbsoluteFill>
       <SceneBadge scene={scene} />
@@ -68,7 +73,7 @@ const Scene = ({scene, part}: {scene: TimedScene; part?: Part}) => {
 };
 
 // A view inside a story may say something different about what is real.
-const SceneBadge = ({scene}: {scene: TimedScene}) => {
+export const SceneBadge = ({scene}: {scene: TimedScene}) => {
   const frame = useCurrentFrame();
   const {fps} = useVideoConfig();
   const beats: Beat[] = scene.template === 'story' ? scene.props.beats : [];

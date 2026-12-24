@@ -1,4 +1,5 @@
-import {Img, interpolate, OffthreadVideo, Sequence, staticFile, useCurrentFrame, useVideoConfig} from 'remotion';
+import {Img, interpolate, OffthreadVideo, Sequence, useCurrentFrame, useVideoConfig} from 'remotion';
+import {fileSrc} from '../timeline/source';
 import {clamp, rise, useEnter, useMoment, useProgress} from '../studio/motion';
 import {colors, useLayout} from '../studio/theme';
 import {cameraFor, layerGeometry, look as lookAt} from './mediaLayout';
@@ -46,10 +47,10 @@ const Layer = ({layer, stage, portrait, from, until}: {layer: MediaLayer; stage:
       <div style={{position: 'absolute', left: g.shown.x, top: g.shown.y, width: g.shown.w, height: g.shown.h, overflow: 'hidden'}}>
         {video ? (
           <Sequence from={from} layout="none">
-            <OffthreadVideo src={staticFile(layer.file)} startFrom={Math.round((layer.startAt ?? 0) * fps)} muted style={media} />
+            <OffthreadVideo src={fileSrc(layer.file)} startFrom={Math.round((layer.startAt ?? 0) * fps)} muted style={media} />
           </Sequence>
         ) : (
-          <Img src={staticFile(layer.file)} style={media} />
+          <Img src={fileSrc(layer.file)} style={media} />
         )}
       </div>
     </div>

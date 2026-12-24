@@ -15,6 +15,10 @@ export type Layer = {
   style?: TypeStyle;
   focusTrack?: {t: number; x: number; y: number}[]; stabilize?: {keys: {t: number; x: number; y: number}[]};
   actorId?: string;
+  /** A `legacy` layer: one scene of a legacy episode (engine/legacy-layer.mjs). */
+  legacy?: {template: string; props: any; badge?: string; transition?: string; first?: boolean; voiced?: boolean; dialogue?: any[]; cast?: any;
+    takes?: {say: string; seconds: number; cues: {text: string; start: number; end: number}[]; mouth?: number[]; mouthRate?: number}[];
+    style?: {colors?: Record<string, string>; typography?: Record<string, string | number>; background?: string}};
   // Optional hints for drawn layers. The schema allows extra keys and older documents have none of them.
   color?: string; items?: string[]; character?: string; expression?: string; pose?: string; speaks?: boolean; variant?: string; count?: number; point?: {x: number; y: number};
 };

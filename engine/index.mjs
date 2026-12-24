@@ -235,8 +235,8 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
      * A new project from a legacy episode folder (see legacy.mjs), built with ordinary operations. The episode is only
      * read. The folder is on this computer, so only the person's own command line offers this.
      */
-    async importEpisode(folder, {name} = {}) {
-      const episode = (await import('./legacy.mjs')).readEpisode(folder, {sounds: deps.publicDir});
+    async importEpisode(folder, {name, look} = {}) {
+      const episode = (await import('./legacy.mjs')).readEpisode(folder, {sounds: deps.publicDir, look});
       const {id} = store.create(migrateDocument({name: name ?? episode.name, brief: episode.brief}));
       const assetIds = {}, failed = [];
       for (const {key, file, kind, rights} of episode.media) {

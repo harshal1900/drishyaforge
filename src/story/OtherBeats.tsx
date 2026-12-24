@@ -1,4 +1,5 @@
-import {OffthreadVideo, Sequence, staticFile, useVideoConfig} from 'remotion';
+import {OffthreadVideo, Sequence, useVideoConfig} from 'remotion';
+import {fileSrc} from '../timeline/source';
 import {useFitGuard} from '../studio/guard';
 import {rise, useEnter, useMoment} from '../studio/motion';
 import {Pill, Rich} from '../studio/Text';
@@ -124,7 +125,7 @@ export const VideoBeat = ({area, start, ...p}: P<VideoView>) => {
     <>
       <div style={{position: 'absolute', left: area.x + (area.w - w) / 2, top: area.y, width: w, height: Math.round(w * ratio), borderRadius: 30, overflow: 'hidden', border: `1.5px solid ${colors.line}`, boxShadow: '0 40px 90px rgba(0,0,0,0.55)', ...rise(useEnter(start))}}>
         <Sequence from={start} layout="none">
-          <OffthreadVideo src={staticFile(p.file)} startFrom={Math.round(p.startAt * fps)} muted style={{position: 'absolute', left: -crop.x * full, top: (-crop.y * full * p.height) / p.width, width: full, height: (full * p.height) / p.width}} />
+          <OffthreadVideo src={fileSrc(p.file)} startFrom={Math.round(p.startAt * fps)} muted style={{position: 'absolute', left: -crop.x * full, top: (-crop.y * full * p.height) / p.width, width: full, height: (full * p.height) / p.width}} />
         </Sequence>
       </div>
     </>

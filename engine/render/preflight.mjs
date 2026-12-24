@@ -1,6 +1,7 @@
 // Checks a document and its source files before anything heavy starts, and stages the files a render needs.
 import {constants, copyFileSync, mkdirSync, realpathSync, statSync} from 'node:fs';
 import path from 'node:path';
+import {legacyAssetIds} from '../legacy-layer.mjs';
 import {hashFile} from '../store.mjs';
 import {stageAssets as sceneryAssets} from '../rig-stage.mjs';
 import {assertValid, EngineError, FORMATS} from '../schema.mjs';
@@ -17,7 +18,7 @@ export const checkRequest = ({doc, formats, quality}) => {
 export const usedAssetIds = (doc) => {
   const {logoAssetId, font} = doc.brief?.brand ?? {};
   return new Set([
-    ...doc.timeline.scenes.flatMap((s) => [...(s.layers ?? []).map((l) => l.assetId), ...(s.narration ?? []).map((n) => n.assetId), ...sceneryAssets(doc, s)]),
+    ...doc.timeline.scenes.flatMap((s) => [...(s.layers ?? []).flatMap((l) => [l.assetId, ...legacyAssetIds(l)]), ...(s.narration ?? []).map((n) => n.assetId), ...sceneryAssets(doc, s)]),
     ...['music', 'sfx', 'tracks'].flatMap((kind) => (doc.audio?.[kind] ?? []).map((t) => t.assetId)),
     logoAssetId, font,
   ].filter(Boolean));

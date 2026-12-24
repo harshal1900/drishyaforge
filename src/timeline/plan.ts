@@ -5,6 +5,8 @@ import {captionCues, sceneTimes} from '../../engine/timing.mjs';
 import {carriedState} from '../../engine/rig-pose.mjs';
 // @ts-ignore plain JavaScript module shared with Node
 import {stageAssets} from '../../engine/rig-stage.mjs';
+// @ts-ignore plain JavaScript module shared with Node
+import {legacyAssetIds} from '../../engine/legacy-layer.mjs';
 import type {Cue, Doc, Scene} from './types.ts';
 
 const round = (t: number) => Math.round(t * 1000) / 1000;
@@ -30,7 +32,7 @@ export const cuesFor = (doc: Doc): Cue[] => (doc.brief.captions?.enabled === fal
 /** Asset ids a scene's picture needs. */
 export const pictureAssets = (doc: Doc, scene: Scene) => {
   const {logoAssetId, font} = doc.brief.brand ?? {};
-  const ids = [...(scene.layers ?? []).map((l) => l.assetId), ...stageAssets(doc, scene), logoAssetId, font].filter(Boolean) as string[];
+  const ids = [...(scene.layers ?? []).flatMap((l) => [l.assetId, ...legacyAssetIds(l)]), ...stageAssets(doc, scene), logoAssetId, font].filter(Boolean) as string[];
   return [...new Set(ids)].filter((id) => doc.assets.some((a) => a.id === id)).sort();
 };
 

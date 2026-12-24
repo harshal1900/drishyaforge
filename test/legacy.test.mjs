@@ -9,6 +9,11 @@ import {run} from '../engine/cli.mjs';
 import {checkContinuity} from '../engine/continuity.mjs';
 import {createEngine} from '../engine/index.mjs';
 import {validateDocument} from '../engine/schema.mjs';
+import {legacyScene, pictureSlots, withLegacyFiles} from '../engine/legacy-layer.mjs';
+import {usedAssets} from '../engine/render/preflight.mjs';
+import {narrationTimes} from '../src/timeline/audio.ts';
+import {momentFrame} from '../src/studio/timeline.ts';
+import {pictureAssets, sliceScene} from '../src/timeline/plan.ts';
 
 const example = (name) => fileURLToPath(new URL(`../examples/${name}`, import.meta.url));
 const studio = (t) => {
@@ -20,7 +25,7 @@ const studio = (t) => {
 test('a dialogue episode keeps its words, speakers, voices and characters', async (t) => {
   const {engine} = studio(t);
   const before = readFileSync(path.join(example('slow-seed'), 'episode.json'), 'utf8');
-  const made = await run(['episode', example('slow-seed')], engine);
+  const made = await run(['episode', example('slow-seed'), '--layers'], engine);
   const {doc, revision} = engine.getProject(made.projectId);
   assert.equal(revision, made.revision);
   assert.deepEqual(validateDocument(doc), []);
@@ -40,7 +45,7 @@ test('a dialogue episode keeps its words, speakers, voices and characters', asyn
 
 test('a story episode brings its headings, pictures and claims, and supports no claim by itself', async (t) => {
   const {engine} = studio(t);
-  const made = await engine.importEpisode(example('solar-system'));
+  const made = await engine.importEpisode(example('solar-system'), {look: 'layers'});
   const {doc} = engine.getProject(made.projectId);
   assert.deepEqual(validateDocument(doc), []);
   assert.deepEqual(doc.assets.map((a) => a.name), ['orbits.svg']);
@@ -57,7 +62,7 @@ test('a picture outside the episode folder is left out and said so', async (t) =
   writeFileSync(path.join(dir, 'private.png'), 'not part of the episode');
   writeFileSync(path.join(folder, 'project.json'), JSON.stringify({title: 'T', subject: 's', audience: 'all', language: 'en'}));
   writeFileSync(path.join(folder, 'episode.json'), JSON.stringify({episode: 'one', take: 'v1', scenes: [{id: 'a', template: 'closing', say: ['Goodbye for now.'], props: {title: 'Bye', picture: '../private.png'}}]}));
-  const made = await engine.importEpisode(folder);
+  const made = await engine.importEpisode(folder, {look: 'layers'});
   assert.deepEqual(engine.getProject(made.projectId).doc.assets, []);
   assert.ok(made.unmapped.some((m) => /private\.png/.test(m)));
   await assert.rejects(engine.importEpisode(path.join(dir, 'nowhere')), {code: 'BAD_REQUEST'});
@@ -78,7 +83,7 @@ const rendered = (t, {scenes, project = {}, spec = {}, cached = {}, files = []})
 };
 const importedDoc = async (t, given) => {
   const {engine, folder} = rendered(t, given);
-  const made = await engine.importEpisode(folder);
+  const made = await engine.importEpisode(folder, {look: 'layers'});
   const {doc} = engine.getProject(made.projectId);
   assert.deepEqual(validateDocument(doc), []);
   return {doc, made};
@@ -149,7 +154,93 @@ test('a linked folder inside an episode cannot bring in a file from outside it',
   mkdirSync(path.join(folder, 'assets'));
   // A junction needs no special right on Windows; elsewhere the type is ignored.
   symlinkSync(path.resolve(folder, '..', 'elsewhere'), path.join(folder, 'assets', 'out'), 'junction');
-  const made = await engine.importEpisode(folder);
+  const made = await engine.importEpisode(folder, {look: 'layers'});
   assert.deepEqual(engine.getProject(made.projectId).doc.assets, []);
   assert.ok(made.unmapped.some((m) => /private\.png" was not found/.test(m)));
+});
+
+test('by default every scene of both examples is drawn by its own legacy template', async (t) => {
+  for (const name of ['slow-seed', 'solar-system']) {
+    const {engine} = studio(t);
+    const source = JSON.parse(readFileSync(path.join(example(name), 'episode.json'), 'utf8'));
+    const made = await run(['episode', example(name)], engine);
+    const {doc} = engine.getProject(made.projectId);
+    assert.deepEqual(validateDocument(doc), []);
+    assert.deepEqual(doc.timeline.scenes.map((s) => s.layers.map((l) => [l.type, l.legacy.template])), source.scenes.map((s) => [['legacy', s.template]]));
+    assert.ok(doc.timeline.scenes.every((s) => !s.transitionIn));
+    assert.equal(made.unmapped.some((m) => /scene templates|background|view|settings|rig|sprout|plain (text|layers)/.test(m)), false, made.unmapped.join('\n'));
+    // What the renderer and the rights gate stage.
+    const ids = new Set(doc.timeline.scenes.flatMap((s) => pictureAssets(doc, s)));
+    assert.deepEqual([...ids].sort(), doc.assets.map((a) => a.id).sort());
+    assert.deepEqual(usedAssets(doc).map((a) => a.id).sort(), [...ids].sort());
+    const files = Object.fromEntries(doc.assets.map((a) => [a.id, a.file]));
+    for (const scene of doc.timeline.scenes) {
+      const {legacy} = scene.layers[0];
+      const slice = sliceScene(doc, scene.id);
+      assert.deepEqual(slice.doc.assets.map((a) => a.id), pictureAssets(doc, scene));
+      const fps = doc.timeline.fps;
+      const spoken = narrationTimes({...slice.doc, timeline: {fps, scenes: slice.doc.timeline.scenes}});
+      const timed = legacyScene({...legacy, props: withLegacyFiles(legacy.template, legacy.props, files)}, spoken, fps, slice.frames, scene.id);
+      assert.equal(timed.lines.length, scene.narration.length);
+      for (const slot of pictureSlots(legacy.template, timed.props)) assert.ok(Object.values(files).includes(slot.file));
+      // Every moment the templates read can be placed.
+      for (const beat of legacy.template === 'story' ? timed.props.beats : []) assert.ok(Number.isFinite(momentFrame(timed, beat.at, fps)));
+      if (timed.dialogue) assert.deepEqual(timed.dialogue.map((l) => l.say), scene.narration.map((n) => n.text));
+    }
+  }
+});
+
+test('looks, backgrounds, own figures and template settings are kept, and edits move the timing', async (t) => {
+  const {engine, folder} = rendered(t, {
+    project: {video: {style: {background: 'plain', colors: {blue: '#123456'}}, captions: {size: 69}}},
+    spec: {cast: {pip: {character: 'pip', colors: {main: '#ff0000'}}}},
+    scenes: [
+      {id: 'a', template: 'dialogue', props: {background: 'night', title: 'Hi'}, dialogue: [{who: 'pip', say: 'Hello there friend.', sprout: 0.5}]},
+      {id: 'b', template: 'finale', say: ['Then press the button now.'], props: {tell: 't', act: 'a', button: 'Go', done: 'Done', series: 's', turn: 'press', press: ['button', 0.2]}},
+    ],
+  });
+  const made = await engine.importEpisode(folder);
+  const {doc} = engine.getProject(made.projectId);
+  assert.deepEqual(validateDocument(doc), []);
+  assert.equal(doc.brief.captions.size, 1.5);
+  const [a, b] = doc.timeline.scenes;
+  const first = a.layers[0].legacy;
+  assert.deepEqual([first.props.background, first.cast.pip.colors.main, first.style.colors.blue, first.style.background, first.dialogue[0].sprout], ['night', '#ff0000', '#123456', 'plain', 0.5]);
+  const {turn, press} = b.layers[0].legacy.props;
+  assert.ok(turn[0] === 0 && press[0] === 0 && press[1] > turn[1]);
+  // Changed words drop the stored caption pieces but keep a placeable moment.
+  const timed = legacyScene(b.layers[0].legacy, [{line: {text: 'Other words.'}, start: 1, end: 3}], 30, 120, 'b');
+  assert.deepEqual([timed.lines[0].at, timed.lines[0].frames, timed.lines[0].cues[0].text], [30, 60, 'Other words.']);
+  assert.ok(momentFrame(timed, press, 30) > momentFrame(timed, turn, 30));
+  assert.equal(timed.lines[0].mouth.length, 30);
+});
+
+test('a legacy layer draws only imported pictures and safe styles, and its scene cannot be split', async (t) => {
+  const {engine} = studio(t);
+  const made = await engine.importEpisode(example('solar-system'));
+  const {doc} = engine.getProject(made.projectId);
+  const scene = doc.timeline.scenes.find((s) => pictureAssets(doc, s).length);
+  const changed = (edit) => { const copy = structuredClone(doc); edit(copy.timeline.scenes.find((s) => s.id === scene.id).layers[0].legacy, copy); return validateDocument(copy).map((p) => p.message); };
+  assert.ok(changed((l) => { pictureSlots(l.template, l.props)[0].file = 'https://example.com/x.png'; }).some((m) => /every picture/.test(m)));
+  assert.ok(changed((l) => { l.style.colors = {blue: 'url(https://example.com/x)'}; }).some((m) => /colours/.test(m)));
+  assert.ok(changed((l) => { l.template = 'constructor'; }).some((m) => /template must be/.test(m)));
+  assert.ok(changed((l, copy) => { copy.brief.formats = ['square']; }).some((m) => /square shape/.test(m)));
+  assert.throws(() => engine.applyEdit(made.projectId, [{op: 'splitScene', sceneId: scene.id, at: 1}]), {code: 'OP_INVALID'});
+  assert.throws(() => engine.applyEdit(made.projectId, [{op: 'trimScene', sceneId: scene.id, from: 1}]), {code: 'OP_INVALID'});
+});
+
+test('a recording keeps its clip, and a scene with a missing picture falls back to plain layers, saying so', async (t) => {
+  const recording = {title: 'Run', width: 1920, height: 1080, seconds: 20, startAt: 2, label: 'Real'};
+  const {engine, folder} = rendered(t, {files: ['assets/run.mp4'], scenes: [
+    {id: 'a', template: 'recording', say: ['Watch it run.'], props: {...recording, file: 'episodes/one/assets/run.mp4'}},
+    {id: 'b', template: 'recording', say: ['This one is gone.'], props: {...recording, file: 'assets/gone.mp4'}},
+  ]});
+  const made = await engine.importEpisode(folder);
+  const {doc} = engine.getProject(made.projectId);
+  assert.deepEqual(validateDocument(doc), []);
+  const [a, b] = doc.timeline.scenes;
+  assert.equal(a.layers[0].legacy.props.file, `asset:${doc.assets[0].id}`);
+  assert.ok(b.layers.every((l) => l.type !== 'legacy'));
+  assert.ok(made.unmapped.some((m) => /scene "b".*plain layers/.test(m)));
+  await assert.rejects(engine.importEpisode(folder, {look: 'other'}), {code: 'BAD_REQUEST'});
 });

@@ -78,9 +78,13 @@ const sliceLayers = (layers, sceneSeconds, lo, hi) => (layers ?? []).flatMap((la
   return [out];
 });
 
+/** A legacy layer's timing counts lines from the start of its scene, so its scene keeps its start. */
+const keepsStart = (scene) => { if ((scene.layers ?? []).some((l) => l.type === 'legacy')) fail(`scene "${scene.id}" is drawn by a legacy template and cannot be cut at its start or split; shorten its end or edit its lines`); };
+
 /** Cuts a scene at `at` seconds into two. */
 const split = (doc, sceneId, at, newId) => {
   const {index, scene} = sceneAt(doc, sceneId);
+  keepsStart(scene);
   if (!(at > 0.1 && at < scene.duration - 0.1)) fail(`split point must be inside scene "${sceneId}"`);
   const whole = scene.duration;
   const second = structuredClone(scene);
@@ -146,6 +150,7 @@ const trim = (doc, {sceneId, from = 0, to, allowRemoval = false}) => {
   const whole = scene.duration;
   const end = to ?? whole;
   if (!(Number.isFinite(from) && Number.isFinite(end) && from >= 0 && end <= whole + 0.001 && end - from >= 0.1)) fail(`trim needs 0 <= from < to <= ${whole}`);
+  if (from > 0) keepsStart(scene);
   scene.narration = trimNarration(scene.narration, whole, from, end, {allowRemoval: allowRemoval === true}).lines;
   scene.layers = sliceLayers(scene.layers, whole, from, end);
   scene.duration = round(end - from);
@@ -158,6 +163,7 @@ const trim = (doc, {sceneId, from = 0, to, allowRemoval = false}) => {
 const cutRanges = (doc, {sceneId, layerId, ranges}) => {
   const {index, scene} = sceneAt(doc, sceneId);
   const layer = (scene.layers ?? [])[itemAt(scene.layers ?? [], layerId, 'layer')];
+  keepsStart(scene);
   if (layer.type !== 'video' || layer.freezeAt !== undefined) fail('jump cuts need a playing video layer');
   if (!Array.isArray(ranges) || !ranges.length || !ranges.every((r) => Number.isFinite(r.from) && Number.isFinite(r.to) && r.to > r.from)) fail('ranges need from and to in source seconds');
   if (isRamped(layer)) fail('remove the speed ramp before cutting this clip by source ranges');

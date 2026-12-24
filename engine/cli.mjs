@@ -34,6 +34,7 @@ df storyboard <project>                  storyboard, cue list and whether it is 
 df storyboardPlan <project> <script.txt|input.json>
 df storyboardApprove <project> <hash> <your name>   (a person runs this)
 df episode <episode folder> [name]       new project from a legacy episode; the episode is only read
+     (scenes keep the legacy templates' look; --layers makes plain layers instead)
 df continuity <project>                  continuity bible and character consistency problems
 df research <project> [input.json]       check claims against supplied sources
      --fetch reads the sources that give a url and no text (needs DRISHYAFORGE_MEDIA_CONSENT)
@@ -166,7 +167,7 @@ export const run = async (argv, engine = createEngine()) => {
       return engine.approveStoryboard(a, {hash: b, by: rest.join(' '), confirm: true});
     },
     continuity: () => engine.continuityCheck(a),
-    episode: () => engine.importEpisode(a, {name: b}),
+    episode: () => engine.importEpisode(a, {name: [b, ...rest].find((w) => w && w !== '--layers'), look: [b, ...rest].includes('--layers') ? 'layers' : 'legacy'}),
     research: () => {
       const fetch = [b, ...rest].includes('--fetch');
       const file = [b, ...rest].find((w) => w && w !== '--fetch');

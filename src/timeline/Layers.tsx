@@ -7,6 +7,7 @@ import {stabiliseTransform, trackAt} from '../../engine/framing.mjs';
 import {Actor} from '../characters/Actor';
 import {family, type Palette} from './brand';
 import {blendMode, gradingStyle, vectorMask} from './effects';
+import {LegacyScene} from './Legacy';
 import {layerBox, mediaGeometry, reframe, toPixels} from './layout';
 import {GRADES, layerAnim, zoomAt} from './motion';
 import {fileSrc} from './source';
@@ -36,7 +37,9 @@ export const LayerView = ({layer, doc, files, format, colors, slot, captions, sp
   const masking = layer.enter?.type === 'mask' && anim.reveal < 1;
   const grade = gradingStyle(layer.grading, `temperature-${layer.id}`);
   const shaped = vectorMask(layer.mask);
-  const content = layer.type === 'character'
+  const content = layer.type === 'legacy'
+    ? <LegacyScene layer={layer} scene={scene} doc={doc} files={files} frames={slot} />
+    : layer.type === 'character'
     ? <Actor layer={layer} scene={scene} doc={doc} files={files} format={format} captions={captions} t={sceneFrame / fps} frame={sceneFrame} />
     : media
     ? <Media layer={layer} doc={doc} files={files} format={format} rect={rect} t={t} />
