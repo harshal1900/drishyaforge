@@ -95,3 +95,15 @@ test('shortening a scene does not fail because of an action near its end', () =>
   const short = applyOps(directed(), [{op: 'updateScene', sceneId: 's1', changes: {duration: 5}}]);
   assert.deepEqual(short.timeline.scenes[0].actions.map((a) => a.type), ['walk', 'expression']);
 });
+
+test('jump cuts and speed ramps carry the direction with the picture', () => {
+  const doc = emptyDocument();
+  doc.assets.push({id: 'v1', kind: 'video', file: 'sources/a.mp4', duration: 30, width: 1920, height: 1080, hasAudio: true});
+  const made = applyOps(doc, [{op: 'addScene', scene: {id: 's1', duration: 6, layers: [{id: 'l1', type: 'video', assetId: 'v1'}],
+    actions: [{type: 'expression', actorId: 'ada', at: 5, expression: 'happy'}], camera: {shot: 'wide', track: [{t: 5, shot: 'close', cut: true}]}}}]);
+  const cut = applyOps(made, [{op: 'cutSourceRanges', sceneId: 's1', layerId: 'l1', ranges: [{from: 1, to: 3}]}]);
+  const [first, second] = cut.timeline.scenes;
+  assert.deepEqual([first.actions, second.actions[0].at, second.camera.track.at(-1).t], [[], 2, 2]);
+  const ramped = applyOps(made, [{op: 'speedRamp', sceneId: 's1', from: 2, to: 2}]).timeline.scenes[0];
+  assert.deepEqual([ramped.duration, ramped.actions[0].at, ramped.camera.track[0].t], [3, 2.5, 2.5]);
+});

@@ -209,8 +209,8 @@ const cutRanges = (doc, {sceneId, layerId, ranges}) => {
     }
     piece.duration = duration;
     // Actions and the camera follow the picture they were placed over.
-    const lo = (layer.at ?? 0) + (a - from) / speed;
-    sliceDirection(piece, round(lo), round(lo + duration), scene.duration);
+    const lo = round((layer.at ?? 0) + (a - from) / speed);
+    sliceDirection(piece, lo, lo + duration, scene.duration);
     piece.layers = piece.layers.map((l) => {
       const out = {...l, ...(i ? {id: `${l.id}-c${i}`.slice(0, 64)} : {})};
       if (l.id === layerId) { out.in = round(a); out.at = 0; delete out.duration; return out; }

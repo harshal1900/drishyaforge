@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Command line over the engine API. Output is JSON. Usage: npm run df -- <command> [args]
-import {readFileSync} from 'node:fs';
+import {readFileSync, realpathSync} from 'node:fs';
+import {pathToFileURL} from 'node:url';
 import {createEngine} from './index.mjs';
 import {PROVIDER_HELP, providerCommands} from './providers/cli.mjs';
 
@@ -272,7 +273,7 @@ export const run = async (argv, engine = createEngine()) => {
   return commands[command]();
 };
 
-if (process.argv[1]?.endsWith('cli.mjs')) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   try {
     const result = await run(process.argv.slice(2));
     console.log(typeof result === 'string' ? result : JSON.stringify(result ?? {ok: true}, null, 2));
