@@ -1,8 +1,8 @@
 // The typed JSON API. Every route goes through the engine; nothing here keeps its own project state.
 import {existsSync} from 'node:fs';
 import {mkdtemp, readFile, rm} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
 import path from 'node:path';
+import {tempPrefix} from '../engine/owner.mjs';
 import {planningUsage} from '../engine/usage.mjs';
 import {creditsText} from '../engine/assets/rights.mjs';
 import {editorContext} from '../engine/brain/editor.mjs';
@@ -253,7 +253,7 @@ export const ROUTES = [
     if (!ctx.modules.probe()) fail('UNAVAILABLE', 'media inspection is not installed, so files cannot be accepted');
     ctx.engine.getProject(id);
     const {name, rights} = assetInfo(ctx.req);
-    const folder = await mkdtemp(path.join(tmpdir(), 'df-upload-'));
+    const folder = await mkdtemp(tempPrefix('upload'));
     try {
       const file = path.join(folder, name);
       const size = await streamToFile(ctx.req, file, ctx.limits.maxUploadBytes);

@@ -54,8 +54,13 @@ export const runJob = async (projectDir, id, {render, env = process.env} = {}) =
       stopped: () => controller.signal.aborted || readJob(projectDir, id).state !== 'queued'});
     if (!release) return updateJob(projectDir, id, {state: 'cancelled'});
     const record = JSON.parse(readFileSync(path.join(projectDir, 'revisions', `${String(job.revision).padStart(6, '0')}.json`), 'utf8'));
-    const claimed = updateJob(projectDir, id, {state: 'running', startedAt: new Date().toISOString(), pid: process.pid});
-    if (claimed.state !== 'running') return claimed; // cancelled before it began
+    // Claimed only while still queued, so two workers cannot both run it.
+    let mine = false;
+    const claimed = updateJob(projectDir, id, (now) => {
+      mine = now.state === 'queued';
+      return mine ? {state: 'running', startedAt: new Date().toISOString(), pid: process.pid} : {};
+    });
+    if (!mine) return claimed; // cancelled before it began, or taken by another worker
     if (job.quota) {
       hold = reserve({limits: job.quota, tenantDir: path.dirname(projectDir), projectDir, paths: [outDir, cacheDir]});
       unwatch = watch(hold, (error) => { full = error; controller.abort(); });

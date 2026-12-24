@@ -7,6 +7,7 @@ import path from 'node:path';
 import {cleanupFilter, derivedAudioArgs} from '../audio/filters.mjs';
 import {parseLicense} from '../assets/rights.mjs';
 import {EngineError} from '../schema.mjs';
+import {TAG} from '../owner.mjs';
 import {watch} from '../quota.mjs';
 import {lutArgs, parseCube, writeCube} from './lut.mjs';
 import {fullFfmpeg} from './system-ffmpeg.mjs';
@@ -36,7 +37,7 @@ export const derive = async ({projectDir, asset, type, options = {}, run, filter
   const audio = type === 'cleanup' || type === 'extract-audio';
   // Building the arguments first means a refused request never starts anything.
   const stem = String(asset.name ?? asset.id).replace(/\.[^.]*$/, '').slice(0, 80);
-  const folder = path.join(projectDir, 'cache', `derive-${process.pid}-${randomBytes(6).toString('hex')}`);
+  const folder = path.join(projectDir, 'cache', `derive-${TAG}-${randomBytes(6).toString('hex')}`);
   const output = path.join(folder, `${stem}-${{cleanup: 'cleaned', normalize: 'normalized', 'extract-audio': 'sound', proxy: 'proxy', lut: 'graded'}[type]}.${audio ? 'wav' : type === 'lut' && !video ? 'png' : 'mp4'}`);
   // The LUT is parsed here and written out again, and needs a filter the bundled ffmpeg does not have.
   const cube = type === 'lut' ? writeCube(parseCube(options.cube)) : undefined;

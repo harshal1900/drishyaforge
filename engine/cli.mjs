@@ -58,6 +58,7 @@ df quarantine <project> [--inspect <id>]  files refused at import: list them, or
 df quarantine <project> --purge [<id>]   delete all, or one (a person runs this)
 df quarantine <project> --release <id> <rights.json>   scan and import one again (a person runs this)
 df recover [project] [--cache]           clear what killed renders and derivations left; --cache also drops what can be remade
+df recover [project] --elsewhere         also what another machine or container left a day ago (a person runs this)
 df deliverable <project> [noncommercial|commercial]
 df clearedImport <project> <file> <declaration.json>    (a person runs this)
 df confirmRights <project> <assetId> <input.json>       (a person runs this)
@@ -209,8 +210,11 @@ export const run = async (argv, engine = createEngine()) => {
       return engine.releaseQuarantine(a, rest[0], {rights: rest[1] ? json(rest[1]) : undefined, confirm: true});
     },
     recover: () => {
-      const [project] = [a, b].filter((w) => w && w !== '--cache');
-      return engine.recover(project, {cache: [a, b].includes('--cache')});
+      const words = [a, b, ...rest].filter(Boolean);
+      const [project] = words.filter((w) => !w.startsWith('--'));
+      const elsewhere = words.includes('--elsewhere');
+      if (elsewhere) person('removing what another machine or container left');
+      return engine.recover(project, {cache: words.includes('--cache'), elsewhere});
     },
     voiceConsent: () => {
       if (!b) return engine.listVoiceConsents(a);

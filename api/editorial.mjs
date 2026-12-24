@@ -1,8 +1,8 @@
 // Editorial planning and intake over HTTP. Planners only propose; a change is saved through the edits route.
 // Storyboard approval here is the signed-in person's, like the render approval.
 import {mkdtemp, rm, writeFile} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
 import path from 'node:path';
+import {tempPrefix} from '../engine/owner.mjs';
 import {editorContext} from '../engine/brain/editor.mjs';
 import {fail, readJsonBody, uploadName} from './http.mjs';
 
@@ -148,7 +148,7 @@ export const editorialRoutes = ({route, body, P, shape, proposal}) => {
       shape(file, {name: 'string', data: 'string'});
       const extension = file.name.toLowerCase().match(/\.(pptx|pdf|txt|md)$/)?.[0];
       if (!extension) fail('BAD_SOURCE', 'send a .pptx, .pdf, .txt or .md file');
-      const folder = await mkdtemp(path.join(tmpdir(), 'df-slides-'));
+      const folder = await mkdtemp(tempPrefix('slides'));
       try {
         const target = path.join(folder, extension === '.pptx' ? 'deck.pptx' : uploadName(file.name));
         await writeFile(target, Buffer.from(file.data, 'base64'), {flag: 'wx', mode: 0o600});

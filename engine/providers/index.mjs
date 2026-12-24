@@ -336,13 +336,17 @@ export const projectMedia = (service, engine, projectId) => {
       const {revision} = engine.applyEdit(projectId, [{op: 'setTranscript', assetId, segments: made.segments, source: `service:${made.provider}`}], {author: 'speech recognition', summary: 'Added a transcript'});
       return {...made, revision};
     },
-    async add(ref, options) { return imported(await service.fetchStock(ref, options)); },
+    async add(ref, options) {
+      engine.checkRoom?.(projectId);
+      return imported(await service.fetchStock(ref, options));
+    },
     /** Narration is estimated from the project's own lines; everything else from the request. */
     async estimate(request) {
       if (request?.kind !== 'narration') return service.estimate(request);
       return {kind: 'narration', ...narrationEstimate(engine.getProject(projectId).doc, {speaker: service.speaker()}), basis: 'the prices configured on this installation'};
     },
     async generate(request, options = {}) {
+      engine.checkRoom?.(projectId); // before anything is charged
       const made = await counted(() => service.generate(request, {...options, projectId}));
       count({...made, kind: request.kind});
       return made.state === 'done' ? imported(made) : made;

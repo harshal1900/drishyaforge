@@ -4,10 +4,9 @@
 //   <tenant>/.quota/r-<id>.json   one live reservation
 import {randomBytes} from 'node:crypto';
 import {closeSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync, writeSync} from 'node:fs';
-import {hostname} from 'node:os';
 import path from 'node:path';
 import {folderBytes, isInside} from './limits.mjs';
-import {ownedBy, writtenAt} from './owner.mjs';
+import {beat, ownedBy, PLACE, QUIET_MS, TAG, writtenAt} from './owner.mjs';
 import {acquireSync} from './render/lock.mjs';
 import {EngineError} from './schema.mjs';
 
@@ -34,7 +33,7 @@ export const reservations = (tenantDir, probe = {}) => {
       // Records are written whole, so only a damaged one is unreadable JSON. A file that cannot be read is not judged.
       if (!(error instanceof SyntaxError)) throw error;
     }
-    if (record && ownedBy(record.pid, writtenAt(seen), {...probe, host: record.host})) return [{...record, name}];
+    if (record && ownedBy(record.pid, writtenAt(seen), {...probe, place: record.place, foreignMs: QUIET_MS})) return [{...record, name}];
     rmSync(file, {force: true});
     return [];
   });
@@ -56,10 +55,10 @@ export const reserve = ({limits, tenantDir, projectDir, bytes = 0, paths = [], t
   const dir = path.join(tenantDir, QUOTA_DIR), name = `r-${randomBytes(8).toString('hex')}.json`, file = path.join(dir, name);
   const project = projectDir ? path.basename(projectDir) : null;
   const relative = paths.map((p) => path.relative(tenantDir, p));
-  const record = {pid: process.pid, host: hostname(), project, bytes, paths: relative, base: paths.reduce((sum, p) => sum + sizeOf(p), 0)};
+  const record = {pid: process.pid, place: PLACE, project, bytes, paths: relative, base: paths.reduce((sum, p) => sum + sizeOf(p), 0)};
   // Whole or not at all: a reader must never see half a record and take it for a dead one.
   const save = () => {
-    const partial = `${file}.${process.pid}.${randomBytes(3).toString('hex')}.tmp`;
+    const partial = `${file}.${TAG}.${randomBytes(3).toString('hex')}.tmp`;
     writeFileSync(partial, JSON.stringify(record), {flag: 'wx'});
     renameSync(partial, file);
   };
@@ -88,6 +87,7 @@ export const reserve = ({limits, tenantDir, projectDir, bytes = 0, paths = [], t
     take();
   }
   const own = () => written(tenantDir, record);
+  const stop = beat(file);
   return {
     limited: true,
     written: own,
@@ -102,7 +102,7 @@ export const reserve = ({limits, tenantDir, projectDir, bytes = 0, paths = [], t
     }),
     /** Nothing more will be written; what is on disk is all this holds. */
     settle: () => locked(() => { record.bytes = own(); save(); }),
-    release: () => rmSync(file, {force: true}),
+    release: () => { stop(); rmSync(file, {force: true}); },
   };
 };
 

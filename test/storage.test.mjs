@@ -1,9 +1,9 @@
 // Storage quotas as reservations across processes, recovery after killed work, and quarantine management. No media.
 import assert from 'node:assert/strict';
 import {fork, spawn} from 'node:child_process';
-import {existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync} from 'node:fs';
 import {request} from 'node:http';
-import {hostname, tmpdir} from 'node:os';
+import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {after, test} from 'node:test';
 import {fileURLToPath} from 'node:url';
@@ -11,8 +11,11 @@ import {configure, createApiServer} from '../api/server.mjs';
 import {run} from '../engine/cli.mjs';
 import {createEngine} from '../engine/index.mjs';
 import {folderBytes, REMOTE_LIMITS} from '../engine/limits.mjs';
-import {ownedBy, startedAt} from '../engine/owner.mjs';
+import {ownedBy, PLACE, startedAt, TAG, tempPrefix} from '../engine/owner.mjs';
 import {copyExactly, reservations, reserve} from '../engine/quota.mjs';
+import {recover} from '../engine/recovery.mjs';
+import {tryAcquire} from '../engine/render/lock.mjs';
+import {clearWorkDirs, pinned} from '../engine/render/cache.mjs';
 import {runJob} from '../engine/worker.mjs';
 
 const temps = [];
@@ -59,7 +62,7 @@ test('a reservation counts until released, and not once its process has gone or 
   first.release();
   reserve({limits, tenantDir, bytes: 700}).release();
 
-  const record = {host: hostname(), project: null, bytes: 900, paths: [], base: 0};
+  const record = {place: PLACE, project: null, bytes: 900, paths: [], base: 0};
   put(tenantDir, '.quota/r-00000000000000aa.json');
   writeFileSync(path.join(tenantDir, '.quota/r-00000000000000aa.json'), JSON.stringify({...record, pid: await deadPid()}));
   reserve({limits, tenantDir, bytes: 700}).release();
@@ -74,7 +77,7 @@ test('a reservation counts until released, and not once its process has gone or 
     assert.ok(Math.abs(startedAt(other.pid) - Date.now()) < 60_000, 'this system answers when a process started');
     assert.equal(ownedBy(other.pid, Date.now() - 3_600_000), false);
     assert.equal(ownedBy(other.pid, Date.now()), true);
-    assert.equal(ownedBy(1, Date.now() - 1000, {host: 'another-machine'}), true);
+    assert.equal(ownedBy(1, Date.now() - 1000, {place: '00000000'}), true);
   } finally {
     other.kill();
   }
@@ -285,4 +288,89 @@ test('over hosted REST quarantine is for a named administrator of the same tenan
   assert.equal((await keeper('POST', `${at}/release`, {entry: one, confirm: true})).status, 405, 'no hosted release');
   assert.equal(logged.filter((e) => e.outcome === 'denied').length, 3);
   assert.ok(logged.some((e) => e.action === 'quarantine_purge' && e.outcome === 'ok' && e.subject === 'keeper' && e.entry === one && e.tenant === 'a'));
+});
+
+/** A place no real owner of this machine has, standing for another container or machine. */
+const AWAY = PLACE === 'ffffffff' ? 'eeeeeeee' : 'ffffffff';
+
+test('what another container or machine made is left alone unless a person asks, a day later', async () => {
+  const engine = make();
+  const id = project(engine), dir = engine.projectDir(id), tenant = path.dirname(dir), pid = await deadPid();
+  const job = engine.requestRender(id, {start: false}).id, record = path.join(dir, 'jobs', `${job}.json`);
+  writeFileSync(record, JSON.stringify({...JSON.parse(readFileSync(record, 'utf8')), state: 'running', pid, place: AWAY}));
+  // The same id as a dead process here, or as this very process: neither says anything about another place.
+  const theirs = [
+    `cache/render-${pid}_${AWAY}-AbC/public/a.png`, `cache/derive-${process.pid}_${AWAY}-0a1b2c3d4e5f/a.mp4`,
+    `cache/segments/landscape/k.${pid}_${AWAY}-0a1b2c.partial.mp4`, `meta.json.${pid}_${AWAY}.0a1b2c.tmp`, `exports/${job}/video-landscape.mp4`,
+  ];
+  theirs.forEach((f) => put(dir, f));
+  put(dir, `import.${pid}_${AWAY}-0a1b2c3d.lock`);
+  assert.equal(engine.getJob(id, job).stale, false);
+  assert.equal(tryAcquire(dir, 'import'), null, 'their lock holds');
+
+  assert.deepEqual(engine.recover().removed, []);
+  clearWorkDirs(path.join(dir, 'cache'));
+  assert.deepEqual(theirs.filter((f) => !existsSync(path.join(dir, f))), []);
+  assert.deepEqual(engine.recover(undefined, {elsewhere: true}).removed, [], 'asked for, but written just now');
+
+  // Ten minutes of silence ends a lock or reservation, which its holder would have kept fresh; files wait a day.
+  const later = (ms) => ({probe: {now: Date.now() + ms}});
+  assert.deepEqual(recover(tenant, later(11 * 60_000)).removed.map((r) => r.reason), ['lock of a stopped process']);
+  assert.deepEqual(recover(tenant, later(25 * 3600_000)).removed, []);
+  assert.deepEqual(theirs.filter((f) => !existsSync(path.join(dir, f))), []);
+  const report = recover(tenant, {elsewhere: true, ...later(25 * 3600_000)});
+  assert.ok(report.removed.length);
+  // Their job's age is read from the real clock, which has not moved, so it and its export stay.
+  assert.deepEqual(theirs.filter((f) => existsSync(path.join(dir, f))), [`exports/${job}/video-landscape.mp4`]);
+  assert.equal(engine.getJob(id, job).state, 'running');
+});
+
+test('a work folder or reservation from elsewhere is not judged by the processes of this machine', async () => {
+  const cache = temp(), pid = await deadPid();
+  const work = `render-${pid}_${AWAY}-x`;
+  put(cache, `${work}/pins.json`);
+  writeFileSync(path.join(cache, work, 'pins.json'), '["segments/a.mp4"]');
+  clearWorkDirs(cache);
+  assert.equal(existsSync(path.join(cache, work)), true);
+  assert.equal(pinned(cache).has(path.join(cache, 'segments/a.mp4')), true);
+
+  const tenantDir = temp();
+  put(tenantDir, '.quota/r-00000000000000cc.json');
+  writeFileSync(path.join(tenantDir, '.quota/r-00000000000000cc.json'), JSON.stringify({pid, place: AWAY, project: null, bytes: 900, paths: [], base: 0}));
+  assert.equal(reservations(tenantDir).length, 1);
+  assert.equal(reservations(tenantDir, {now: Date.now() + 11 * 60_000}).length, 0);
+});
+
+test('this process keeps what it wrote however long ago, as after the machine slept', () => {
+  assert.equal(ownedBy(process.pid, Date.now()), true);
+  assert.ok(startedAt(process.pid) === startedAt(process.pid), 'its start does not move');
+});
+
+test('recovery clears abandoned fetched files and temporary folders, and a damaged project stops nothing', async () => {
+  const engine = make();
+  const good = project(engine), bad = project(engine), tenant = path.dirname(engine.projectDir(good)), pid = await deadPid();
+  put(engine.projectDir(bad), 'jobs/broken.json');
+  const lost = put(engine.projectDir(good), `meta.json.${pid}_${PLACE}.0a1b2c.tmp`);
+  const fetched = put(tenant, '.providers/staging/ai-image-0123456789abcdef.png');
+  const voice = put(tenant, '.providers/voice/ai-voice-0123456789abcdef.wav');
+  const dead = mkdtempSync(tempPrefix('upload').replace(TAG, `${pid}_${PLACE}`));
+  const live = mkdtempSync(tempPrefix('upload'));
+  temps.push(dead, live);
+  let report = engine.recover();
+  assert.deepEqual([existsSync(dead), existsSync(live), existsSync(lost), existsSync(fetched)], [false, true, false, true]);
+  assert.deepEqual(report.skipped.map((s) => s.path), [bad]);
+  report = recover(tenant, {probe: {now: Date.now() + 25 * 3600_000}});
+  assert.deepEqual([existsSync(fetched), existsSync(voice)], [false, true]);
+});
+
+test('a full quota refuses before anything is fetched or paid for, and emptying quarantine removes damaged entries', async () => {
+  const {engine, id} = await refusedTwice();
+  const dir = engine.projectDir(id);
+  put(dir, 'quarantine/20260101000000000-000001-0a1b2c.json', 3);
+  put(dir, 'quarantine/20260101000000000-000001-0a1b2c.held');
+  await engine.purgeQuarantine(id);
+  assert.deepEqual(readdirSync(path.join(dir, 'quarantine')), ['audit.log']);
+  const full = createEngine({dir: path.dirname(dir), limits: {projectBytes: 1}, deps: {inspect}});
+  assert.throws(() => full.checkRoom(id), {code: 'QUOTA_EXCEEDED'});
+  engine.checkRoom(id);
 });

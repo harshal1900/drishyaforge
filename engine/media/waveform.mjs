@@ -5,6 +5,7 @@ import {existsSync, mkdirSync, openSync, closeSync, readFileSync, readSync, rena
 import path from 'node:path';
 import {sourcePath} from '../render/preflight.mjs';
 import {EngineError} from '../schema.mjs';
+import {TAG} from '../owner.mjs';
 
 export const BUCKETS = {min: 16, max: 4000, default: 800};
 const RATE = 8000;
@@ -71,7 +72,7 @@ export const waveform = async ({projectDir, asset, buckets = BUCKETS.default, ru
     if (running.size >= MAX_RUNNING) throw new EngineError('BUSY', 'other waveforms are being read; try again shortly');
     const work = (async () => {
       mkdirSync(cacheDir, {recursive: true});
-      const temporary = path.join(cacheDir, `tmp-${process.pid}-${randomBytes(4).toString('hex')}`);
+      const temporary = path.join(cacheDir, `tmp-${TAG}-${randomBytes(4).toString('hex')}`);
       try {
         await (run ?? (await import('../render/heavy.mjs')).ffmpeg)(waveformArgs(source, `${temporary}.wav`), {signal});
         const {seconds, peaks} = peaksOfWav(`${temporary}.wav`, buckets);

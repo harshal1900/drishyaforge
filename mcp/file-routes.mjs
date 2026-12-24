@@ -1,9 +1,9 @@
 // The signed download and upload links of remote mode: GET /files/<token> and PUT /uploads/<token>. No bearer token
 // is used here; the link itself says which tenant, which file and until when.
 import {mkdtemp, readFile, rm} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {confined, drain, sendFile, sendJson, sendText, streamToFile, uploadName} from '../api/http.mjs';
+import {tempPrefix} from '../engine/owner.mjs';
 import {redactCosts, sentAsIs} from '../engine/costs.mjs';
 import {EngineError} from '../engine/schema.mjs';
 
@@ -39,7 +39,7 @@ export const fileRoutes = ({signer, engineFor, audit = () => {}}) => {
       uploading.set(tenant, running + 1);
       let folder;
       try {
-        folder = await mkdtemp(path.join(tmpdir(), 'df-remote-'));
+        folder = await mkdtemp(tempPrefix('remote'));
         const file = path.join(folder, uploadName(claims.name));
         const bytes = await streamToFile(req, file, claims.maxBytes);
         const {asset, project, reused} = await engine.importAsset(projectId, file, {rights: {...claims.rights, declaredBy: 'agent'}, origin: 'uploaded', maxBytes: claims.maxBytes});

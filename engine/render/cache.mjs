@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {existsSync, lstatSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {root} from '../../scripts/lib/workspace.mjs';
-import {alive} from './lock.mjs';
+import {elsewhere, OWNER, ownedBy, writtenAt} from '../owner.mjs';
 
 const stable = (value) => (Array.isArray(value) ? value.map(stable)
   : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().filter((k) => value[k] !== undefined).map((k) => [k, stable(value[k])])) : value);
@@ -42,11 +42,19 @@ export const prune = (dir, keep, {maxAgeMs = 14 * 24 * 3600 * 1000, now = Date.n
   return removed;
 };
 
-/** Working folders of renders whose process is gone, such as one that was killed. */
+const WORK = new RegExp(`^render-${OWNER}-`);
+/** Whether a work folder's render is still going, or null for a name that is not one. */
+const rendering = (cacheDir, name) => {
+  const found = WORK.exec(name);
+  if (!found) return null;
+  const seen = statSync(path.join(cacheDir, name), {throwIfNoEntry: false});
+  return !!seen && ownedBy(Number(found[1]), writtenAt(seen), {place: found[2]});
+};
+
+/** Working folders of renders whose process is gone, such as one that was killed. One made elsewhere is left to `recover`. */
 export const clearWorkDirs = (cacheDir) => {
   for (const name of readdirSync(cacheDir)) {
-    const pid = /^render-(\d+)-/.exec(name)?.[1];
-    if (pid && !alive(Number(pid))) rmSync(path.join(cacheDir, name), {recursive: true, force: true});
+    if (rendering(cacheDir, name) === false && !elsewhere(WORK.exec(name)[2])) rmSync(path.join(cacheDir, name), {recursive: true, force: true});
   }
 };
 
@@ -60,8 +68,7 @@ export const pin = (cacheDir, workDir, files) => {
 export const pinned = (cacheDir) => {
   const held = new Set();
   for (const name of existsSync(cacheDir) ? readdirSync(cacheDir) : []) {
-    const pid = /^render-(\d+)-/.exec(name)?.[1];
-    if (!pid || !alive(Number(pid))) continue;
+    if (!rendering(cacheDir, name)) continue;
     try {
       for (const file of JSON.parse(readFileSync(path.join(cacheDir, name, 'pins.json'), 'utf8'))) held.add(path.join(cacheDir, file));
     } catch (error) { if (error.code !== 'ENOENT') throw error; }
