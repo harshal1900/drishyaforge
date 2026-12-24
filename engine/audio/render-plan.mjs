@@ -20,6 +20,7 @@ export const mixKey = ({filter, sources}, hashes, identity = '') => createHash('
     return [hashes[assetId], loop];
   })])).digest('hex').slice(0, 32);
 
+// Run each of `mix` and `stems` with runMix (ffmpeg-command.mjs), which keeps the command lines short enough.
 /**
  * `doc` is the narrated, laid-out render copy; `files` and `hashes` map asset id to a local file and its content
  * hash. Returns {plan, mix, stems, warnings}. `mix` and each stem are {name, key, output, args, loudness}: run
@@ -35,7 +36,7 @@ export const planRenderAudio = (doc, {files, hashes, outputDir, filters, stems =
     built.warnings.forEach((w) => warnings.add(w));
     const key = mixKey(built, hashes, identity);
     const output = path.resolve(outputDir, `${name}-${key}.wav`);
-    return {name: stem ?? name, key, output, args: [...built.args.slice(0, -1), output], loudness: built.loudness};
+    return {name: stem ?? name, key, output, args: [...built.args.slice(0, -1), output], steps: built.steps, loudness: built.loudness};
   };
   const mix = make('mix');
   const present = stems ? STEM_KINDS.filter((kind) => plan.tracks.some((t) => t.kind === kind && t.end > t.start)) : [];

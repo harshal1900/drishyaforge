@@ -57,27 +57,35 @@ test('an unready cinematic project is refused before any voice is recorded', asy
   await assert.rejects(run('preview'), /recorded a voice/);
 });
 
-test('with an extra track the mix holds every sound the composition would play, and new mixing rules make a new mix', async (t) => {
+test('the FFmpeg mix holds every sound with or without extra tracks, and new mixing rules make a new mix', async (t) => {
   const {doc, asset, calls, run} = project(t);
   doc.assets = [asset('clip', 'video', {duration: 9, hasAudio: true}), ...['line', 'song', 'ding', 'rain'].map((id) => asset(id, 'audio', {duration: 1}))];
   Object.assign(doc.timeline.scenes[0], {layers: [{id: 'l', type: 'video', assetId: 'clip'}], narration: [{id: 'n', text: 'Hi.', assetId: 'line'}]});
   doc.audio.music = [{id: 'm', assetId: 'song', loop: true}];
   doc.audio.sfx = [{id: 's', assetId: 'ding', start: 1}];
   await run('preview');
-  assert.deepEqual([calls.audio, calls.mixes.length], [1, 0]);
+  assert.deepEqual([calls.audio, calls.mixes.length], [0, 1]);
   doc.audio.tracks = [{id: 't', kind: 'ambience', assetId: 'rain'}];
   await run('preview');
-  assert.deepEqual([calls.audio, calls.mixes.length], [1, 1]);
-  const inputs = calls.mixes[0].flatMap((a, i, all) => (all[i - 1] === '-i' ? [path.basename(a)] : []));
+  assert.deepEqual([calls.audio, calls.mixes.length], [0, 2]);
+  const inputs = calls.mixes[1].flatMap((a, i, all) => (all[i - 1] === '-i' ? [path.basename(a)] : []));
   const name = (id) => `${doc.assets.find((a) => a.id === id).sha256.slice(0, 24)}.bin`;
   assert.deepEqual(inputs.sort(), ['clip', 'line', 'song', 'ding', 'rain'].map(name).sort());
   await run('preview');
-  assert.equal(calls.mixes.length, 1, 'an unchanged mix is kept');
+  assert.equal(calls.mixes.length, 2, 'an unchanged mix is kept');
   // The same document through a mixer that can do more is another mix.
   doc.audio.mix.processing = {narration: {highpassHz: 80}};
   await run('preview');
   await run('preview', {filters: [...BUNDLED_FILTERS, 'highpass']});
-  assert.equal(calls.mixes.length, 3);
+  assert.equal(calls.mixes.length, 4);
+});
+
+test('a clip that was never probed and has no sound stream is left out of the mix', async (t) => {
+  const {doc, asset, calls, run} = project(t);
+  doc.assets = [asset('mute', 'video', {duration: 9}), asset('talk', 'video', {duration: 9})];
+  doc.timeline.scenes[0].layers = [{id: 'm', type: 'video', assetId: 'mute'}, {id: 't', type: 'video', assetId: 'talk'}];
+  await run('preview', {ffprobe: async (file) => ({streams: [{codec_type: 'video'}, ...(file.includes(doc.assets[1].sha256.slice(0, 24)) ? [{codec_type: 'audio'}] : [])]})});
+  assert.equal(calls.mixes[0].filter((a) => a === '-i').length, 1);
 });
 
 test('clean-up reaches the mix without extra tracks, using only the filters this ffmpeg reports', async (t) => {

@@ -30,7 +30,10 @@ export const renderEpisode = (folder, {only, music, onJob} = {}, deps = {}) => {
       const base = path.join(d.outputDir(spec.episode), `${spec.episode}-${format}`);
       const at = (step, state) => job.state(state, {format, formatIndex: i + 1, formatCount: formats.length, step});
       at('render', 'rendering');
-      d.remotion(['render', 'src/index.ts', `Episode-${format}`, `${base}.mp4`, `--props=${specFile}`, `--public-dir=${d.publicDir()}`, '--log=error']);
+      d.remotion(['render', 'src/index.ts', `Episode-${format}`, `${base}.mp4`, `--props=${specFile}`, `--public-dir=${d.publicDir()}`, '--muted', '--log=error']);
+      // The composition draws the picture; the sound is mixed by the engine's one mixer and joined to it.
+      at('sound', 'rendering');
+      d.node(['scripts/soundtrack.mjs', specFile, `${base}.mp4`]);
       job.artifact('video', `${base}.mp4`, format);
       at('subtitles', 'rendering');
       d.node(['scripts/srt.mjs', specFile, `${base}.srt`]);
