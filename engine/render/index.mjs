@@ -30,6 +30,7 @@ import {checkRequest, stageAssets, usedAssets} from './preflight.mjs';
 import {defaultConcurrency, stopwatch, treeMeter, usageMeter, withTree} from './resources.mjs';
 import {COPY_VIDEO, copyProblem, reencodeVideo} from './streams.mjs';
 import {source} from '../ts.mjs';
+import {TAG} from '../owner.mjs';
 
 const {cuesFor, sceneFrames, sliceScene, totalFrames} = await source('timeline/plan.ts');
 
@@ -114,7 +115,7 @@ export const render = async (options, deps = {}) => {
     mkdirSync(outDir, {recursive: true});
     checkDisk(cacheDir, {need: Number(process.env.DRISHYAFORGE_MIN_FREE_BYTES ?? MIN_FREE_BYTES), free: d.freeBytes});
     clearWorkDirs(cacheDir);
-    workDir = mkdtempSync(path.join(cacheDir, `render-${process.pid}-`));
+    workDir = mkdtempSync(path.join(cacheDir, `render-${TAG}-`));
     const stageDir = path.join(workDir, 'public');
     onProgress({step: 'preflight', fraction: 0});
     // A final export is refused while any used asset is not cleared for the intended use. Previews are free.
@@ -183,7 +184,7 @@ export const render = async (options, deps = {}) => {
         const made = await make();
         found.forEach((f, i) => {
           // Ends in the extension, so pruning also finds one left by a killed process.
-          const partial = f.replace(/\.(\w+)$/, `.${process.pid}-${randomBytes(3).toString('hex')}.partial.$1`);
+          const partial = f.replace(/\.(\w+)$/, `.${TAG}-${randomBytes(3).toString('hex')}.partial.$1`);
           copyFileSync(made[i], partial);
           renameSync(partial, f);
         });
@@ -260,7 +261,7 @@ export const render = async (options, deps = {}) => {
         if (reused) utimesSync(file, new Date(), new Date());
         else {
           // Written under another name first, so a stopped run never leaves a half file that looks finished.
-          const partial = path.join(segmentDir, `${key}.${process.pid}-${randomBytes(3).toString('hex')}.partial.mp4`);
+          const partial = path.join(segmentDir, `${key}.${TAG}-${randomBytes(3).toString('hex')}.partial.mp4`);
           try {
             const drawing = await draw();
             await step(() => drawing.picture({props, output: partial, scale: settings.scale, crf: settings.crf, onProgress: report}));

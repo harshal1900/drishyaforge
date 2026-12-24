@@ -1,6 +1,5 @@
 // The one programmatic API. CLI, MCP server and REST API call this and hold no engine logic of their own.
 import {constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync} from 'node:fs';
-import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {screeningFromEnv} from './assets/screen.mjs';
 import {assertContinuity, checkContinuity} from './continuity.mjs';
@@ -10,6 +9,7 @@ import {hashFile, openStore, writeJson} from './store.mjs';
 import {sourceTimeMap} from './timing.mjs';
 import {sourcePath} from './render/preflight.mjs';
 import {checkDisk, folderBytes, limitsFromEnv, REMOTE_LIMITS} from './limits.mjs';
+import {tempPrefix} from './owner.mjs';
 import {reserve} from './quota.mjs';
 import {autoRecovery, recover} from './recovery.mjs';
 import {CLIENT_OPERATIONS} from './ops.mjs';
@@ -209,12 +209,27 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       // The base goes down to the write, so another process cannot slip a change in between.
       return store.apply(id, clientOps(ops), {author, summary, ...(baseRevision === undefined ? {} : {baseRevision})});
     },
+    /** Throws when the quota is already full, for a caller about to pay for something it would then have to store. */
+    checkRoom: (id) => admit(id)(),
+    /**
+     * Holds `bytes` of this project's quota for what a caller is about to receive (into `folder`, when it lies in this
+     * engine's folder), or throws. Answers {settle, release}: settle once it has arrived; always release.
+     */
+    holdRoom(id, {bytes = 0, folder} = {}) {
+      store.get(id);
+      const held = hold(id, {bytes, paths: folder ? [folder] : []});
+      try { if (bytes) checkDisk(projectDir(id), {need: bytes, free: deps.freeBytes}); } catch (error) {
+        held.release();
+        throw error;
+      }
+      return held;
+    },
     importAsset: (id, file, {rights, origin, maxBytes, temporary} = {}) => take(id, file, {rights, origin, maxBytes, temporary}),
     requireScanning: serveRemote,
     /** Removes what killed renders and derivations left behind (recovery.mjs). `cache` also drops what can be remade. */
-    recover: (id, {cache} = {}) => {
+    recover: (id, {cache, elsewhere} = {}) => {
       if (id !== undefined) store.get(id);
-      return recover(dir, {projectId: id, cache});
+      return recover(dir, {projectId: id, cache, elsewhere});
     },
     // Quarantine: surfaces for agents must not offer these, and hosted ones only to a named administrator.
     listQuarantine: async (id) => (await import('./assets/quarantine.mjs')).listQuarantine(projectDir(id)),
@@ -236,7 +251,7 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       const file = quarantine.heldFile(projectDir(id), entry);
       if (!file) throw new EngineError('ASSET_MISSING', 'no file is held for this entry; import the original again');
       if (!/^\.[a-z0-9]{1,5}$/.test(extension)) throw new EngineError('BAD_SOURCE', 'the file type of this entry is not known; import the original again');
-      const folder = mkdtempSync(path.join(tmpdir(), 'df-release-'));
+      const folder = mkdtempSync(tempPrefix('release'));
       try {
         const copy = path.join(folder, `released${extension}`);
         copyFileSync(file, copy);
@@ -374,7 +389,7 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       localOnly('rendering presentation pages');
       store.get(id);
       const {renderPdfPages} = await import('./media/slide-pages.mjs');
-      const dir = mkdtempSync(path.join(tmpdir(), 'df-pages-'));
+      const dir = mkdtempSync(tempPrefix('pages'));
       try {
         const assetIds = [];
         for (const page of await renderPdfPages(file, dir, {env: deps.env, run: deps.pdfRun, signal})) assetIds.push((await take(id, page, {})).asset.id);

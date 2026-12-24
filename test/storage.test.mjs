@@ -1,18 +1,26 @@
 // Storage quotas as reservations across processes, recovery after killed work, and quarantine management. No media.
 import assert from 'node:assert/strict';
 import {fork, spawn} from 'node:child_process';
-import {existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync} from 'node:fs';
 import {request} from 'node:http';
-import {hostname, tmpdir} from 'node:os';
+import {Readable} from 'node:stream';
+import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {after, test} from 'node:test';
 import {fileURLToPath} from 'node:url';
+import {streamToFile} from '../api/http.mjs';
 import {configure, createApiServer} from '../api/server.mjs';
+import {fileState, reserve as reserveModel} from '../engine/brain/state.mjs';
+import {openLedger} from '../engine/providers/budget.mjs';
+import {createMediaService, projectMedia, pruneVoice} from '../engine/providers/index.mjs';
 import {run} from '../engine/cli.mjs';
 import {createEngine} from '../engine/index.mjs';
 import {folderBytes, REMOTE_LIMITS} from '../engine/limits.mjs';
-import {ownedBy, startedAt} from '../engine/owner.mjs';
+import {ownedBy, PLACE, startedAt, TAG, tempPrefix} from '../engine/owner.mjs';
 import {copyExactly, reservations, reserve} from '../engine/quota.mjs';
+import {recover, sweepAtStart} from '../engine/recovery.mjs';
+import {tryAcquire} from '../engine/render/lock.mjs';
+import {clearWorkDirs, pinned} from '../engine/render/cache.mjs';
 import {runJob} from '../engine/worker.mjs';
 
 const temps = [];
@@ -59,7 +67,7 @@ test('a reservation counts until released, and not once its process has gone or 
   first.release();
   reserve({limits, tenantDir, bytes: 700}).release();
 
-  const record = {host: hostname(), project: null, bytes: 900, paths: [], base: 0};
+  const record = {place: PLACE, project: null, bytes: 900, paths: [], base: 0};
   put(tenantDir, '.quota/r-00000000000000aa.json');
   writeFileSync(path.join(tenantDir, '.quota/r-00000000000000aa.json'), JSON.stringify({...record, pid: await deadPid()}));
   reserve({limits, tenantDir, bytes: 700}).release();
@@ -74,7 +82,7 @@ test('a reservation counts until released, and not once its process has gone or 
     assert.ok(Math.abs(startedAt(other.pid) - Date.now()) < 60_000, 'this system answers when a process started');
     assert.equal(ownedBy(other.pid, Date.now() - 3_600_000), false);
     assert.equal(ownedBy(other.pid, Date.now()), true);
-    assert.equal(ownedBy(1, Date.now() - 1000, {host: 'another-machine'}), true);
+    assert.equal(ownedBy(1, Date.now() - 1000, {place: '00000000'}), true);
   } finally {
     other.kill();
   }
@@ -285,4 +293,165 @@ test('over hosted REST quarantine is for a named administrator of the same tenan
   assert.equal((await keeper('POST', `${at}/release`, {entry: one, confirm: true})).status, 405, 'no hosted release');
   assert.equal(logged.filter((e) => e.outcome === 'denied').length, 3);
   assert.ok(logged.some((e) => e.action === 'quarantine_purge' && e.outcome === 'ok' && e.subject === 'keeper' && e.entry === one && e.tenant === 'a'));
+});
+
+/** A place no real owner of this machine has, standing for another container or machine. */
+const AWAY = PLACE === 'ffffffff' ? 'eeeeeeee' : 'ffffffff';
+
+test('what another container or machine made is left alone unless a person asks, a day later', async () => {
+  const engine = make();
+  const id = project(engine), dir = engine.projectDir(id), tenant = path.dirname(dir), pid = await deadPid();
+  const job = engine.requestRender(id, {start: false}).id, record = path.join(dir, 'jobs', `${job}.json`);
+  writeFileSync(record, JSON.stringify({...JSON.parse(readFileSync(record, 'utf8')), state: 'running', pid, place: AWAY}));
+  // The same id as a dead process here, or as this very process: neither says anything about another place.
+  const theirs = [
+    `cache/render-${pid}_${AWAY}-AbC/public/a.png`, `cache/derive-${process.pid}_${AWAY}-0a1b2c3d4e5f/a.mp4`,
+    `cache/segments/landscape/k.${pid}_${AWAY}-0a1b2c.partial.mp4`, `meta.json.${pid}_${AWAY}.0a1b2c.tmp`, `exports/${job}/video-landscape.mp4`,
+  ];
+  theirs.forEach((f) => put(dir, f));
+  put(dir, `import.${pid}_${AWAY}-0a1b2c3d.lock`);
+  assert.equal(engine.getJob(id, job).stale, false);
+  assert.equal(tryAcquire(dir, 'import'), null, 'their lock holds');
+
+  assert.deepEqual(engine.recover().removed, []);
+  clearWorkDirs(path.join(dir, 'cache'));
+  assert.deepEqual(theirs.filter((f) => !existsSync(path.join(dir, f))), []);
+  assert.deepEqual(engine.recover(undefined, {elsewhere: true}).removed, [], 'asked for, but written just now');
+
+  // Ten minutes of silence ends a lock or reservation, which its holder would have kept fresh; files wait a day.
+  const later = (ms) => ({probe: {now: Date.now() + ms}});
+  assert.deepEqual(recover(tenant, later(11 * 60_000)).removed.map((r) => r.reason), ['lock of a stopped process']);
+  assert.deepEqual(recover(tenant, later(25 * 3600_000)).removed, []);
+  assert.deepEqual(theirs.filter((f) => !existsSync(path.join(dir, f))), []);
+  const report = recover(tenant, {elsewhere: true, ...later(25 * 3600_000)});
+  assert.ok(report.removed.length);
+  // Their job's age is read from the real clock, which has not moved, so it and its export stay.
+  assert.deepEqual(theirs.filter((f) => existsSync(path.join(dir, f))), [`exports/${job}/video-landscape.mp4`]);
+  assert.equal(engine.getJob(id, job).state, 'running');
+});
+
+test('a work folder or reservation from elsewhere is not judged by the processes of this machine', async () => {
+  const cache = temp(), pid = await deadPid();
+  const work = `render-${pid}_${AWAY}-x`;
+  put(cache, `${work}/pins.json`);
+  writeFileSync(path.join(cache, work, 'pins.json'), '["segments/a.mp4"]');
+  clearWorkDirs(cache);
+  assert.equal(existsSync(path.join(cache, work)), true);
+  assert.equal(pinned(cache).has(path.join(cache, 'segments/a.mp4')), true);
+
+  const tenantDir = temp();
+  put(tenantDir, '.quota/r-00000000000000cc.json');
+  writeFileSync(path.join(tenantDir, '.quota/r-00000000000000cc.json'), JSON.stringify({pid, place: AWAY, project: null, bytes: 900, paths: [], base: 0}));
+  assert.equal(reservations(tenantDir).length, 1);
+  assert.equal(reservations(tenantDir, {now: Date.now() + 11 * 60_000}).length, 0);
+});
+
+test('this process keeps what it wrote however long ago, as after the machine slept', () => {
+  assert.equal(ownedBy(process.pid, Date.now()), true);
+  assert.ok(startedAt(process.pid) === startedAt(process.pid), 'its start does not move');
+});
+
+test('recovery clears abandoned fetched files and temporary folders, and a damaged project stops nothing', async () => {
+  const engine = make();
+  const good = project(engine), bad = project(engine), tenant = path.dirname(engine.projectDir(good)), pid = await deadPid();
+  put(engine.projectDir(bad), 'jobs/broken.json');
+  const lost = put(engine.projectDir(good), `meta.json.${pid}_${PLACE}.0a1b2c.tmp`);
+  const fetched = put(tenant, '.providers/staging/ai-image-0123456789abcdef.png');
+  const voice = put(tenant, '.providers/voice/ai-voice-0123456789abcdef.wav');
+  const dead = mkdtempSync(tempPrefix('upload').replace(TAG, `${pid}_${PLACE}`));
+  const live = mkdtempSync(tempPrefix('upload'));
+  temps.push(dead, live);
+  let report = engine.recover();
+  assert.deepEqual([existsSync(dead), existsSync(live), existsSync(lost), existsSync(fetched)], [false, true, false, true]);
+  assert.deepEqual(report.skipped.map((s) => s.path), [bad]);
+  report = recover(tenant, {probe: {now: Date.now() + 25 * 3600_000}});
+  assert.deepEqual([existsSync(fetched), existsSync(voice)], [false, true]);
+});
+
+test('a full quota refuses before anything is fetched or paid for, and emptying quarantine removes damaged entries', async () => {
+  const {engine, id} = await refusedTwice();
+  const dir = engine.projectDir(id);
+  put(dir, 'quarantine/20260101000000000-000001-0a1b2c.json', 3);
+  put(dir, 'quarantine/20260101000000000-000001-0a1b2c.held');
+  await engine.purgeQuarantine(id);
+  assert.deepEqual(readdirSync(path.join(dir, 'quarantine')), ['audit.log']);
+  const full = createEngine({dir: path.dirname(dir), limits: {projectBytes: 1}, deps: {inspect}});
+  assert.throws(() => full.checkRoom(id), {code: 'QUOTA_EXCEEDED'});
+  engine.checkRoom(id);
+});
+
+test('a paid result is only asked for when the largest answer has room, and then is not lost to the import', async () => {
+  const MB = 1024 ** 2, dir = temp();
+  const env = {DRISHYAFORGE_MEDIA_CONSENT: 'send-media-requests', ELEVENLABS_API_KEY: 'mock', DRISHYAFORGE_ELEVENLABS_MUSIC_USD_PER_MINUTE: '0.2'};
+  const audio = Buffer.concat([Buffer.from('ID3'), Buffer.alloc(100_000, 1)]);
+  let calls = 0;
+  const fetch = async () => { calls++; return new Response(audio, {headers: {'content-type': 'audio/mpeg'}}); };
+  const hearing = async () => ({kind: 'audio', duration: 1, hasAudio: true});
+  const run = async (tenantBytes) => {
+    const engine = createEngine({dir, limits: {tenantBytes}, deps: {inspect: hearing}});
+    const id = project(engine);
+    const service = createMediaService({env, dir: path.join(dir, '.providers'), fetch});
+    return projectMedia(service, engine, id).generate({kind: 'music', prompt: 'x', seconds: 10}, {consent: true, maxUsd: 1});
+  };
+  await assert.rejects(run(60 * MB), {code: 'QUOTA_EXCEEDED'});
+  assert.equal(calls, 0, 'refused before anything was sent or charged');
+  // Room for the bound and hardly more: the hold does not count against the import of what arrived.
+  const made = await run(folderBytes(dir) + 64 * MB + 20_000);
+  assert.deepEqual([calls, made.asset.bytes], [1, audio.length]);
+  assert.deepEqual(files(path.join(dir, '.providers', 'staging')), []);
+  assert.deepEqual(reservations(dir), []);
+});
+
+test('voice takes are evicted least recently used first, never leaving a note without its sound', () => {
+  const dir = temp(), voice = path.join(dir, 'voice');
+  for (const [i, name] of ['old', 'used', 'new'].entries()) {
+    put(voice, `ai-voice-${name}.wav`, 100);
+    writeFileSync(path.join(voice, `${name}.json`), JSON.stringify({file: `ai-voice-${name}.wav`}));
+    const at = new Date(Date.now() - (3 - i) * 60_000);
+    for (const file of [`ai-voice-${name}.wav`, `${name}.json`]) utimesSync(path.join(voice, file), at, at);
+  }
+  utimesSync(path.join(voice, 'used.json'), new Date(), new Date());
+  pruneVoice(voice, 200);
+  assert.deepEqual(readdirSync(voice).sort(), ['ai-voice-new.wav', 'ai-voice-used.wav', 'new.json', 'used.json']);
+  const engine = createEngine({dir: temp(), limits: {}, deps: {inspect}});
+  const tenant = path.dirname(engine.projectDir(project(engine)));
+  put(tenant, '.providers/voice/a.wav');
+  engine.recover(undefined, {cache: true});
+  assert.deepEqual(files(path.join(tenant, '.providers')), []);
+});
+
+test('an upload takes quota room before it fills the temporary disk', async () => {
+  const body = (bytes, declared) => Object.assign(Readable.from([Buffer.alloc(bytes)]), {headers: declared ? {'content-length': String(bytes)} : {}});
+  const engine = make({limits: {tenantBytes: 10 * 1024 ** 2}});
+  const id = project(engine), tenant = path.dirname(engine.projectDir(id));
+  const hold = (bytes) => engine.holdRoom(id, {bytes});
+  for (const declared of [true, false]) {
+    await assert.rejects(streamToFile(body(11 * 1024 ** 2, declared), path.join(temp(), 'a'), 2 ** 30, {hold}), {code: 'QUOTA_EXCEEDED'});
+  }
+  assert.equal(await streamToFile(body(1000, true), path.join(temp(), 'a'), 2 ** 30, {hold}), 1000);
+  assert.deepEqual(reservations(tenant), []);
+});
+
+test('the spending and routing locks are not taken from a live holder, and are from a dead one', async () => {
+  const dir = temp(), state = path.join(dir, 'state.json');
+  const spend = () => reserveModel(fileState(state), {usd: 1, limits: {perDayUsd: 5}});
+  put(dir, `state.json.${await deadPid()}_${PLACE}-0a1b2c3d.lock`);
+  put(dir, `ledger.${await deadPid()}_${PLACE}-0a1b2c3d.lock`);
+  spend();
+  openLedger(dir).reserve({provider: 'p', kind: 'voice', usd: 1}, {maxRequestUsd: 5, budgetUsd: 5});
+  const release = tryAcquire(dir, 'state.json');
+  const old = new Date(Date.now() - 3600_000);
+  for (const name of readdirSync(dir).filter((f) => f.endsWith('.lock'))) utimesSync(path.join(dir, name), old, old);
+  assert.throws(spend, {code: 'BRAIN_STATE'});
+  release();
+  spend();
+});
+
+test('starting up clears temporary folders of stopped processes, unless recovery is off', async () => {
+  const dead = mkdtempSync(tempPrefix('upload').replace(TAG, `${await deadPid()}_${PLACE}`));
+  temps.push(dead);
+  sweepAtStart({DRISHYAFORGE_AUTO_RECOVERY: 'off'});
+  assert.equal(existsSync(dead), true);
+  sweepAtStart({});
+  assert.equal(existsSync(dead), false);
 });

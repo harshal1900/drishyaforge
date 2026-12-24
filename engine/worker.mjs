@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url';
 import {readJob, updateJob} from './jobs.mjs';
 import {renderSlot} from './limits.mjs';
 import {reserve, watch} from './quota.mjs';
-import {autoRecovery, recoverProject} from './recovery.mjs';
+import {autoRecovery, recoverProject, sweepAtStart} from './recovery.mjs';
 import {pruneCache} from './render/cache.mjs';
 import {EngineError} from './schema.mjs';
 import {redact} from '../scripts/lib/jobs.mjs';
@@ -30,6 +30,7 @@ export const runJob = async (projectDir, id, {render, env = process.env} = {}) =
   const job = readJob(projectDir, id);
   if (job.state !== 'queued') return job;
   // Whatever a killed render or derive left in this project goes before more is written.
+  sweepAtStart(env);
   if (autoRecovery(env)) {
     try { recoverProject(projectDir); } catch (error) { console.error(`recovery failed: ${error.message}`); }
   }
@@ -54,8 +55,13 @@ export const runJob = async (projectDir, id, {render, env = process.env} = {}) =
       stopped: () => controller.signal.aborted || readJob(projectDir, id).state !== 'queued'});
     if (!release) return updateJob(projectDir, id, {state: 'cancelled'});
     const record = JSON.parse(readFileSync(path.join(projectDir, 'revisions', `${String(job.revision).padStart(6, '0')}.json`), 'utf8'));
-    const claimed = updateJob(projectDir, id, {state: 'running', startedAt: new Date().toISOString(), pid: process.pid});
-    if (claimed.state !== 'running') return claimed; // cancelled before it began
+    // Claimed only while still queued, so two workers cannot both run it.
+    let mine = false;
+    const claimed = updateJob(projectDir, id, (now) => {
+      mine = now.state === 'queued';
+      return mine ? {state: 'running', startedAt: new Date().toISOString(), pid: process.pid} : {};
+    });
+    if (!mine) return claimed; // cancelled before it began, or taken by another worker
     if (job.quota) {
       hold = reserve({limits: job.quota, tenantDir: path.dirname(projectDir), projectDir, paths: [outDir, cacheDir]});
       unwatch = watch(hold, (error) => { full = error; controller.abort(); });

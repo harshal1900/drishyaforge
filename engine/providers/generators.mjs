@@ -22,7 +22,7 @@ const music = (env, deps) => {
   if (!key) return null;
   const model = env.DRISHYAFORGE_ELEVENLABS_MUSIC_MODEL || undefined;
   return {
-    id: 'elevenlabs', kind: 'music', remote: true, model, seconds: {min: 3, max: 600, default: 30}, type: 'audio',
+    id: 'elevenlabs', kind: 'music', remote: true, model, seconds: {min: 3, max: 600, default: 30}, type: 'audio', maxBytes: 64 * MB,
     terms: {env: 'DRISHYAFORGE_ELEVENLABS_TERMS', url: 'https://elevenlabs.io/terms-of-use'},
     cost: ({seconds}) => times(price(env.DRISHYAFORGE_ELEVENLABS_MUSIC_USD_PER_MINUTE), seconds / 60),
     run: ({prompt, seconds, instrumental = true}, signal) => elevenAudio(`${ELEVENLABS}/music?output_format=mp3_44100_128`,
@@ -34,7 +34,7 @@ const sfx = (env, deps) => {
   const key = env.ELEVENLABS_API_KEY;
   if (!key) return null;
   return {
-    id: 'elevenlabs', kind: 'sfx', remote: true, seconds: {min: 0.5, max: 30, default: 3}, type: 'audio',
+    id: 'elevenlabs', kind: 'sfx', remote: true, seconds: {min: 0.5, max: 30, default: 3}, type: 'audio', maxBytes: 64 * MB,
     terms: {env: 'DRISHYAFORGE_ELEVENLABS_TERMS', url: 'https://elevenlabs.io/terms-of-use'},
     cost: () => times(price(env.DRISHYAFORGE_ELEVENLABS_SFX_USD_PER_REQUEST), 1),
     run: ({prompt, seconds, loop = false}, signal) => elevenAudio(`${ELEVENLABS}/sound-generation?output_format=mp3_44100_128`,
@@ -51,7 +51,7 @@ const image = (env, deps) => {
   if (!key && !local) return null;
   const openrouter = host.endsWith('openrouter.ai');
   return {
-    id: openrouter ? 'openrouter' : local ? 'local' : 'openai-compatible', kind: 'image', remote: !local, model, type: 'image',
+    id: openrouter ? 'openrouter' : local ? 'local' : 'openai-compatible', kind: 'image', remote: !local, model, type: 'image', maxBytes: 48 * MB,
     terms: {env: 'DRISHYAFORGE_IMAGE_TERMS', url: openrouter ? 'https://openrouter.ai/terms' : host === 'api.openai.com' ? 'https://openai.com/policies/terms-of-use/' : base},
     cost: () => (local ? 0 : times(price(env.DRISHYAFORGE_IMAGE_USD_PER_IMAGE), 1)),
     async run({prompt, aspect = 'landscape'}, signal) {
@@ -78,7 +78,7 @@ const video = (env, deps) => {
   const auth = {authorization: `Bearer ${key}`};
   const sameOrigin = (value) => { try { return new URL(value, base).origin === new URL(base).origin; } catch { return false; } };
   return {
-    id: 'openrouter', kind: 'video', remote: !isLoopback(base), model, async: true, seconds: {min: 1, max: 30, default: 5}, type: 'video',
+    id: 'openrouter', kind: 'video', remote: !isLoopback(base), model, async: true, seconds: {min: 1, max: 30, default: 5}, type: 'video', maxBytes: 512 * MB,
     terms: {env: 'DRISHYAFORGE_VIDEO_TERMS', url: 'https://openrouter.ai/terms'},
     cost: ({seconds}) => times(price(env.DRISHYAFORGE_VIDEO_USD_PER_SECOND), seconds),
     async submit({prompt, seconds, aspect = 'landscape'}, signal) {

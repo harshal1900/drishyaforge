@@ -78,6 +78,11 @@ export const purgeQuarantine = (projectDir, {entry, by = 'local'} = {}) => {
     auditQuarantine(projectDir, {action: 'purge', id, by});
     drop(projectDir, id);
   }
+  // A damaged record is listed nowhere, so emptying everything goes by name.
+  const dir = folder(projectDir);
+  if (entry === undefined && existsSync(dir)) {
+    for (const name of readdirSync(dir)) if (ENTRY.test(name.replace(/\.(json|held)$/, '')) && /\.(json|held)$/.test(name)) rmSync(path.join(dir, name), {force: true});
+  }
   return entries.length;
 };
 

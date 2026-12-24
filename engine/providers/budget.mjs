@@ -11,9 +11,10 @@
 //
 // The local record holds provider names, kinds and amounts, never prompts or keys.
 import {randomBytes} from 'node:crypto';
-import {existsSync, mkdirSync, readFileSync, rmdirSync, statSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
 import path from 'node:path';
 import {EngineError} from '../schema.mjs';
+import {acquireSync} from '../render/lock.mjs';
 import {writeJson} from '../store.mjs';
 import {ws} from '../../scripts/lib/workspace.mjs';
 
@@ -47,11 +48,8 @@ export const requireConsent = (env, what) => {
   }
 };
 
-const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-
 export const openLedger = (dir, {now = () => new Date().toISOString()} = {}) => {
   const file = path.join(dir, 'ledger.json');
-  const lock = path.join(dir, 'ledger.lock');
   const entries = () => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')).entries : []);
   const spent = (period = 'total', list = entries()) => {
     const chars = PERIOD_CHARS[period] ?? 0;
@@ -61,20 +59,18 @@ export const openLedger = (dir, {now = () => new Date().toISOString()} = {}) => 
   };
   /** One writer at a time, so two processes cannot both fit under the budget. */
   const update = (change) => {
-    mkdirSync(dir, {recursive: true});
-    for (let i = 0; ; i++) {
-      try { mkdirSync(lock); break; } catch (error) {
-        if (error.code !== 'EEXIST' || i > 200) throw new EngineError('BUSY', 'the spending record is locked');
-        try { if (Date.now() - statSync(lock).mtimeMs > 10_000) rmdirSync(lock); } catch { /* released meanwhile */ }
-        pause(10);
-      }
+    let unlock;
+    // A holder is only ever removed once it is known to be gone: removing a live one would let two writers in.
+    try { unlock = acquireSync(dir, 'ledger', {timeoutMs: 5000, foreignMs: 30_000}); } catch (error) {
+      if (error.code) throw error;
+      throw new EngineError('BUSY', 'the spending record is locked');
     }
     try {
       const list = entries();
       const result = change(list);
       writeJson(file, {schemaVersion: 1, entries: list});
       return result;
-    } finally { rmdirSync(lock); }
+    } finally { unlock(); }
   };
   return {
     entries, spent,

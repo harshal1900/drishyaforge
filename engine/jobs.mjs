@@ -3,10 +3,9 @@
 import {spawn} from 'node:child_process';
 import {randomBytes} from 'node:crypto';
 import {existsSync, readdirSync, readFileSync, rmSync, statSync} from 'node:fs';
-import {hostname} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {ownedBy, writtenAt} from './owner.mjs';
+import {elsewhere, ownedBy, PLACE, writtenAt} from './owner.mjs';
 import {acquireSync} from './render/lock.mjs';
 import {EngineError, ID} from './schema.mjs';
 import {writeJson} from './store.mjs';
@@ -24,7 +23,7 @@ export const readJob = (projectDir, id) => {
   if (!existsSync(file)) throw new EngineError('NOT_FOUND', `no job "${id}"`);
   const job = JSON.parse(readFileSync(file, 'utf8'));
   // Stale also when the worker's process id has since been given to another program.
-  return {...job, stale: !FINISHED.includes(job.state) && job.pid != null && !ownedBy(job.pid, writtenAt(statSync(file)), {host: job.host})};
+  return {...job, stale: !FINISHED.includes(job.state) && job.pid != null && !ownedBy(job.pid, writtenAt(statSync(file)), {place: job.place})};
 };
 
 export const listJobs = (projectDir) => {
@@ -43,8 +42,8 @@ export const updateJob = (projectDir, id, changes) => {
   try {
     const {stale, ...job} = readJob(projectDir, id);
     if (FINISHED.includes(job.state)) return job; // a finished job stays finished
-    const next = {...job, ...(typeof changes === 'function' ? changes(job) : changes)};
-    if (next.pid !== job.pid) next.host = hostname();
+    const change = typeof changes === 'function' ? changes(job) : changes;
+    const next = {...job, ...change, ...(change.pid ? {place: PLACE} : {})};
     if (FINISHED.includes(next.state)) next.endedAt = new Date().toISOString();
     writeJson(jobFile(projectDir, id), next);
     return next;
@@ -74,7 +73,8 @@ export const cancelJob = (projectDir, id) => {
   // The worker leads its own process group, so the signal reaches the browser and ffmpeg it started. The id of a
   // worker that has gone may belong to another program by now, which must not be signalled.
   // A job run inside this process stops through its own abort signal; on Windows the signal would end the process.
-  if (!job.stale && next.pid && next.pid !== process.pid) {
+  // An id from another machine or container names some other program here; that worker reads the record instead.
+  if (!job.stale && !elsewhere(next.place) && next.pid && next.pid !== process.pid) {
     try { process.kill(process.platform === 'win32' ? next.pid : -next.pid, 'SIGTERM'); } catch { /* already gone */ }
   }
   return next;

@@ -6,6 +6,7 @@ import {Server} from '@modelcontextprotocol/sdk/server/index.js';
 import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js';
 import {CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError} from '@modelcontextprotocol/sdk/types.js';
 import {z} from 'zod';
+import {sweepAtStart} from '../engine/recovery.mjs';
 import {createEngine, EngineError} from '../engine/index.mjs';
 import {redact} from '../scripts/lib/jobs.mjs';
 import {importRoots} from './files.mjs';
@@ -53,6 +54,7 @@ export const createServer = ({engine = createEngine(), load = loadModule, roots 
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   console.log = console.info = console.debug = console.error; // stdout carries the protocol only
+  sweepAtStart();
   const roots = importRoots();
   if (!process.env.DRISHYAFORGE_IMPORT_ROOTS) mkdirSync(roots[0], {recursive: true});
   await createServer({roots}).connect(new StdioServerTransport());

@@ -5,6 +5,7 @@ import {createHash} from 'node:crypto';
 import {constants, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {root} from '../../scripts/lib/workspace.mjs';
+import {TAG} from '../owner.mjs';
 
 const VOICE_FILES = ['tts/narrate.mjs', 'tts/package.json', 'tts/package-lock.json', 'config/voice.json'];
 
@@ -32,7 +33,7 @@ export const openLineCache = (dir, identity = localVoiceHash()) => {
     /** The note is written last, so a stopped run leaves nothing that looks finished. */
     put(line, source, {file, ...take}) {
       mkdirSync(dir, {recursive: true});
-      const k = key(line), partial = `${wav(k)}.${process.pid}.partial`;
+      const k = key(line), partial = `${wav(k)}.${TAG}.partial`;
       copyFileSync(source, partial, constants.COPYFILE_FICLONE);
       renameSync(partial, wav(k));
       writeFileSync(note(k), JSON.stringify(take) + '\n');

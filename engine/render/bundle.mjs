@@ -4,18 +4,23 @@ import {randomBytes} from 'node:crypto';
 import {constants, cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, utimesSync} from 'node:fs';
 import path from 'node:path';
 import {engineHash} from './cache.mjs';
-import {alive} from './lock.mjs';
+import {elsewhere, OWNER, ownedBy, TAG, writtenAt} from '../owner.mjs';
 
 /** Wider than the segment cache's list: the bundle holds every composition the entry point registers. */
 export const BUNDLE_SOURCES = ['src', 'characters', 'config', 'engine/timing.mjs', 'engine/style.mjs', 'package.json', 'package-lock.json', 'tsconfig.json'];
 export const bundleKey = () => engineHash(undefined, BUNDLE_SOURCES);
 
+const BUILDING = new RegExp(String.raw`\.${OWNER}-[0-9a-f]+\.partial$`);
+
 const clear = (cacheRoot, keep, maxAgeMs) => {
   for (const name of readdirSync(cacheRoot)) {
     const full = path.join(cacheRoot, name);
-    const builder = /\.(\d+)-[0-9a-f]+\.partial$/.exec(name)?.[1];
+    const builder = BUILDING.exec(name);
     const seen = statSync(full, {throwIfNoEntry: false});
-    if (builder ? !alive(Number(builder)) : name !== keep && seen && Date.now() - seen.mtimeMs > maxAgeMs) rmSync(full, {recursive: true, force: true});
+    if (!seen) continue;
+    // A builder elsewhere cannot be asked, so its folder waits as long as an unused bundle does.
+    const old = Date.now() - seen.mtimeMs > maxAgeMs;
+    if (builder ? (elsewhere(builder[2]) ? old : !ownedBy(Number(builder[1]), writtenAt(seen))) : name !== keep && old) rmSync(full, {recursive: true, force: true});
   }
 };
 
@@ -28,7 +33,7 @@ export const prepareBundle = async ({cacheRoot, key, publicDir, dest, build, max
   const kept = path.join(cacheRoot, key);
   const reused = existsSync(path.join(kept, 'index.html'));
   if (!reused) {
-    const partial = `${kept}.${process.pid}-${randomBytes(3).toString('hex')}.partial`;
+    const partial = `${kept}.${TAG}-${randomBytes(3).toString('hex')}.partial`;
     const empty = path.join(partial, 'empty'), outDir = path.join(partial, 'bundle');
     mkdirSync(empty, {recursive: true});
     try {

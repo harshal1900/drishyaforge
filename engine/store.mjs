@@ -11,6 +11,7 @@ import {approvalBinding, approvalMatches} from './contracts.mjs';
 import {outputSettings} from './output.mjs';
 import {assertValid, emptyDocument, EngineError, FORMATS, ID, SCHEMA_VERSION} from './schema.mjs';
 import {applyOps, diffDocuments} from './ops.mjs';
+import {TAG} from './owner.mjs';
 import {copyExactly} from './quota.mjs';
 import {acquireSync} from './render/lock.mjs';
 import {normalizeRights, tightenRights} from './assets/rights.mjs';
@@ -19,7 +20,7 @@ const now = () => new Date().toISOString();
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
 export const writeJson = (file, value) => {
   mkdirSync(path.dirname(file), {recursive: true});
-  const temporary = `${file}.${process.pid}.${randomBytes(3).toString('hex')}.tmp`;
+  const temporary = `${file}.${TAG}.${randomBytes(3).toString('hex')}.tmp`;
   writeFileSync(temporary, JSON.stringify(value, null, 2) + '\n');
   renameSync(temporary, file);
 };
@@ -141,7 +142,7 @@ export const openStore = (dir) => {
           mkdirSync(to, {recursive: true});
           // Copied under a partial name, so a killed copy leaves nothing that passes for a source.
           for (const file of readdirSync(from).filter((f) => !f.includes('.partial'))) {
-            const partial = path.join(to, `${file}.${process.pid}-${randomBytes(3).toString('hex')}.partial${path.extname(file)}`);
+            const partial = path.join(to, `${file}.${TAG}-${randomBytes(3).toString('hex')}.partial${path.extname(file)}`);
             copyFileSync(path.join(from, file), partial);
             renameSync(partial, path.join(to, file));
           }
@@ -283,7 +284,7 @@ export const openStore = (dir) => {
       const relative = `sources/${digest.slice(0, 16)}${extension}`;
       const target = path.join(folder(id), relative);
       // Checked under a partial name: a killed import leaves nothing that passes for a source.
-      const partial = path.join(folder(id), 'sources', `${digest.slice(0, 16)}.${process.pid}-${randomBytes(3).toString('hex')}.partial${extension}`);
+      const partial = path.join(folder(id), 'sources', `${digest.slice(0, 16)}.${TAG}-${randomBytes(3).toString('hex')}.partial${extension}`);
       const release = admit?.(size, [partial, target]);
       try {
         mkdirSync(path.dirname(target), {recursive: true});
