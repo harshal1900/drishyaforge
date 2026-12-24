@@ -53,12 +53,22 @@ test('no step renders or installs the renderer unless it was opted in, and pushe
 
 test('devcontainer and notebooks are valid JSON with the parts they need', () => {
   const devcontainer = JSON.parse(read('.devcontainer/devcontainer.json'));
-  assert.match(devcontainer.postCreateCommand, /df-cloud-setup\.sh --check-only$/);
+  // Ready when opened: the locked dependencies, then the doctor.
+  assert.match(devcontainer.postCreateCommand, /df-cloud-setup\.sh --install && node scripts\/doctor\.mjs$/);
   assert.equal(devcontainer.remoteUser, 'dev');
-  const docker = read(path.posix.join('.devcontainer', devcontainer.build.context, devcontainer.build.dockerfile));
-  assert.match(docker, /^FROM node:(2[2-9])/m);
+  // The dockerfile is found from devcontainer.json's folder, not from the build context.
+  const docker = read(path.posix.join('.devcontainer', devcontainer.build.dockerfile));
+  assert.match(docker, /^FROM node:\d+\.\d+\.\d+-bookworm-slim@sha256:[0-9a-f]{64} AS base$/m);
+  assert.match(docker, new RegExp(`^FROM base AS engine$`, 'm'));
+  assert.equal(devcontainer.build.target, 'base');
   assert.match(docker, /^USER (?!root)\w+/m);
-  assert.doesNotMatch(docker, /npm (ci|install|run setup)/);
+  assert.equal(docker.match(/^USER /gm).length, 1);
+  // Lockfile installs only, and no renderer unless asked for.
+  assert.doesNotMatch(docker, /npm (install|i |run setup)/);
+  assert.match(docker, /^ARG WITH_BROWSER=0$/m);
+  assert.ok(Number(read('.nvmrc')) >= 22);
+  const ignored = read('.dockerignore').split('\n');
+  for (const name of ['**/node_modules', 'workspace', '**/.env*', 'drishyaforge.local.json', '.git']) assert.ok(ignored.includes(name), name);
   for (const file of NOTEBOOKS) {
     const notebook = JSON.parse(read(file));
     assert.equal(notebook.nbformat, 4, file);

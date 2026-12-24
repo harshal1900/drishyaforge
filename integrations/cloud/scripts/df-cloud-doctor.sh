@@ -25,9 +25,9 @@ else report 'Node.js 22.18+' miss 'not installed'; fi
 command -v git >/dev/null 2>&1 && report 'git' ok "$(git --version)" || report 'git' miss 'not installed'
 [ -f "$DRISHYAFORGE_HOME/engine/cli.mjs" ] && report 'engine/cli.mjs' ok present || report 'engine/cli.mjs' miss absent
 [ -f "$DRISHYAFORGE_HOME/mcp/server.mjs" ] && report 'mcp/server.mjs' ok present || report 'mcp/server.mjs' miss absent
-[ -f "$DRISHYAFORGE_HOME/mcp/node_modules/@modelcontextprotocol/sdk/package.json" ] \
+node "$DRISHYAFORGE_HOME/scripts/addon.mjs" check mcp >/dev/null 2>&1 \
   && report 'MCP dependencies' ok installed \
-  || report 'MCP dependencies' miss 'run: npm ci --ignore-scripts --prefix mcp'
+  || report 'MCP dependencies' miss 'run: node scripts/addon.mjs install mcp'
 [ -d "$DRISHYAFORGE_HOME/node_modules/remotion" ] \
   && report 'engine dependencies' ok installed \
   || report 'engine dependencies' miss 'run: bash integrations/cloud/scripts/df-cloud-setup.sh --install'
@@ -38,7 +38,7 @@ command -v git >/dev/null 2>&1 && report 'git' ok "$(git --version)" || report '
 node "$DRISHYAFORGE_HOME/integrations/tooling/validate-packages.mjs" >/dev/null 2>&1 \
   && report 'plugin manifests' ok valid || report 'plugin manifests' miss 'run validate-packages.mjs'
 command -v docker >/dev/null 2>&1 && report 'docker (optional)' ok available || report 'docker (optional)' skip 'not present'
-[ -f "$DRISHYAFORGE_HOME/tts/node_modules/kokoro-js/package.json" ] \
+node "$DRISHYAFORGE_HOME/scripts/addon.mjs" check tts >/dev/null 2>&1 \
   && report 'local voice (optional)' ok installed \
   || report 'local voice (optional)' skip 'not installed; no weights downloaded'
 
