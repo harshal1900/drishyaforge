@@ -4,6 +4,19 @@ Rules and procedure: [docs/ENGINEERING.md](docs/ENGINEERING.md). Status per requ
 
 ## Resume here
 
+### Checkpoint 2026-12-24 (supersedes what follows where they differ)
+
+The five "final engineering completion" workstreams (visual composition; media intake and editing; voice, audio and characters; AI providers; cloud and installation) are merged on `engine-completion`. On macOS: typecheck clean, 660 tests pass, install smoke test and plugin validation pass. Root dependencies changed, so run `npm ci` first. CI has not run on it; nothing was rendered or synthesised.
+
+Still to do, in order:
+
+1. Independent engineering and security review. Include `test/storage.test.mjs` "processes importing at the same moment", which failed once under load (100318 > 83686); and the two add-on installers (`engine/addon-install.mjs`, `scripts/addon.mjs`).
+2. Refresh the completion matrix (source, dependencies, runtime, external providers, limits), licence inventory, cloud acceptance readiness and this handoff. Area notes: `docs/VISUAL_COMPOSITION.md`, `docs/MEDIA_INTAKE.md`, `docs/VOICE.md`, `docs/VIDEO_GENERATION.md`, `docs/RESEARCH_DISCOVERY.md`, `docs/INSTALL.md`, `docs/CLOUD_ACCEPTANCE.md`.
+3. Fast-forward `main`, have the owner push, check CI (the macOS job of run 51617336297 got no runner).
+4. Remove merged worktrees under `.claude/worktrees/` that are clean.
+
+Open owner decisions: `DRISHYAFORGE_CONTACT` default for Wikimedia requests; no Hindi Piper voice is cleared for commercial use; package `private`/version.
+
 Written 2026-12-24. Target public release: Sunday 2026-12-27.
 
 **Where the work is.** Public engine `https://github.com/harshal1900/drishyaforge`, primary checkout `/Users/harshal/Documents/drishyaforge` (on `main`). The final development cycle is on `main` and on GitHub: it starts at `9b96f4b` and was pushed at `a24e596`; a commit recording the CI result follows and may still need pushing.
