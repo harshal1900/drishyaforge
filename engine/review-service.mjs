@@ -47,7 +47,7 @@ export const connectReview = ({env = process.env, projectDir, consent, maxUsd, a
       async analyse(input) {
         if (reviewTokens(input) > model.maxInputTokens) throw new EngineError('BRAIN_BUDGET', 'these samples are over the configured input token cap');
         const usd = analyser.remote ? reviewCost(analyser, input) : 0;
-        if (usd > perRequest) throw new EngineError('BRAIN_BUDGET', `this review could cost ${usd.toFixed(4)} USD, over the per-request cap of ${perRequest}`);
+        if (usd > perRequest) throw new EngineError('BRAIN_BUDGET', `this review could cost ${usd.toFixed(4)} USD, over the per-request cap of ${perRequest} USD`);
         const held = reserve(state, {usd, key: project, limits: daily});
         const count = (costUsd) => recordUsage(projectDir, {kind: 'review', provider: provider.id, model: provider.model('review'), estimatedUsd: usd, costUsd});
         let made;

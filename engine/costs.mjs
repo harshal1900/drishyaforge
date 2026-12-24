@@ -8,15 +8,19 @@ const PRIVATE = /(?:Usd|USD)$|UsdPer|^(?:usd|price|maxPrice|pricing|providerUsag
 /** The customer's own words and edits: a price written in a caption or a chart is theirs and is left as it is. */
 const THEIRS = new Set(['doc', 'document', 'ops', 'changes', 'diff', 'props', 'brief', 'storyboard', 'segments', 'transcript']);
 /** Engine and provider texts, which may quote an amount. */
-const SPOKEN = new Set(['message', 'reason', 'warnings', 'problems']);
+const SPOKEN = new Set(['message', 'reason', 'warnings', 'problems', 'details', 'detail', 'explanation', 'error', 'log', 'logs']);
 const AMOUNT = /\$\s?\d[\d,]*(?:\.\d+)?|\b\d[\d,]*(?:\.\d+)?\s?USD\b/g;
 /** `cost: {modelUsd, revoice}` of a proposal stays, without its amounts. */
 const isAccount = (key, value) => key === 'cost' && value !== null && typeof value === 'object';
 
+export const redactText = (text) => String(text).replace(AMOUNT, '<amount>');
+/** Files a customer may be sent as they are: media, and text made from their own words. A JSON file is filtered. */
+export const sentAsIs = (name) => /\.(?:mp4|mov|webm|png|jpe?g|webp|gif|wav|mp3|m4a|srt|vtt|txt)$/i.test(name);
+
 /** A copy of an answer without provider costs or usage, at any depth. */
 export const redactCosts = (value) => {
   const walk = (node, key) => {
-    if (typeof node === 'string') return SPOKEN.has(key) ? node.replace(AMOUNT, '<amount>') : node;
+    if (typeof node === 'string') return SPOKEN.has(key) ? redactText(node) : node;
     if (Array.isArray(node)) return node.map((v) => walk(v, key));
     if (!node || typeof node !== 'object') return node;
     return Object.fromEntries(Object.entries(node)

@@ -128,10 +128,10 @@ export const readEpisode = (folder, {sounds: cache = publicDir(), look = 'legacy
     const say = linesOf(scene), found = recorded[scene.id] ?? [];
     const usable = say.length && found.length === say.length && found.every((t, i) => t.say === say[i].say && t.seconds > 0 && /^[\w.-]+\.wav$/.test(t.file) && inside(takeDir, t.file));
     if (found.length && !usable) note(`recorded narration of scene "${scene.id}" does not match its words, so it is not carried over`);
-    return [scene.id, usable ? found.map((t) => ({...t, recorded: true, cues: t.cues ?? [{text: t.say, start: 0, end: t.seconds}]}))
+    return [scene.id, usable ? found.map((t) => ({...t, recorded: true, phrases: (t.cues ?? []).map(({text, start, end}) => ({text, start, end})), cues: t.cues ?? [{text: t.say, start: 0, end: t.seconds}]}))
       : say.map((line) => {
         const seconds = Math.max(0.6, words(line.say) / (WORDS_PER_SECOND * speedOf(line.who)));
-        return {say: line.say, file: '', seconds, cues: [{text: line.say, start: 0, end: seconds}]};
+        return {say: line.say, file: '', seconds, phrases: [], cues: [{text: line.say, start: 0, end: seconds}]};
       })];
   }));
   const timedSpec = {...spec, scenes: (spec.scenes ?? []).map((s) => ({...s, say: linesOf(s).map((l) => l.say), props: s.props ?? {}}))};
@@ -146,7 +146,7 @@ export const readEpisode = (folder, {sounds: cache = publicDir(), look = 'legacy
     const narration = lines.map((line, i) => {
       if (line.say.length > 2000) note(`a line in scene "${scene.id}" was cut at 2000 characters`);
       const speaker = member.get(line.who);
-      return {id: `${sceneId}-n${i + 1}`, text: line.say.slice(0, 2000), ...(speaker ? {speakerId: speaker.id, ...(speaker.voiceId ? {voice: speaker.voiceId} : {}), ...(spec.cast[speaker.id].speed ? {speed: spec.cast[speaker.id].speed} : {})} : {}),
+      return {id: `${sceneId}-n${i + 1}`, text: line.say.slice(0, 2000), phrases: line.take.phrases.slice(0, 200), ...(speaker ? {speakerId: speaker.id, ...(speaker.voiceId ? {voice: speaker.voiceId} : {}), ...(spec.cast[speaker.id].speed ? {speed: spec.cast[speaker.id].speed} : {})} : {}),
         // The legacy lead-in and gap between lines; the engine places each later line after the one before.
         ...(!i && line.at ? {at: round(line.at)} : {}), ...(i < lines.length - 1 && pacing.gapSeconds ? {pauseAfter: pacing.gapSeconds} : {})};
     });
@@ -160,7 +160,7 @@ export const readEpisode = (folder, {sounds: cache = publicDir(), look = 'legacy
   });
 
   if (faithful) {
-    note('captions are placed and timed by the project engine, a line at a time rather than in the legacy phrases');
+    note('captions are placed by the project engine, in the legacy phrases; without a recorded take each phrase gets its share of the line by length');
     if (engine !== 'none' && !allRecorded && scenes.some((s) => s.scene.template === 'dialogue')) note('mouths move in a plain pattern on lines without a recorded take');
   } else note('scene templates, backgrounds and animations are not reproduced, and text sits at the engine\'s default positions; review every scene');
   if (spoken && !allRecorded) note('scene lengths are estimated from the words until narration is recorded');

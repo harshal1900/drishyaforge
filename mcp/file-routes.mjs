@@ -4,7 +4,7 @@ import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {confined, drain, sendFile, sendJson, sendText, streamToFile, uploadName} from '../api/http.mjs';
-import {redactCosts} from '../engine/costs.mjs';
+import {redactCosts, sentAsIs} from '../engine/costs.mjs';
 import {EngineError} from '../engine/schema.mjs';
 
 const MAX_UPLOADS_PER_TENANT = 2;
@@ -12,7 +12,7 @@ const MAX_UPLOADS_PER_TENANT = 2;
 /** `signer` from api/signed.mjs; `engineFor(tenant)` is the same tenant engine the tools use. */
 export const fileRoutes = ({signer, engineFor, audit = () => {}}) => {
   const uploading = new Map();
-  return async ({req, res, pathname, refuse}) => {
+  const routes = async ({req, res, pathname, refuse}) => {
     const match = /^\/(files|uploads)\/([\w.-]{1,4096})$/.exec(pathname);
     if (!match) return false;
     const download = match[1] === 'files';
@@ -28,7 +28,8 @@ export const fileRoutes = ({signer, engineFor, audit = () => {}}) => {
         audit({action, outcome: 'ok', tenant, subject, projectId, jobId: claims.jobId, bytes: target.size});
         if (claims.costAdmin !== true && claims.name.endsWith('.json')) {
           sendText(res, 'application/json', JSON.stringify(redactCosts(JSON.parse(await readFile(target.file, 'utf8'))), null, 2) + '\n', path.basename(target.file));
-        } else await sendFile(req, res, target, {download: true});
+        } else if (claims.costAdmin === true || sentAsIs(claims.name)) await sendFile(req, res, target, {download: true});
+        else await refuse(req, res, 404, 'NOT_FOUND', 'not found');
         return true;
       }
       const running = uploading.get(tenant) ?? 0;
@@ -44,7 +45,7 @@ export const fileRoutes = ({signer, engineFor, audit = () => {}}) => {
         const {asset, project, reused} = await engine.importAsset(projectId, file, {rights: {...claims.rights, declaredBy: 'agent'}, origin: 'uploaded', maxBytes: claims.maxBytes});
         audit({action, outcome: 'ok', tenant, subject, projectId, bytes});
         const {file: _, ...shown} = asset;
-        sendJson(res, 200, {asset: shown, revision: project.revision, reused});
+        sendJson(res, 200, redactCosts({asset: shown, revision: project.revision, reused}));
       } finally {
         uploading.set(tenant, uploading.get(tenant) - 1);
         if (folder) await rm(folder, {recursive: true, force: true});
@@ -62,4 +63,6 @@ export const fileRoutes = ({signer, engineFor, audit = () => {}}) => {
     }
     return true;
   };
+  // These routes filter what they send themselves, by the link's own claim; any other handler is filtered for it.
+  return Object.assign(routes, {filtersCosts: true});
 };

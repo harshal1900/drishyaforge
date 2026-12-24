@@ -312,6 +312,8 @@ export const validateDocument = (doc) => {
       optionalNum(n?.volume, `${p}.volume`, 0, 2);
       need(n?.muted === undefined || typeof n.muted === 'boolean', `${p}.muted`, 'must be true or false');
       if (n?.assetId) assetOf(n.assetId, ['audio'], `${p}.assetId`);
+      // Caption phrases, timed in seconds of the recording.
+      if (n?.phrases !== undefined) need(Array.isArray(n.phrases) && n.phrases.length <= 200 && n.phrases.every((x, i, all) => typeof x?.text === 'string' && x.text.length <= 2000 && Number.isFinite(x.start) && Number.isFinite(x.end) && x.start >= 0 && x.end >= x.start && x.start >= (all[i - 1]?.start ?? 0)), `${p}.phrases`, 'holds at most 200 ordered {text, start, end}');
       // `in` and `out` are seconds of the recording, for a line that plays part of it.
       if (n?.in !== undefined || n?.out !== undefined) {
         optionalNum(n.in, `${p}.in`, 0, 86400);

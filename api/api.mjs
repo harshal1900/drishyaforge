@@ -6,7 +6,7 @@ import path from 'node:path';
 import {planningUsage} from '../engine/usage.mjs';
 import {creditsText} from '../engine/assets/rights.mjs';
 import {editorContext} from '../engine/brain/editor.mjs';
-import {creditConsumption, redactCosts} from '../engine/costs.mjs';
+import {creditConsumption, redactCosts, sentAsIs} from '../engine/costs.mjs';
 import {canvasSize, outputSettings} from '../engine/output.mjs';
 import {emptyDocument, EngineError, FORMATS, validateDocument} from '../engine/schema.mjs';
 import {captionCues, toSrt, toTranscriptText, toVtt} from '../engine/timing.mjs';
@@ -336,6 +336,7 @@ export const ROUTES = [
     if (ctx.costsHidden && name.endsWith('.json')) {
       return sendText(ctx.res, 'application/json', JSON.stringify(redactCosts(JSON.parse(await readFile(target.file, 'utf8'))), null, 2) + '\n', name);
     }
+    if (ctx.costsHidden && !sentAsIs(name)) fail('NOT_FOUND', 'no such file');
     await sendFile(ctx.req, ctx.res, target, {download: ctx.url.searchParams.get('download') === '1'});
   }),
   route('POST', `projects/${P}/approvals`, async (ctx, id) => {

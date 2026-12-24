@@ -4,6 +4,7 @@
 import {randomBytes} from 'node:crypto';
 import {createServer} from 'node:http';
 import {createAudit} from '../api/audit.mjs';
+import {guardResponse} from '../api/guard-response.mjs';
 import {drain, SECURITY_HEADERS, sendJson} from '../api/http.mjs';
 import {redactCosts} from '../engine/costs.mjs';
 import {createVerifier, tenantKey} from './auth.mjs';
@@ -91,6 +92,7 @@ const readBody = async (req, maxBytes) => {
 /**
  * `tools` are protocol-ready definitions. `contextFor(identity, {signal})` returns what a tool runs against, which is
  * how tenants are kept apart. `files(context)` answers the signed file routes and returns false for other paths.
+ * In remote mode a `files` handler other than the built-in one is filtered for provider costs (api/guard-response.mjs).
  */
 export const createMcpHttpServer = (config, {tools, contextFor, instructions, serverInfo = {name: 'drishyaforge', version: '0.1.0-alpha'}, clean, files, verifier, fetchKeys, isCostAdmin, audit = createAudit()}) => {
   const remote = config.mode === 'remote';
@@ -119,7 +121,7 @@ export const createMcpHttpServer = (config, {tools, contextFor, instructions, se
     if (remote && req.method === 'GET' && (pathname === METADATA || pathname === `${METADATA}${endpoint}`)) {
       return sendJson(res, 200, {resource: config.resource, authorization_servers: [config.issuer], scopes_supported: SCOPES, bearer_methods_supported: ['header']});
     }
-    if (files && await files({req, res, pathname, refuse})) return undefined;
+    if (files && await files({req, res: remote && !files.filtersCosts ? guardResponse(res) : res, pathname, refuse})) return undefined;
     if (pathname !== endpoint) return refuse(req, res, 404, 'NOT_FOUND', 'no such endpoint');
 
     let identity = LOCAL_IDENTITY;

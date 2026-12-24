@@ -1,6 +1,6 @@
 // The whole soundtrack, placed on absolute time so loops and ducking are continuous across scenes.
 import {Audio, Sequence, useVideoConfig} from 'remotion';
-import {clipAudio, duckGain, isSilent, itemEnd, itemGain, musicGain, narrationTimes, speechIntervals} from './audio';
+import {clipAudio, duckGain, isSilent, itemEnd, itemGain, musicGain, narrationTimes, partFrames, speechIntervals} from './audio';
 import {totalFrames} from './plan';
 import {fileSrc} from './source';
 import type {Doc} from './types';
@@ -30,17 +30,17 @@ export const Soundtrack = ({doc, files, stem}: {doc: Doc; files: Record<string, 
           </Sequence>
         );
       })}
-      {wanted('narration') && narrationTimes(doc).filter((n) => n.line.assetId && !isSilent(n.line)).map((n) => (
-        n.line.in === undefined && n.line.out === undefined
-          ? <Sequence key={n.line.id} from={frames(n.start)}><Audio src={src(n.line.assetId!)} volume={n.line.volume ?? 1} /></Sequence>
-          // Part of a recording: trimmed to it, with the cut edges softened.
-          : (
-            <Sequence key={n.line.id} from={frames(n.start)} durationInFrames={Math.max(1, frames(n.end - n.start))}>
-              <Audio src={src(n.line.assetId!)} trimBefore={frames(n.line.in ?? 0)}
-                volume={(f) => (n.line.volume ?? 1) * ((n.line.in && f === 0) || (n.line.out !== undefined && f >= frames(n.end - n.start) - 1) ? 0.5 : 1)} />
-            </Sequence>
-          )
-      ))}
+      {wanted('narration') && narrationTimes(doc).filter((n) => n.line.assetId && !isSilent(n.line)).map((n) => {
+        if (n.line.in === undefined && n.line.out === undefined) return <Sequence key={n.line.id} from={frames(n.start)}><Audio src={src(n.line.assetId!)} volume={n.line.volume ?? 1} /></Sequence>;
+        // Part of a recording: trimmed to it, with the cut edges softened.
+        const part = partFrames(n.line, n.start, n.end, fps);
+        return (
+          <Sequence key={n.line.id} from={part.from} durationInFrames={part.frames}>
+            <Audio src={src(n.line.assetId!)} trimBefore={part.trimBefore}
+              volume={(f) => (n.line.volume ?? 1) * ((n.line.in && f === 0) || (n.line.out !== undefined && f >= part.frames - 1) ? 0.5 : 1)} />
+          </Sequence>
+        );
+      })}
       {(['music', 'sfx'] as const).filter(wanted).flatMap((track) => (doc.audio[track] ?? []).map((item) => {
         const from = frames(item.start ?? 0);
         const end = itemEnd(item, asset(item.assetId)?.duration, total);
