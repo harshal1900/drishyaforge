@@ -7,6 +7,7 @@ import {root} from '../../scripts/lib/workspace.mjs';
 import {addonVersion} from '../addons.mjs';
 import {readWav} from '../providers/files.mjs';
 import {VOICE_IDS, voiceFromEnv} from '../providers/voice.mjs';
+import {builtInLanguages} from './language.mjs';
 import {DELIVERIES, EngineError} from '../schema.mjs';
 
 const ALTERNATIVES = ['record the line yourself and attach it as the narration take', 'enable a local expressive voice provider that lists this delivery'];
@@ -39,13 +40,13 @@ export const voiceCapabilities = (backend = 'kokoro', {env = process.env} = {}) 
     const service = voiceFromEnv(backend, env);
     return {
       backend, available: !!service, ...(service ? {} : {reason: 'not configured; see docs/PROVIDERS.md'}), languages: service?.languages ?? 'depends on the configured model',
-      controls: service ? {voice: true, speed: service.speed, pauses: true, pitch: false} : {},
+      controls: service ? {voice: true, speed: service.speed, pauses: true, pitch: false, ...service.controls} : {},
       deliveries: deliveries(service?.deliveries ?? [], 'the configured service and model have no documented control for it'), cloning,
     };
   }
   if (backend === 'kokoro') {
     return {
-      backend, available: kokoroInstalled(), languages: ['en'], defaultVoice: 'am_puck',
+      backend, available: kokoroInstalled(), languages: builtInLanguages(env), defaultVoice: 'am_puck',
       controls: {voice: true, speed: {min: 0.5, max: 2}, pauses: true, emphasis: 'text only: rewrite wording or punctuation', intensity: false, pitch: false, prosody: false},
       deliveries: deliveries(['conversational'], 'Kokoro has no emotion or whisper control'), cloning,
     };
@@ -92,14 +93,14 @@ export const requireVoice = (line, options) => {
 };
 
 /** Maps one narration line's direction onto a backend's controls, saying plainly what will not happen. */
-export const directLine = (line, {backend = 'kokoro', brief} = {}) => {
-  const capability = voiceCapabilities(backend);
+export const directLine = (line, {backend = 'kokoro', brief, env} = {}) => {
+  const capability = voiceCapabilities(backend, {env});
   const delivery = line.delivery ?? brief?.narration?.delivery ?? 'conversational';
   const state = capability.deliveries[delivery];
   if (!state) throw new EngineError('BAD_REQUEST', `unknown delivery "${delivery}"`);
   const warnings = [];
   if (!state.supported) warnings.push(`${capability.backend} cannot perform "${delivery}": ${state.reason}. Instead: ${ALTERNATIVES.join('; or ')}.`);
-  const refused = negotiateVoice(line, {backend, brief}).unsupported.filter((u) => u.control !== 'delivery');
+  const refused = negotiateVoice(line, {backend, brief, env}).unsupported.filter((u) => u.control !== 'delivery');
   warnings.push(...refused.map((u) => u.reason));
   if (line.emphasis?.length && backend === 'kokoro') warnings.push('emphasis words are not a Kokoro control; change the wording or punctuation and preview the line');
   const speed = line.speed ?? brief?.narration?.speed ?? 1;
@@ -135,7 +136,7 @@ export const expressiveChain = () => [...enabled.keys()].map((id) => {
   const provider = providers.get(id);
   return {
     id, remote: false, origin: 'local', model: provider.model ?? id, version: provider.version,
-    languages: provider.languages ?? [], deliveries: provider.deliveries, speed: provider.speed ?? {min: 1, max: 1},
+    languages: provider.languages ?? [], deliveries: provider.deliveries, controls: provider.controls ?? {}, speed: provider.speed ?? {min: 1, max: 1},
     voiceFor: (name) => name ?? provider.defaultVoice ?? 'default',
     cost: () => 0,
     async synthesize(request) {

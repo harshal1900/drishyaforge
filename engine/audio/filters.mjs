@@ -32,27 +32,50 @@ export const parseLoudnorm = (log) => {
   return JSON.parse(block);
 };
 
-const addSteps = ({highpassHz, noiseReduction, eq = [], compressor}, add) => {
+/** Each clean-up step and the ffmpeg filter it needs, in the order they are applied. */
+export const PROCESSING_STEPS = Object.freeze({highpassHz: 'highpass', lowpassHz: 'lowpass', noiseReduction: 'afftdn', gate: 'agate', eq: 'equalizer', deEss: 'deesser', compressor: 'acompressor', limiter: 'alimiter'});
+
+const linear = (db) => Math.round(10 ** (db / 20) * 1e6) / 1e6;
+
+const addSteps = (options, add) => {
+  // A misspelt step would otherwise be silently ignored.
+  const unknown = Object.keys(options).filter((key) => !Object.hasOwn(PROCESSING_STEPS, key));
+  if (unknown.length) throw new EngineError('BAD_REQUEST', `unknown sound processing "${unknown.join(', ')}"; use ${Object.keys(PROCESSING_STEPS).join(', ')}`);
+  const {highpassHz, lowpassHz, noiseReduction, gate, eq = [], deEss, compressor, limiter} = options;
   if (highpassHz !== undefined) add('highpass', `highpass=f=${number(highpassHz, 20, 300, 'highpassHz')}`);
+  if (lowpassHz !== undefined) add('lowpass', `lowpass=f=${number(lowpassHz, 1000, 20000, 'lowpassHz')}`);
   if (noiseReduction !== undefined) {
     // Kept gentle: strong reduction makes speech watery.
     const amount = {light: 6, medium: 12}[noiseReduction];
     if (!amount) throw new EngineError('BAD_REQUEST', 'noiseReduction must be light or medium');
     add('afftdn', `afftdn=nr=${amount}:nf=-40`);
   }
+  if (gate) {
+    const {thresholdDb = -45, ratio = 2, attackMs = 10, releaseMs = 250} = gate === true ? {} : gate;
+    add('agate', `agate=threshold=${linear(number(thresholdDb, -60, -20, 'gate thresholdDb'))}:ratio=${number(ratio, 1, 9, 'gate ratio')}:attack=${number(attackMs, 0.01, 9000, 'gate attackMs')}:release=${number(releaseMs, 0.01, 9000, 'gate releaseMs')}`);
+  }
   if (!Array.isArray(eq) || eq.length > 8) throw new EngineError('BAD_REQUEST', 'eq is a list of at most 8 bands');
   for (const band of eq) add('equalizer', `equalizer=f=${number(band.hz, 20, 20000, 'eq hz')}:t=q:w=${number(band.q ?? 1, 0.1, 10, 'eq q')}:g=${number(band.gainDb, -12, 12, 'eq gainDb')}`);
+  if (deEss !== undefined) {
+    const strength = {light: 0.3, medium: 0.5}[deEss];
+    if (!strength) throw new EngineError('BAD_REQUEST', 'deEss must be light or medium');
+    add('deesser', `deesser=i=${strength}`);
+  }
   if (compressor) {
     // Gentle defaults, so speech keeps its character.
     const {thresholdDb = -18, ratio = 2.5, attackMs = 15, releaseMs = 180, makeupDb = 0} = compressor === true ? {} : compressor;
-    const linear = (db) => Math.round(10 ** (db / 20) * 1e6) / 1e6;
     add('acompressor', `acompressor=threshold=${linear(number(thresholdDb, -60, 0, 'thresholdDb'))}:ratio=${number(ratio, 1, 20, 'ratio')}:attack=${number(attackMs, 0.01, 2000, 'attackMs')}:release=${number(releaseMs, 0.01, 9000, 'releaseMs')}:makeup=${linear(number(makeupDb, 0, 24, 'makeupDb'))}`);
+  }
+  if (limiter) {
+    const {ceilingDb = -1} = limiter === true ? {} : limiter;
+    add('alimiter', `alimiter=limit=${linear(number(ceilingDb, -12, 0, 'limiter ceilingDb'))}:level=false`);
   }
 };
 
 /**
- * Optional clean-up chain: {highpassHz?, noiseReduction?: 'light'|'medium', eq?: [{hz, gainDb, q}],
- * compressor?: true|{thresholdDb, ratio, attackMs, releaseMs, makeupDb}, loudness?}. A missing filter is refused.
+ * Optional clean-up chain: {highpassHz?, lowpassHz?, noiseReduction?: 'light'|'medium', gate?: true|{thresholdDb,
+ * ratio, attackMs, releaseMs}, eq?: [{hz, gainDb, q}], deEss?: 'light'|'medium',
+ * compressor?: true|{thresholdDb, ratio, attackMs, releaseMs, makeupDb}, limiter?: true|{ceilingDb}, loudness?}. A missing filter is refused.
  */
 export const cleanupFilter = (options = {}, {filters = BUNDLED_FILTERS} = {}) => {
   const chain = [];
@@ -60,8 +83,8 @@ export const cleanupFilter = (options = {}, {filters = BUNDLED_FILTERS} = {}) =>
     if (!filters.includes(name)) throw new EngineError('UNSUPPORTED', `this ffmpeg has no "${name}" filter; the bundled build cannot do this, a full ffmpeg installed by you can`);
     chain.push(text);
   };
-  addSteps(options, add);
-  const {loudness} = options;
+  const {loudness, ...steps} = options;
+  addSteps(steps, add);
   if (loudness) add('loudnorm', loudnormFilter(loudness === true ? {} : loudness));
   if (!chain.length) throw new EngineError('BAD_REQUEST', 'choose at least one kind of clean-up');
   return chain.join(',');

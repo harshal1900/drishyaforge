@@ -100,3 +100,11 @@ test('clean-up reaches the mix without extra tracks, using only the filters this
   assert.match(graph, /highpass=f=80/);
   assert.doesNotMatch(graph, /acompressor/);
 });
+
+test('a final render is not made without clean-up that was asked for', async (t) => {
+  const {doc, asset, run} = project(t);
+  doc.assets = [asset('line', 'audio', {duration: 1})];
+  doc.timeline.scenes[0].narration = [{id: 'n', text: 'Hi.', assetId: 'line'}];
+  doc.audio.mix.processing = {narration: {compressor: true}};
+  await assert.rejects(run('final'), (e) => e.code === 'UNSUPPORTED' && /acompressor/.test(e.message));
+});

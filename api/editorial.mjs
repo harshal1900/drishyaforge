@@ -71,6 +71,7 @@ export const editorialRoutes = ({route, body, P, shape, proposal}) => {
       text(input.speaker, 'speaker', 200);
       return ctx.engine.recordVoiceConsent(id, {...input, by: ctx.hosted ? String(ctx.user.userId) : input.by});
     }),
+    route('GET', `projects/${P}/voice-plan`, (ctx, id) => ctx.engine.voicePlan(id)),
     route('POST', `projects/${P}/rigs`, async (ctx, id) => {
       const {rig, replace} = await body(ctx, {rig: 'string', 'replace?': 'boolean'});
       return shown(ctx, id, await ctx.engine.importRig(id, rig, {replace}));

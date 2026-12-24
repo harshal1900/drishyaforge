@@ -32,4 +32,6 @@ Use the `drishyaforge` MCP tools if connected. Otherwise use `node "$DRISHYAFORG
 
 **Motion and research.** For real subject motion use `motion_propose` (`df motion`), then estimate, `media_generate`, `media_job`, and apply the returned `placement`; `media_jobs` lists and `media_job_cancel` stops jobs. If no provider can make it, say so: never offer a pan or zoom as that motion. For sources use `research_discover` (`df discover`), read them, then `research_check` with the quotes that really back each claim.
 
+**Voices.** Before narration run `voice_plan` (`df voices`) and tell the person which voice reads each language and what it will not perform; a `blocked` line needs a voice, a recording or captions. Never switch a line to another language or imitate an emotion. A change of clothes is `setWardrobe` with an outfit the rig has.
+
 Commands for each step: [workflow](references/workflow.md). Errors and resuming: [recovery](references/recovery.md).

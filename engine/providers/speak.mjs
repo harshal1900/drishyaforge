@@ -11,6 +11,23 @@ import {readWav, save} from './files.mjs';
 import {generatedRights, termsFrom} from './rights.mjs';
 import {TERMS, voiceChain} from './voice.mjs';
 
+/** The parts of a line's direction besides delivery and pace that were asked for, as {control: value}. */
+export const asked = ({pitch, intensity, emphasis}) => ({
+  ...(pitch ? {pitch} : {}), ...(intensity && intensity !== 'medium' ? {intensity} : {}), ...(emphasis?.length ? {emphasis} : {}),
+});
+
+/** What a service would not do of a line, as [{control, asked, performed, reason}]. */
+const refused = (provider, line, attempt) => {
+  const {delivery = 'conversational', speed = 1} = line;
+  return [
+    ...(attempt.delivery === delivery ? [] : [{control: 'delivery', asked: delivery, performed: attempt.delivery, reason: `${provider.id} cannot perform "${delivery}"; the line was read conversationally`}]),
+    ...(attempt.speed === speed ? [] : [{control: 'speed', asked: speed, performed: attempt.speed, reason: `${provider.id} allows speed ${provider.speed.min} to ${provider.speed.max}; ${attempt.speed} was used`}]),
+    ...Object.entries(asked(line)).filter(([control]) => !provider.controls?.[control])
+      .map(([control, value]) => ({control, asked: value, performed: null, reason: `${provider.id} has no ${control} control; it was not applied`})),
+  ];
+};
+const CODES = {delivery: 'DELIVERY_UNSUPPORTED', speed: 'SPEED_LIMITED'};
+
 // Nothing later in the same run can succeed after these, so the service is not asked again.
 const GIVE_UP = new Set(['CONSENT_REQUIRED', 'BUDGET_EXCEEDED', 'PROVIDER_CONFIG', 'QUOTA_EXCEEDED', 'NOT_ENTITLED']);
 
@@ -29,14 +46,15 @@ export const createSpeaker = (options = {}) => {
   const dead = new Set();
 
   // English and an unversioned service add nothing, so takes recorded before these were in the key are still found.
-  const keyOf = (provider, {text, voice, delivery, speed, language = 'en'}) => createHash('sha256').update(JSON.stringify([provider.id, provider.origin, provider.model, voice, delivery, speed, text,
-    ...(language === 'en' && !provider.version ? [] : [language, provider.version ?? null])])).digest('hex').slice(0, 32);
+  const keyOf = (provider, {text, voice, delivery, speed, language = 'en', extra = {}}) => createHash('sha256').update(JSON.stringify([provider.id, provider.origin, provider.model, voice, delivery, speed, text,
+    ...(language === 'en' && !provider.version ? [] : [language, provider.version ?? null]), ...(Object.keys(extra).length ? [extra] : [])])).digest('hex').slice(0, 32);
 
   // A service that states its languages is never handed a line in another one.
   const speaks = (p, language = 'en') => !p.languages || p.languages.includes(language.toLowerCase().split(/[-_]/)[0]);
 
   /** What the chain would try first for a line, without sending anything. */
-  const plan = ({delivery = 'conversational', speed = 1, voice: name, text, language}) => {
+  const plan = (line) => {
+    const {delivery = 'conversational', speed = 1, voice: name, text, language} = line;
     const spoken = providers.filter((p) => speaks(p, language));
     const performs = (p) => (p.deliveriesFor?.(language) ?? p.deliveries).includes(delivery);
     const able = spoken.filter(performs);
@@ -44,6 +62,8 @@ export const createSpeaker = (options = {}) => {
       provider, voice: provider.voiceFor(name, language), text, language,
       delivery: performs(provider) ? delivery : 'conversational',
       speed: Math.min(provider.speed.max, Math.max(provider.speed.min, speed)),
+      // Only what this service can be asked for is sent to it.
+      extra: Object.fromEntries(Object.entries(asked(line)).filter(([control]) => provider.controls?.[control])),
     }));
   };
 
@@ -64,18 +84,18 @@ export const createSpeaker = (options = {}) => {
       if (existsSync(file)) return {...saved, rights: voiced(saved.rights, provider, take.voice), file, seconds: readWav(readFileSync(file)).seconds, reused: true};
     }
     if (provider.remote) requireConsent(env, 'the narration text');
-    const {text, voice, delivery, speed, language} = take;
+    const {text, voice, delivery, speed, language, extra} = take;
     const account = {ledger: openLedger(ledgerDir ?? ledgerDirFromEnv(env)), limits, billing, env};
     const usd = provider.cost(text);
     const sound = await spend(account, {provider: provider.id, kind: 'voice', usd, ...scope},
-      () => provider.synthesize({text, voice, delivery, speed, language, signal}).catch((error) => {
+      () => provider.synthesize({text, voice, delivery, speed, language, ...extra, signal}).catch((error) => {
         // A request the service may have billed is part of the usage record even though no take came of it.
         if (error.billable !== false) onFailedCharge?.({provider: provider.id, estimatedUsd: usd});
         throw error;
       }));
     const {file} = save(cacheDir, sound.data, {prefix: 'ai-voice', extension: '.wav'});
     const terms = TERMS[provider.id];
-    const rights = generatedRights({provider: provider.id, model: provider.model, input: text, type: 'audio', terms: termsFrom(env[terms?.env]), termsUrl: terms?.url, now: now()});
+    const rights = generatedRights({provider: provider.id, model: provider.model, input: text, type: 'audio', terms: termsFrom(env[terms?.env]), termsUrl: terms?.url, now: now(), voice: provider.rightsFor?.(language)});
     writeFileSync(known, JSON.stringify({file: path.basename(file), provider: provider.id, rights}, null, 2) + '\n');
     return {file, seconds: sound.seconds, provider: provider.id, rights: voiced(rights, provider, voice), reused: false};
   };
@@ -94,9 +114,13 @@ export const createSpeaker = (options = {}) => {
       const usd = first.provider.cost(first.text);
       return {provider: first.provider.id, usd: Number.isFinite(usd) ? usd : null};
     },
-    /** `line`: {text, voice, delivery, speed}. Returns {take, warnings: [{code, message}], error?}. */
+    /** Which service would read a line and what it would leave out, without sending anything; null for the built-in voice. */
+    choose(line) {
+      const first = plan(line).find((p) => p.voice);
+      return first ? {provider: first.provider.id, remote: first.provider.remote, voice: first.voice, delivery: first.delivery, speed: first.speed, unsupported: refused(first.provider, line, first)} : null;
+    },
+    /** `line`: {text, voice, delivery, speed, pitch?, intensity?, emphasis?}. Returns {take, warnings: [{code, message}], error?}. */
     async speak(line) {
-      const {delivery = 'conversational', speed = 1} = line;
       const warnings = [];
       let failure;
       for (const p of providers) if (!speaks(p, line.language)) warnings.push({code: 'LANGUAGE_UNSUPPORTED', message: `${p.id} does not speak "${line.language ?? 'en'}" and was not used`});
@@ -105,8 +129,7 @@ export const createSpeaker = (options = {}) => {
         if (!attempt.voice) { warnings.push({code: 'VOICE_FALLBACK', message: `${provider.id} has no voice configured for "${line.voice}"`}); continue; }
         try {
           const take = await record(provider, attempt);
-          if (attempt.delivery !== delivery) warnings.push({code: 'DELIVERY_UNSUPPORTED', message: `${provider.id} cannot perform "${delivery}"; the line was read conversationally`});
-          if (attempt.speed !== speed) warnings.push({code: 'SPEED_LIMITED', message: `${provider.id} allows speed ${provider.speed.min} to ${provider.speed.max}; ${attempt.speed} was used`});
+          warnings.push(...refused(provider, line, attempt).map((u) => ({code: CODES[u.control] ?? 'CONTROL_UNSUPPORTED', message: u.reason})));
           return {take: {...take, delivery: attempt.delivery}, warnings};
         } catch (error) {
           if (signal?.aborted || error.code === 'CANCELLED' || error.code === 'RIGHTS_REFUSED' || !(error instanceof EngineError)) throw error;

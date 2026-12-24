@@ -8,6 +8,7 @@ import {creditsText} from '../assets/rights.mjs';
 import {consentFor} from '../assets/voice.mjs';
 import {detectFilters} from '../audio/ffmpeg-mix.mjs';
 import {mixTool} from '../audio/mix-tool.mjs';
+import {BUNDLED_FILTERS, processingChain} from '../audio/filters.mjs';
 import {runMix} from '../audio/ffmpeg-command.mjs';
 import {planRenderAudio} from '../audio/render-plan.mjs';
 import {chapterManifest} from '../chapters.mjs';
@@ -26,6 +27,7 @@ import {recordUsage, usageSummary} from '../usage.mjs';
 import * as heavy from './heavy.mjs';
 import {acquire} from './lock.mjs';
 import {inspectRender} from './qa.mjs';
+import {lipSync} from './lip-sync.mjs';
 import {addNarration} from './narration.mjs';
 import {checkRequest, stageAssets, usedAssets} from './preflight.mjs';
 import {defaultConcurrency, stopwatch, treeMeter, usageMeter, withTree} from './resources.mjs';
@@ -132,7 +134,7 @@ export const render = async (options, deps = {}) => {
     if (quality === 'final') assertContinuity(doc);
     const {files, hashes} = await step(() => stageAssets(projectDir, usedAssets(doc), stageDir));
 
-    let timed = doc, warnings = [], voices = [], voiceUse = {providers: {}, localLines: 0, localReused: 0};
+    let timed = doc, warnings = [], voices = [], timings, voiceUse = {providers: {}, localLines: 0, localReused: 0};
     if (doc.brief.narration?.mode === 'tts') {
       onProgress({step: 'narration', fraction: 0.02});
       // The recorder reads and writes fixed names in cache/tts, so one render of a project records at a time.
@@ -143,7 +145,7 @@ export const render = async (options, deps = {}) => {
       // Let go when the recorder has stopped, which after a cancellation can be later than this render gives up.
       recording.then(release, release);
       let usage;
-      ({doc: timed, warnings, usage, voices = []} = await step(() => recording));
+      ({doc: timed, warnings, usage, voices = [], timings} = await step(() => recording));
       voiceUse = usage ?? voiceUse;
       // The voices are known only now; one that is not cleared stops the export before anything is drawn.
       if (quality === 'final' && voices.length) rights = gate(voices);
@@ -151,6 +153,10 @@ export const render = async (options, deps = {}) => {
     const laid = layoutNarration(timed);
     timed = laid.doc;
     warnings = [...warnings, ...laid.warnings];
+    // Characters' mouths follow the takes that will be heard, where no cues were written for them.
+    const mouths = await step(() => lipSync({doc: timed, files, stageDir, timings, cacheDir: path.join(cacheDir, 'align'), speech: deps.speech, signal: control.signal}));
+    timed = mouths.doc;
+    warnings = [...warnings, ...mouths.warnings];
 
     // Started only for something that is not kept from an earlier render.
     const draw = async () => {
@@ -205,6 +211,12 @@ export const render = async (options, deps = {}) => {
       files: Object.fromEntries(Object.entries(files).map(([id, file]) => [id, path.join(stageDir, file)])),
       hashes: staged, outputDir: workDir, filters: sounding.filters,
     });
+    // A preview says what was left out; a finished video is not made without clean-up that was asked for.
+    if (quality === 'final') {
+      const asked = planned.plan.processing ?? {};
+      const left = [...new Set(planned.plan.tracks.flatMap((t) => processingChain(asked[t.id] ?? asked[t.kind], {filters: sounding.filters ?? BUNDLED_FILTERS}).skipped))];
+      if (left.length) throw new EngineError('UNSUPPORTED', `the sound processing needs the ffmpeg filter "${left.join(', ')}", which the bundled build lacks; point DRISHYAFORGE_FFMPEG at a full ffmpeg you installed, or remove that processing`);
+    }
     // The mix key covers the whole filter graph, so a change to the mixing rules is not answered with an old mix.
     const audioKey = cacheKey({doc: timed, files, staged, engine, mix: planned.mix.key});
     warnings = [...warnings, ...planned.warnings.map((w) => (typeof w === 'string' ? {code: 'AUDIO_MIX', message: w} : w))];

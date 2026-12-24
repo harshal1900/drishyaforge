@@ -90,7 +90,7 @@ export const stageAssets = (doc, scene) => {
   const ids = GROUPS.flatMap((g) => (set?.[g] ?? []).map((item) => item.assetId));
   for (const layer of scene.layers ?? []) {
     if (layer.type !== 'character') continue;
-    const who = resolveActor(doc, layer.actorId ?? layer.character);
+    const who = resolveActor(doc, layer.actorId ?? layer.character, scene);
     if (who.kind === 'rig') ids.push(...(who.rig.atlases ?? []).map((a) => a.assetId));
   }
   return ids.filter(Boolean);

@@ -6,6 +6,8 @@ import {existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync} 
 import {resolve} from 'node:path';
 import {importAddon} from '../engine/addons.mjs';
 import {publicDir, root, voiceModelDir} from '../scripts/lib/workspace.mjs';
+import {ESPEAK_VOICES, espeakAvailable} from '../engine/audio/espeak.mjs';
+import {kokoroSpeak} from '../engine/audio/kokoro-speak.mjs';
 import {source} from '../engine/ts.mjs';
 
 const {withSpokenLines} = await source('studio/dialogue.ts');
@@ -16,10 +18,24 @@ const project = process.argv[3] ? JSON.parse(readFileSync(process.argv[3], 'utf8
 const config = {...base, ...project.voice, pronunciations: {...base.pronunciations, ...project.voice?.pronunciations}};
 // engine "none" makes a captions-only video: no speech, subtitle timing estimated from the text length.
 const silent = config.engine === 'none';
-if (!silent && (project.language ?? 'en').slice(0, 2) !== 'en') throw new Error('The bundled voice speaks English only. For other languages set "voice": {"engine": "none"} in project.json.');
 if (!silent && config.engine !== 'kokoro') throw new Error(`Unsupported voice engine: ${config.engine}`);
 if (!process.argv[2]) throw new Error('Give the episode.json file');
 const spec = withSpokenLines(JSON.parse(readFileSync(process.argv[2], 'utf8')));
+const languageOf = (speaker) => (speaker?.language ?? project.language ?? 'en').toLowerCase().split(/[-_]/)[0];
+if (!silent) {
+  const speakers = Object.values(spec.cast ?? {});
+  for (const speaker of speakers.length ? speakers : [undefined]) {
+    const language = languageOf(speaker);
+    if (language === 'en') continue;
+    if (!ESPEAK_VOICES[language] || !espeakAvailable()) {
+      throw new Error(ESPEAK_VOICES[language]
+        ? `The local voice speaks "${language}" only with eSpeak NG: install it and set DRISHYAFORGE_ESPEAK_BIN to the espeak-ng program.`
+        : 'The local voice does not speak this language. Configure a voice that does, record it, or set "voice": {"engine": "none"} in project.json.');
+    }
+  }
+}
+// The "timestamped" export of the same model also reports when each sound is made, for lip-sync.
+const timestamps = process.env.DRISHYAFORGE_KOKORO_TIMESTAMPS === 'yes';
 if (!/^[\w-]+$/.test(spec.episode) || !/^[\w-]+$/.test(spec.take)) throw new Error('Spec needs a simple "episode" and "take" name');
 
 // Spelling fixes apply to the spoken audio only; subtitles keep the original text.
@@ -95,8 +111,12 @@ const load = async () => {
   const {env} = await importAddon('tts', '@huggingface/transformers');
   const {KokoroTTS} = await importAddon('tts', 'kokoro-js');
   env.cacheDir = `${voiceModelDir()}/`;
-  const model = await KokoroTTS.from_pretrained('onnx-community/Kokoro-82M-v1.0-ONNX', {dtype: 'fp32', device: 'cpu'});
-  for (const v of [config.voice, ...Object.values(spec.cast ?? {}).map((c) => c.voice)]) if (!(v in model.voices)) throw new Error(`Unknown voice: ${v}`);
+  const model = await KokoroTTS.from_pretrained(`onnx-community/Kokoro-82M-v1.0-ONNX${timestamps ? '-timestamped' : ''}`, {dtype: 'fp32', device: 'cpu'});
+  // kokoro-js lists only its English voices; the package also ships the others, one file each.
+  const shipped = new URL('./node_modules/kokoro-js/voices/', import.meta.url);
+  for (const v of [config.voice, ...Object.values(spec.cast ?? {}).map((c) => c.voice)]) {
+    if (!/^[a-z]{2}_[a-z]+$/.test(v) || !(v in model.voices || existsSync(new URL(`${v}.bin`, shipped)))) throw new Error(`Unknown voice: ${v}`);
+  }
   return model;
 };
 
@@ -115,8 +135,9 @@ for (const scene of spec.scenes) {
   for (const [n, say] of (scene.say ?? []).entries()) {
     const speaker = spec.cast?.[scene.dialogue?.[n]?.who];
     const line = speaker ? {...config, voice: speaker.voice, speed: speaker.speed ?? config.speed} : config;
+    const language = languageOf(speaker);
     // The file name covers the text and voice settings, so unchanged lines are not recorded again.
-    const key = createHash('sha1').update(JSON.stringify([spoken(say), line])).digest('hex').slice(0, 8);
+    const key = createHash('sha1').update(JSON.stringify([spoken(say), line, ...(language === 'en' ? [] : [language]), ...(timestamps ? ['timestamps'] : [])])).digest('hex').slice(0, 8);
     const file = `${scene.id}-${n + 1}-${key}.wav`;
     if (known.has(file) && existsSync(path(`${dir}/${file}`))) {
       scenes[scene.id].push({...known.get(file), say});
@@ -124,10 +145,13 @@ for (const scene of spec.scenes) {
     }
     tts ??= await load();
     const originals = say.split(/(?<=[.?!।])\s+|(?<=[。？！])/);
-    const chunks = [], cues = [];
+    const chunks = [], cues = [], phones = [];
+    let timed = !silent;
     let result, at = 0;
     for (const [i, sentence] of spoken(say).split(/(?<=[.?!।])\s+|(?<=[。？！])/).entries()) {
-      result = await tts.generate(sentence, {voice: line.voice, speed: line.speed});
+      let times;
+      if (silent) result = await tts.generate(sentence);
+      else ({result, phones: times} = await kokoroSpeak(tts, sentence, {voice: line.voice, speed: line.speed, language}));
       if (i) {
         const pause = new Float32Array(Math.round(result.sampling_rate * config.sentencePauseSeconds));
         chunks.push(pause);
@@ -135,6 +159,11 @@ for (const scene of spec.scenes) {
       }
       const audio = silent ? result.audio : trim(result.audio);
       chunks.push(audio);
+      if (times) {
+        // Sounds are timed in the untrimmed sentence; the trim and what came before move them.
+        const shift = at - (audio.byteOffset - result.audio.byteOffset) / 4 / result.sampling_rate;
+        phones.push(...times.map((p) => ({text: p.text, start: +Math.max(at, p.start + shift).toFixed(3), end: +Math.min(at + audio.length / result.sampling_rate, p.end + shift).toFixed(3)})).filter((p) => p.end > p.start));
+      } else timed = false;
       const seconds = audio.length / result.sampling_rate;
       const parts = phrases(originals[i]);
       const total = parts.join('').length;
@@ -167,7 +196,7 @@ for (const scene of spec.scenes) {
     result.audio = all.map((x) => x * gain);
     await result.save(path(`${dir}/partial-${file}`));
     renameSync(path(`${dir}/partial-${file}`), path(`${dir}/${file}`));
-    scenes[scene.id].push({say, file, seconds, cues, ...(scene.dialogue ? mouthLevels(result.audio, result.sampling_rate, say) : {})});
+    scenes[scene.id].push({say, file, seconds, cues, ...(scene.dialogue ? mouthLevels(result.audio, result.sampling_rate, say) : {}), ...(timed && phones.length ? {phones} : {})});
     done[file] = scenes[scene.id].at(-1);
     writeSafely(checkpoint, JSON.stringify(done));
     console.log('recorded', scene.id, n + 1, seconds.toFixed(2), 's');

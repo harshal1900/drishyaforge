@@ -95,6 +95,18 @@ export const readiness = async ({repo = root, env = process.env, ffmpeg, nodeVer
     const models = voiceModelDir(env, {isInstalled: hoisted, engine: repo});
     optional('voice', 'voice model', existsSync(models), existsSync(models) ? 'downloaded' : 'about 330 MB, downloads on the first narrated video');
   });
+  await attempt('voice', 'other languages and voices', async () => {
+    const {espeakAvailable} = await import('../../engine/audio/espeak.mjs');
+    const {packState, voiceCatalogue} = await import('../../engine/audio/voice-packs.mjs');
+    const {voiceFromEnv} = await import('../../engine/providers/voice.mjs');
+    optional('voice', 'eSpeak NG', espeakAvailable(env), espeakAvailable(env) ? 'configured; not run' : 'not configured (Hindi, Spanish, French, Italian and Portuguese in the local voice)', 'set DRISHYAFORGE_ESPEAK_BIN; see docs/VOICE.md');
+    const packs = voiceCatalogue(repo).packs.filter((p) => packState(p, env) === 'installed').map((p) => p.id);
+    optional('voice', 'voice packs', packs.length > 0, packs.join(', ') || 'none installed', 'npm run voices -- list (docs/VOICE.md)');
+    for (const [id, name] of [['piper', 'Piper voice (Gujarati, English)'], ['indic-parler', 'Indic Parler-TTS (Hindi, Gujarati, English)']]) {
+      const service = voiceFromEnv(id, env);
+      optional('voice', name, !!service, service ? `configured; not run${service.languages ? `: ${service.languages.join(', ')}` : ''}` : 'not configured', 'see docs/VOICE.md');
+    }
+  });
   const capture = has('capture', 'playwright');
   optional('engine', 'browser capture', !!capture, capture ? behind('capture', 'installed') : 'not installed', 'npm run setup -- --capture');
   // Any other add-on this engine has a manifest for.

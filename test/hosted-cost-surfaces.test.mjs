@@ -58,6 +58,7 @@ GET projects/:/deliverable
 POST projects/:/assets/:/confirmations
 GET projects/:/voice-consents
 POST projects/:/voice-consents
+GET projects/:/voice-plan
 POST projects/:/rigs
 POST projects/:/mouth-cues
 POST projects/:/align

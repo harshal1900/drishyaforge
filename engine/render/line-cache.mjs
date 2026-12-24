@@ -7,7 +7,7 @@ import path from 'node:path';
 import {root} from '../../scripts/lib/workspace.mjs';
 import {TAG} from '../owner.mjs';
 
-const VOICE_FILES = ['tts/narrate.mjs', 'tts/package.json', 'tts/package-lock.json', 'config/voice.json'];
+const VOICE_FILES = ['tts/narrate.mjs', 'engine/audio/kokoro-speak.mjs', 'engine/audio/espeak.mjs', 'tts/package.json', 'tts/package-lock.json', 'config/voice.json'];
 
 export const localVoiceHash = (base = root) => {
   const hash = createHash('sha256');
@@ -18,7 +18,8 @@ export const localVoiceHash = (base = root) => {
   return hash.digest('hex').slice(0, 16);
 };
 
-export const openLineCache = (dir, identity = localVoiceHash()) => {
+// A take made with sound timings differs in what is known about it, so the two are kept apart.
+export const openLineCache = (dir, identity = `${localVoiceHash()}${process.env.DRISHYAFORGE_KOKORO_TIMESTAMPS === 'yes' ? ':timestamps' : ''}`) => {
   const key = ({text, voice, speed, language}) => createHash('sha256').update(JSON.stringify([identity, language, voice, speed, text])).digest('hex').slice(0, 32);
   const wav = (k) => path.join(dir, `${k}.wav`), note = (k) => path.join(dir, `${k}.json`);
   return {
@@ -27,8 +28,8 @@ export const openLineCache = (dir, identity = localVoiceHash()) => {
     get(line) {
       const k = key(line);
       if (!existsSync(note(k)) || !existsSync(wav(k))) return null;
-      const {seconds} = JSON.parse(readFileSync(note(k), 'utf8'));
-      return seconds > 0 ? {file: wav(k), name: `${k}.wav`, seconds} : null;
+      const {seconds, phones} = JSON.parse(readFileSync(note(k), 'utf8'));
+      return seconds > 0 ? {file: wav(k), name: `${k}.wav`, seconds, ...(phones ? {phones} : {})} : null;
     },
     /** The note is written last, so a stopped run leaves nothing that looks finished. */
     put(line, source, {file, ...take}) {
@@ -37,7 +38,7 @@ export const openLineCache = (dir, identity = localVoiceHash()) => {
       copyFileSync(source, partial, constants.COPYFILE_FICLONE);
       renameSync(partial, wav(k));
       writeFileSync(note(k), JSON.stringify(take) + '\n');
-      return {file: wav(k), name: `${k}.wav`, seconds: take.seconds};
+      return {file: wav(k), name: `${k}.wav`, seconds: take.seconds, ...(take.phones ? {phones: take.phones} : {})};
     },
   };
 };

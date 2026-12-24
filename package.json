@@ -30,7 +30,9 @@
     "tsconfig.json",
     "addons/*/package.json",
     "addons/*/package-lock.json",
+    "addons/voices/models.json",
     "tts/narrate.mjs",
+    "tts/indic_parler.py",
     "tts/package.json",
     "tts/package-lock.json",
     "capture/*.mjs",
@@ -68,6 +70,7 @@
   "scripts": {
     "setup": "node scripts/setup.mjs",
     "doctor": "node scripts/doctor.mjs",
+    "voices": "node scripts/voice-packs.mjs",
     "bench": "node scripts/bench/timeline-bench.mjs",
     "new": "node scripts/new-episode.mjs",
     "history": "node scripts/history.mjs",

@@ -7,6 +7,7 @@
 //   sets:     {id, name?, sceneIds?}                   the set those scenes play in
 //   terms:    {term, avoid: [spelling]}                wording that must not appear in words shown or spoken
 //   chapters: {title, sceneIds}                        consecutive scenes; no scene in two chapters
+import {outfitIn} from './rig.mjs';
 import {EngineError} from './schema.mjs';
 
 const list = (v) => (Array.isArray(v) ? v : []);
@@ -83,8 +84,22 @@ export const checkContinuity = (doc) => {
       const key = `${id}\0${entry.castId}`;
       if (worn.has(key) && worn.get(key) !== entry.name) error('WARDROBE_CONFLICT', path, `${entry.castId} is given both "${worn.get(key)}" and "${entry.name}" in scene "${id}"`, id);
       worn.set(key, entry.name);
-      // An outfit belongs to the cast entry, so one member wears the same thing in every scene.
-      if (member.wardrobe?.[0] !== entry.name) error('WARDROBE_MISMATCH', path, `${entry.castId} should wear "${entry.name}" in scene "${id}" but the cast has "${member.wardrobe?.[0] ?? 'none'}"`, id);
+      const scene = scenes.find((s) => s.id === id);
+      const wears = scene && outfitIn(doc, scene, entry.castId);
+      if (scene && wears !== entry.name) error('WARDROBE_MISMATCH', path, `${entry.castId} should wear "${entry.name}" in scene "${id}" but wears "${wears ?? 'none'}"`, id);
+    }
+  }
+
+  // Clothes do not change between two scenes in the same place unless the bible records it.
+  for (const [i, scene] of scenes.entries()) {
+    const before = scenes[i - 1];
+    if (!before || !scene.setId || scene.setId !== before.setId) continue;
+    const earlier = actorsIn(before);
+    for (const id of actorsIn(scene)) {
+      if (!earlier.has(id) || !cast.has(id)) continue;
+      const [was, is] = [outfitIn(doc, before, id), outfitIn(doc, scene, id)];
+      if (was === is || list(bible.wardrobe).some((e) => e?.castId === id && e.name === is && e.sceneIds?.includes(scene.id))) continue;
+      warn('OUTFIT_CHANGES', `timeline.scenes.${i}.wardrobe`, `${id} wears "${was ?? 'the usual'}" in scene "${before.id}" and "${is ?? 'the usual'}" in the next scene "${scene.id}", in the same place; record the change in the continuity wardrobe if it is meant`, scene.id);
     }
   }
 

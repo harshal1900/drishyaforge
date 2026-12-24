@@ -1,13 +1,17 @@
 // Speech services. Each adapter lists only the deliveries its documentation gives a control for.
 //   {id, remote, model, origin, deliveries[], speed: {min, max}, voiceFor(name) -> id|null, cost(text) -> usd,
-//    synthesize({text, voice, delivery, speed, signal}) -> {data (WAV), seconds}}
+//    synthesize({text, voice, delivery, speed, pitch?, intensity?, emphasis?, signal}) -> {data (WAV), seconds}}
+// `controls` names which of pitch, intensity and emphasis a service can be asked for.
 // Request shapes checked against the providers' API references on 2026-12-23 (docs/PROVIDERS.md). Never sent.
+import {installedPiperVoices} from '../audio/voice-packs.mjs';
+import {existsSync} from 'node:fs';
 import {EngineError} from '../schema.mjs';
 import {readWav, wavFromPcm} from './files.mjs';
 import {baseUrl, isLoopback, request} from './http.mjs';
+import {parlerSpeech} from './parler.mjs';
 import {piperSpeech} from './piper.mjs';
 
-export const VOICE_IDS = ['openai-speech', 'elevenlabs', 'piper'];
+export const VOICE_IDS = ['openai-speech', 'elevenlabs', 'piper', 'indic-parler'];
 /** "hi,gu" -> ['hi','gu']: the languages the person says their configured model speaks. Unset: not stated. */
 const stated = (value) => (value ? {languages: String(value).toLowerCase().split(',').map((s) => s.trim().split('-')[0]).filter(Boolean)} : {});
 const MAX_AUDIO = 64 * 1024 ** 2;
@@ -37,12 +41,18 @@ export const openaiSpeech = ({base = 'https://api.openai.com/v1', key, model, vo
     id: 'openai-speech', remote: !local, model, origin: url,
     deliveries: ['conversational', ...(instructions ? Object.keys(INSTRUCTIONS) : [])], speed: {min: 0.25, max: 4},
     voiceFor: chooser(pairs(voices), voice),
+    // The same instructions field also carries how high, how lively and what to stress.
+    controls: instructions ? {pitch: true, intensity: true, emphasis: true} : {},
     cost: (text) => (rate === undefined ? NaN : (text.length / 1000) * rate),
-    async synthesize({text, voice: name, delivery = 'conversational', speed = 1, signal}) {
+    async synthesize({text, voice: name, delivery = 'conversational', speed = 1, pitch, intensity, emphasis, signal}) {
+      const said = instructions ? [INSTRUCTIONS[delivery],
+        pitch ? `Speak with a ${pitch < 0 ? 'lower' : 'higher'} pitch than usual.` : '',
+        intensity && intensity !== 'medium' ? `Keep the emotion ${intensity === 'low' ? 'subdued' : 'strong'}.` : '',
+        emphasis?.length ? `Stress these words: ${emphasis.join(', ')}.` : ''].filter(Boolean).join(' ') : '';
       const {data} = await request(`${url}/audio/speech`, {
         method: 'POST', signal, fetch, sleep, timeoutMs, maxBytes: MAX_AUDIO, accept: ['audio/', 'application/octet-stream'],
         headers: key ? {authorization: `Bearer ${key}`} : {},
-        json: {model, input: text, voice: name, response_format: 'wav', ...(speed === 1 ? {} : {speed}), ...(INSTRUCTIONS[delivery] ? {instructions: INSTRUCTIONS[delivery]} : {})},
+        json: {model, input: text, voice: name, response_format: 'wav', ...(speed === 1 ? {} : {speed}), ...(said ? {instructions: said} : {})},
       });
       return readWav(data);
     },
@@ -90,14 +100,24 @@ export const voiceFromEnv = (id, env = {}, deps = {}) => {
     return {...elevenLabsSpeech({key, model, voice, voices: env.DRISHYAFORGE_ELEVENLABS_VOICES, usdPer1kChars: env.DRISHYAFORGE_ELEVENLABS_USD_PER_1K_CHARS, ...deps}), ...stated(env.DRISHYAFORGE_ELEVENLABS_LANGUAGES)};
   }
   if (id === 'piper') {
-    const {DRISHYAFORGE_PIPER_BIN: bin, DRISHYAFORGE_PIPER_VOICES: voices} = env;
-    if (!bin || !voices) return null;
-    return piperSpeech({bin, voices, run: deps.run, timeoutMs: deps.timeoutMs});
+    const {DRISHYAFORGE_PIPER_BIN: bin, DRISHYAFORGE_PIPER_VOICES: given} = env;
+    if (!bin) return null;
+    // Voices named by the person, or else the catalogue packs they installed.
+    const installed = given ? {} : installedPiperVoices(env);
+    const voices = given || (Object.keys(installed).length ? Object.fromEntries(Object.entries(installed).map(([l, v]) => [l, {model: v.model}])) : null);
+    if (!voices) return null;
+    return piperSpeech({bin, voices, packs: Object.fromEntries(Object.entries(installed).map(([l, v]) => [l, v.pack])), run: deps.run, timeoutMs: deps.timeoutMs});
+  }
+  if (id === 'indic-parler') {
+    const {DRISHYAFORGE_PARLER_PYTHON: python, DRISHYAFORGE_PARLER_MODEL: model} = env;
+    if (!python || !model || !existsSync(model)) return null;
+    return parlerSpeech({python, model, tokenizer: env.DRISHYAFORGE_PARLER_TOKENIZER, untestedEmotions: env.DRISHYAFORGE_PARLER_UNTESTED_EMOTIONS === 'yes', start: deps.start, timeoutMs: deps.timeoutMs});
   }
   return null;
 };
 
 export const TERMS = {
+  'indic-parler': {env: 'DRISHYAFORGE_PARLER_TERMS', url: 'https://huggingface.co/ai4bharat/indic-parler-tts'},
   'openai-speech': {env: 'DRISHYAFORGE_SPEECH_TERMS', url: 'https://openai.com/policies/terms-of-use/'},
   elevenlabs: {env: 'DRISHYAFORGE_ELEVENLABS_TERMS', url: 'https://elevenlabs.io/terms-of-use'},
   // The licence that matters is the voice model's own.

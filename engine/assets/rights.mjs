@@ -178,7 +178,7 @@ export const usedRigs = (doc) => {
   for (const scene of doc.timeline?.scenes ?? []) {
     for (const layer of scene.layers ?? []) {
       if (layer.type !== 'character') continue;
-      const who = resolveActor(doc, layer.actorId ?? layer.character);
+      const who = resolveActor(doc, layer.actorId ?? layer.character, scene);
       if (who.kind === 'rig') rigs.set(who.rig.id, who.rig);
     }
   }
@@ -224,8 +224,10 @@ export const creditsFor = (doc, voices = []) => {
   }
   const spoken = new Map(voices.map((v) => [`voice:${v.provider}:${v.voice}`, v]));
   for (const [id, v] of spoken) {
-    items.push({assetId: id, license: null, sourcePage: v.rights?.sourcePage ?? null, required: false,
-      text: `Narration voice: AI-generated (${v.provider}${v.model && v.model !== v.provider ? ` ${v.model}` : ''}, voice ${v.voice}).`});
+    // A voice model whose licence asks for credit is named with it.
+    const owed = v.rights?.terms?.attributionRequired ? v.rights.attribution : null;
+    items.push({assetId: id, license: null, sourcePage: v.rights?.sourcePage ?? null, required: !!owed,
+      text: `Narration voice: AI-generated (${v.provider}${v.model && v.model !== v.provider ? ` ${v.model}` : ''}, voice ${v.voice}).${owed ? ` ${owed} (${v.rights.sourcePage}).` : ''}`});
   }
   return {items, text: items.map((i) => i.text).join('\n'), unverified, obligations};
 };

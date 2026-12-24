@@ -230,6 +230,8 @@ export const TOOLS = [
   tool('deliverable_report', 'The final rights report: which assets, character rigs and voices the video uses, whether each is cleared for a use, credits, and what blocks the rest. Only the person can confirm a condition or record a voice consent. Not legal advice.',
     {projectId: id, use: z.enum(['noncommercial', 'commercial']).default('commercial')},
     ({projectId, use}, {engine}) => engine.deliverableReport(projectId, {use}), read),
+  tool('voice_plan', 'Which voice would read each narration line, in which languages, deliveries and pace one can be asked for here, and what of a line\'s direction would not be performed. Nothing is recorded or sent.',
+    {projectId: id}, ({projectId}, {engine}) => engine.voicePlan(projectId), read),
   tool('rig_propose', 'Check the text of a character rig file and propose adding it. Applies nothing; use edit_apply.',
     {projectId: id, rig: z.string().min(2).max(512 * 1024), replace: z.boolean().optional()},
     ({projectId, rig, replace}, {engine}) => engine.importRig(projectId, rig, {replace}), read),

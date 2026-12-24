@@ -25,5 +25,7 @@ test('bad files are refused', () => {
 test('mouth cues follow the words and say they are approximate', () => {
   const {approximate, cues} = mouthCues([{text: 'mo', start: 0.5, end: 0.7}, {text: 'नम', start: 1, end: 1.2}]);
   assert.equal(approximate, true);
-  assert.deepEqual(cues.map((c) => c.shape), ['rest', 'closed', 'round', 'rest', 'open', 'closed']);
+  assert.deepEqual(cues.map((c) => c.shape), ['rest', 'closed', 'round', 'rest', 'wide', 'open', 'closed']);
+  // A script with no spelling guide just opens and closes.
+  assert.deepEqual(mouthCues([{text: '你好', start: 0, end: 1}]).cues.map((c) => c.shape), ['open', 'closed']);
 });

@@ -12,7 +12,8 @@ import {DELIVERIES, EngineError} from '../schema.mjs';
 import {readWav} from './files.mjs';
 
 const runPiper = (bin, args, {input, signal, timeoutMs = 300_000}) => new Promise((resolve, reject) => {
-  const child = spawn(bin, args, {stdio: ['pipe', 'ignore', 'pipe'], signal});
+  // Piper is a Python program: without this it reads Devanagari or Gujarati in the system's code page on Windows.
+  const child = spawn(bin, args, {stdio: ['pipe', 'ignore', 'pipe'], signal, env: {...process.env, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8'}});
   // Timed here: spawn's own timer is not cleared when the program fails to start, and would hold the process open.
   const timer = setTimeout(() => child.kill(), timeoutMs);
   child.on('error', () => clearTimeout(timer)).on('close', () => clearTimeout(timer));
@@ -37,7 +38,8 @@ export const parsePiperVoices = (value) => {
   return Object.fromEntries(entries);
 };
 
-export const piperSpeech = ({bin, voices, run = runPiper, timeoutMs}) => {
+/** `packs` is {language: pack} for voices installed from the catalogue, whose licences are known. */
+export const piperSpeech = ({bin, voices, packs = {}, run = runPiper, timeoutMs}) => {
   const table = parsePiperVoices(voices);
   const deliveriesFor = (language) => {
     const voice = table[baseLanguage(language)];
@@ -47,6 +49,10 @@ export const piperSpeech = ({bin, voices, run = runPiper, timeoutMs}) => {
     id: 'piper', remote: false, origin: 'local', model: Object.entries(table).map(([l, v]) => `${l}:${path.basename(v.model)}:${JSON.stringify(v.speakers ?? {})}`).join(' '),
     languages: Object.keys(table), deliveries: [...new Set(Object.keys(table).flatMap(deliveriesFor))], deliveriesFor,
     speed: {min: 0.5, max: 2},
+    rightsFor: (language) => {
+      const pack = packs[baseLanguage(language)];
+      return pack && {license: pack.licence, credit: pack.credit, url: pack.source, attributionRequired: /^CC-BY/.test(pack.licence)};
+    },
     voiceFor: (name, language) => (table[baseLanguage(language)] ? baseLanguage(language) : null),
     cost: () => 0,
     async synthesize({text, delivery = 'conversational', speed = 1, language, pauseSeconds, signal}) {

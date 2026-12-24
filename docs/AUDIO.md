@@ -16,23 +16,15 @@ Code: `engine/media/`, `engine/audio/`. Nothing here has been run on real media 
 
 ## Voice
 
-`voiceCapabilities(backend)` says what a backend can perform.
-
-| Delivery | Kokoro (local, default `am_puck`) | Your own recording | Expressive provider |
-| --- | --- | --- | --- |
-| conversational | yes | yes | if it lists it |
-| quiet, whisper, excited, serious, sad, emphatic | no | yes | if it lists it |
-
-Kokoro offers voice, speed (0.5 to 2) and pauses between lines. Emphasis works only through wording and punctuation. Volume or speed changes are never presented as an emotion. Outside speech services (OpenAI-compatible and ElevenLabs, off until you configure them) are used by narration renders; see [PROVIDERS.md](PROVIDERS.md). `registerExpressiveProvider` still accepts local, free adapters of your own, and a named person has to enable it. Voice cloning needs a consent record (speaker, by, date, scope) and a provider that declares it.
-
-Hear one line: `node engine/audio/preview.mjs --text "Hello there." --voice am_puck --speed 1` (needs the voice add-on).
+Voices, languages, installation, direction, alignment and lip-sync are in [VOICE.md](VOICE.md). `voiceCapabilities(backend)` says what a backend can perform; `df voices <project>` says what each line will get. A delivery, pace or pitch that the voice cannot perform is reported and never imitated with volume or speed. `registerExpressiveProvider` accepts local, free adapters of your own, and a named person has to enable one. Voice cloning needs a consent record (speaker, by, date, scope) and a provider that declares it.
 
 ## Mixing
 
 - `planMix(doc)` lists every sound on the edited timeline with gain, fades and ducking; `trackGain(plan, track, seconds)` is the curve a renderer follows. Targets come from `doc.audio.mix` (default -16 LUFS, -1 dBTP, duck -12 dB). Music ducks under narration and transcribed speech. A clip's own sound ducks under narration unless the project uses the original voice. A clip without a transcript raises a warning.
 - The ducking level is relative to each file's own loudness. Check speech against music by ear or measurement.
 - `loudnormFilter`, `measureArgs` and `parseLoudnorm` build a two-pass EBU R128 normalisation.
-- Remotion's ffmpeg has `loudnorm` but no `highpass`, `afftdn` or `equalizer`, so noise reduction and EQ return `UNSUPPORTED` unless you pass the filter list of a full ffmpeg you installed. Clean-up writes a new file.
+- Clean-up steps, set per sound kind or track in `audio.mix.processing`, in the order applied: `highpassHz`, `lowpassHz`, `noiseReduction` (`light`, `medium`), `gate`, `eq` (up to 8 bands), `deEss` (`light`, `medium`), `compressor`, `limiter` (`{ceilingDb}`). Unknown names are refused.
+- Remotion's ffmpeg has `loudnorm` but none of the filters those steps need. Set `DRISHYAFORGE_FFMPEG` to a full ffmpeg you installed. Without it a preview is mixed without the step and says so, a final render is refused with `UNSUPPORTED`, and `derive` clean-up is refused. Clean-up writes a new file. `capabilities().audioProcessing` lists what needs the full build.
 
 ### One mixer
 

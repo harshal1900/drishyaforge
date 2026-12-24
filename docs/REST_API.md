@@ -71,6 +71,7 @@ All paths start with `/api/v1`. `:p` is a project id, `:j` a job id.
 | `GET /projects/:p/deliverable?use=&modify=` | | what is cleared for that use and what blocks the rest |
 | `POST /projects/:p/assets/:assetId/confirmations` | `{use, accepts, note, permission?, by?, confirm}` | the person's recorded statement, not proof |
 | `POST /projects/:p/rigs` | `{rig, replace?}` (the rig file's text) | a proposal |
+| `GET /projects/:p/voice-plan` | none | per line: language, voice service, unsupported direction; and what each language offers |
 | `POST /projects/:p/mouth-cues` | `{timings: {lineId: words or timing text}}` | a proposal of approximate mouth cues |
 | `POST /projects/:p/align` | `{lineId, timings}` | the line's words with times |
 | `GET /projects/:p/assets/:assetId/timemap` | | where source times land after the edit |

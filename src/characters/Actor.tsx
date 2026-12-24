@@ -33,7 +33,7 @@ type Props = {layer: Layer; scene: Scene; doc: Doc; files: Record<string, string
 export const Actor = ({layer, scene, doc, files, format, captions, t, frame}: Props) => {
   const {width, height, fps} = useVideoConfig();
   const size = {width, height};
-  const who = resolveActor(doc, layer.actorId ?? layer.character);
+  const who = resolveActor(doc, layer.actorId ?? layer.character, scene);
   const id: string = layer.actorId ?? layer.character ?? who.id;
   const lines = narrationTimes({...doc, timeline: {fps, scenes: [scene]}}).map((n) => ({start: n.start, end: n.end, speakerId: n.line.speakerId}));
   const carry = carryOf(doc, scene);

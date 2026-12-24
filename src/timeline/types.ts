@@ -24,7 +24,7 @@ export type Layer = {
 };
 export type NarrationLine = {id: string; text: string; at?: number; seconds?: number; voice?: string; speed?: number; delivery?: string; assetId?: string; in?: number; out?: number; pauseAfter?: number; muted?: boolean; volume?: number; speakerId?: string; phrases?: {text: string; start: number; end: number}[]};
 export type Scene = {id: string; duration: number; role?: string; title?: string; transitionIn?: {type: string; seconds?: number; audio?: boolean}; layers?: Layer[]; narration?: NarrationLine[];
-  speakerId?: string | null; setId?: string; lighting?: {color: string; opacity?: number; blend?: 'multiply' | 'screen' | 'soft-light'}[]; approximateMouth?: boolean; camera?: {shot?: string; track?: {t: number}[]}; actions?: {type: string; actorId?: string}[]; mouthCues?: {start: number; end: number; viseme: string}[];
+  speakerId?: string | null; setId?: string; wardrobe?: Record<string, string>; lighting?: {color: string; opacity?: number; blend?: 'multiply' | 'screen' | 'soft-light'}[]; approximateMouth?: boolean; camera?: {shot?: string; track?: {t: number}[]}; actions?: {type: string; actorId?: string}[]; mouthCues?: {start: number; end: number; viseme: string}[];
   /** Set on a scene slice: what earlier scenes left behind. */
   carry?: {actors: Record<string, {offset: {x: number; y: number}}>; props: Record<string, {x: number; y: number}>}};
 export type Asset = {id: string; kind: string; file: string; sha256?: string; width?: number; height?: number; duration?: number; hasAudio?: boolean};
