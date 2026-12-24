@@ -251,6 +251,12 @@ createApiServer(config, {uiDir, extension}).listen(config.port, config.host);
 | `secureCookies` | must be `true` (serve over HTTPS) |
 | `plan(tenantId, projectId, request, {consent, context})` | optional; replaces the built-in planner call so the application can apply its own model policy |
 | `startWorkers` | optional; `false` leaves jobs queued for separate workers |
+| `isCostAdmin(user)` | optional; only `true` shows that user provider costs. Without it nobody sees them |
+| `credits` | optional; `{consumption(tenantId), quote(tenantId, {kind, provider, estimatedUsd})}`, see below |
+
+Every upload in hosted mode must be cleared by a scanner (`deps.scan` or ClamAV). An engine from `engineFor` without `requireScanning` is refused.
+
+**Provider costs and credits.** USD amounts and provider usage are removed on the server from every answer, error and downloaded JSON report unless `isCostAdmin` says otherwise; a tenant's `admin` role does not count. The engine holds no prices for credits: the application's ledger supplies them. `credits.consumption(tenantId)` answers `{used, remaining?, limit?, unit?, entries?: [{at, kind, credits, projectId?}]}` for `GET /credits`; other fields are dropped. `credits.quote` turns an estimate into credits. A user who cannot see costs accepts `maxCredits` on `generate` and `transcribe` (`maxMediaCredits` on jobs) instead of `maxUsd`, which is refused; without a quote a charged request is not run.
 
 **Extension routes.** `extension({req, res, url, user, csrf, canWrite, engine})` answers paths under `/api/x/`, after the host, sign-in, CSRF and write-role checks. It returns a JSON value, returns `undefined` for 404, or writes `res` itself. Anything needing more than "may edit projects" it must check itself.
 

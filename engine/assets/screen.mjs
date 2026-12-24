@@ -28,6 +28,12 @@ export const clamavScan = ({binary, run = execFile, timeoutMs = 10 * 60_000}) =>
   throw new Error(`clamscan did not finish (${status ?? 'stopped'})`);
 };
 
+/** Turns on the required scan of an engine that will take uploads from remote clients, or refuses to serve it. */
+export const requireScanning = (engine) => {
+  if (typeof engine?.requireScanning !== 'function') throw new Error('this engine cannot require a scan of uploads; refusing to serve it to remote clients');
+  engine.requireScanning();
+};
+
 /** {scan?, report}. `report` says what will really happen to an imported file. */
 export const screeningFromEnv = (env = process.env, {run, remote = false} = {}) => {
   const asked = String(env.DRISHYAFORGE_SCAN ?? '').trim().toLowerCase() || 'off';

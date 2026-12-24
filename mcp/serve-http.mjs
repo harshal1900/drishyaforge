@@ -5,6 +5,8 @@ import {pathToFileURL} from 'node:url';
 import {z} from 'zod';
 import {createAudit} from '../api/audit.mjs';
 import {createSigner} from '../api/signed.mjs';
+import {requireScanning} from '../engine/assets/screen.mjs';
+import {creditConsumption} from '../engine/costs.mjs';
 import {createEngine} from '../engine/index.mjs';
 import {ws} from '../scripts/lib/workspace.mjs';
 import {fileRoutes} from './file-routes.mjs';
@@ -22,7 +24,7 @@ const INSTRUCTIONS = `DrishyaForge makes and edits videos. Call capabilities fir
  * `engineFor(tenant)` may be supplied by an embedding application, for example to run renders on workers.
  * Give it `localVoiceOnly` too, unless it meters outside voice services itself.
  */
-export const createHttpApp = (config, {load = loadModule, engineFor, audit = createAudit(), ...options} = {}) => {
+export const createHttpApp = (config, {load = loadModule, engineFor, audit = createAudit(), credits, ...options} = {}) => {
   const tools = fromZodTools(TOOLS, z);
   if (config.mode === 'local') {
     const engine = engineFor?.('local') ?? createEngine();
@@ -30,11 +32,20 @@ export const createHttpApp = (config, {load = loadModule, engineFor, audit = cre
     return createMcpHttpServer(config, {tools, instructions: INSTRUCTIONS, contextFor: (_, {signal}) => ({engine, load, roots, signal}), audit, ...options});
   }
   mkdirSync(config.tenantsDir, {recursive: true, mode: 0o700});
-  const tenantEngine = engineFor ?? tenantEngines(config.tenantsDir);
+  // Every tenant engine, the embedder's included, refuses uploads that no scanner cleared.
+  const made = engineFor ?? tenantEngines(config.tenantsDir);
+  const scanned = (engine) => (typeof engine?.then === 'function' ? engine.then(scanned) : (requireScanning(engine), engine));
+  const tenantEngine = (tenant) => scanned(made(tenant));
   const signer = createSigner(config.linkSecret);
   const links = fromZodTools(fileTools({signer, origin: new URL(config.resource).origin, maxUploadBytes: config.maxUploadBytes}), z);
+  // Offered only when the embedder keeps a credit ledger. The tenant is the verified token's, never an argument.
+  const creditTools = credits ? fromZodTools([{
+    name: 'credits_get', description: `The credits your own organisation has used. ${DATA_NOTE}`, input: z.strictObject({}),
+    annotations: {readOnlyHint: true, destructiveHint: false, openWorldHint: false},
+    run: (_, {identity}) => creditConsumption(credits, identity.tenant),
+  }], z) : [];
   return createMcpHttpServer(config, {
-    tools: remoteTools(tools, {maxActiveJobs: config.limits.activeJobs, extra: links}),
+    tools: remoteTools(tools, {maxActiveJobs: config.limits.activeJobs, extra: [...links, ...creditTools]}),
     files: fileRoutes({signer, engineFor: tenantEngine, audit}), audit,
     instructions: INSTRUCTIONS,
     clean: cleaner([config.tenantsDir, ws()]),

@@ -28,7 +28,7 @@ export const fileTools = ({signer, origin, maxUploadBytes}) => [
     ({projectId, jobId, name, ttlSeconds: ttl}, {engine, identity}) => {
       const job = engine.getJob(projectId, jobId);
       if (job.state !== 'done' || !job.artifacts.some((a) => a.name === name)) throw new EngineError('NOT_FOUND', 'no such finished file');
-      const {token, expiresAt} = signer.sign({op: 'get', tenant: identity.tenant, subject: identity.subject, projectId, jobId, name}, ttl);
+      const {token, expiresAt} = signer.sign({op: 'get', tenant: identity.tenant, subject: identity.subject, projectId, jobId, name, ...(identity.costAdmin === true ? {costAdmin: true} : {})}, ttl);
       return {url: `${origin}/files/${token}`, expiresAt};
     }, true),
 ];

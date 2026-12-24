@@ -35,7 +35,8 @@ export const uploadName = (name) => {
 };
 
 export const sendJson = (res, status, value) => {
-  const body = JSON.stringify(value);
+  // `res.redact` is set for hosted callers who may not see what the operator pays providers (engine/costs.mjs).
+  const body = JSON.stringify(res.redact && value !== undefined ? res.redact(value) : value);
   res.writeHead(status, {'Content-Type': 'application/json; charset=utf-8', 'Content-Length': Buffer.byteLength(body), 'Cache-Control': 'no-store'});
   res.end(body);
 };

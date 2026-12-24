@@ -82,14 +82,16 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
   };
 
   /** Room for `adding` more bytes in a project (none yet for a new one) and in this engine's folder. */
-  const room = (id, adding = 0) => {
-    checkQuota({limits, tenantDir: dir, projectDir: id === undefined ? undefined : projectDir(id), adding});
+  const room = (id, adding = 0, temporary) => {
+    checkQuota({limits, tenantDir: dir, projectDir: id === undefined ? undefined : projectDir(id), adding, temporary});
     if (adding) checkDisk(id === undefined ? dir : projectDir(id), {need: adding, free: deps.freeBytes});
   };
-  const addFile = async (id, file, options) => {
-    room(id, existsSync(file) ? statSync(file).size : 0);
-    return store.importAsset(id, file, options);
-  };
+  /**
+   * Room is asked only for bytes that will really be added: nothing for a file the project already has. A `temporary`
+   * source (a derived or generated file waiting inside these folders) is removed afterwards, so it is not counted twice.
+   */
+  const addFile = async (id, file, {temporary, ...options}) =>
+    store.importAsset(id, file, {...options, admit: (bytes) => room(id, bytes, temporary ? file : undefined)});
 
   const held = () => {
     if (!catalogDir) throw new EngineError('NOT_AVAILABLE', 'this engine has no asset catalogue');
@@ -100,8 +102,10 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
    * bytes are kept once. A catalogue that cannot be written does not undo the import.
    */
   const remember = async (id, {asset, reused}) => {
-    if (!catalogDir || reused || asset.kind === 'document') return;
+    if (!catalogDir || asset.kind === 'document') return;
     try {
+      // A repeated import only carries its terms to an item still held; it does not bring back a deleted one.
+      if (reused && !(await held()).all().some((x) => x.sha256 === asset.sha256)) return;
       const file = `files/${asset.sha256.slice(0, 32)}${path.extname(asset.file)}`;
       const target = path.join(catalogDir, file);
       if (!existsSync(target)) {
@@ -179,7 +183,7 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       // The base goes down to the write, so another process cannot slip a change in between.
       return store.apply(id, clientOps(ops), {author, summary, ...(baseRevision === undefined ? {} : {baseRevision})});
     },
-    importAsset: (id, file, {rights, origin, maxBytes} = {}) => take(id, file, {rights, origin, maxBytes}),
+    importAsset: (id, file, {rights, origin, maxBytes, temporary} = {}) => take(id, file, {rights, origin, maxBytes, temporary}),
     requireScanning: () => { strict = true; },
     listQuarantine: async (id) => (await import('./assets/quarantine.mjs')).listQuarantine(projectDir(id)),
     /** A person's deletion, like the catalogue's. */
@@ -202,7 +206,7 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       if (!asset) throw new EngineError('NOT_FOUND', 'no such asset');
       const {derive} = await import('./media/derive.mjs');
       return derive({projectDir: projectDir(id), asset, type, options, signal, maxBytes, run: deps.ffmpeg, filters: deps.filters, fullTool: deps.fullFfmpeg,
-        importFile: (file, info) => take(id, file, {...info, maxBytes, derived: true})});
+        importFile: (file, info) => take(id, file, {...info, maxBytes, derived: true, temporary: true})});
     },
     /** By default the approval covers, for the final render, the shapes of the previews that were finished. */
     approve(id, input) {

@@ -6,7 +6,9 @@ import {readFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {requireScanning} from '../engine/assets/screen.mjs';
 import {createEngine} from '../engine/index.mjs';
+import {redactCosts} from '../engine/costs.mjs';
 import {EngineError} from '../engine/schema.mjs';
 import {handleApi} from './api.mjs';
 import {drain, fail, SECURITY_HEADERS, sendJson} from './http.mjs';
@@ -107,6 +109,9 @@ export const createApiServer = (config, {engine, modules = defaultModules(), uiD
         if (!found?.tenantId || !found.userId) fail('UNAUTHENTICATED', 'sign in to continue');
         user = {tenantId: found.tenantId, userId: found.userId, role: found.role};
       }
+      // Who may see provider costs is the server's configuration alone. A tenant's own "admin" role is not enough.
+      const costAdmin = !hosted || await Promise.resolve().then(() => hosted.isCostAdmin?.(user)).catch(() => false) === true;
+      if (!costAdmin) res.redact = redactCosts;
       if (!sid) {
         if (url.pathname !== '/api/v1/session' || req.method !== 'GET') fail('FORBIDDEN', 'reload the page to start a session');
         issue();
@@ -122,7 +127,8 @@ export const createApiServer = (config, {engine, modules = defaultModules(), uiD
       // The tenant comes only from the authenticated identity.
       const tenantEngine = hosted ? await hosted.engineFor(user.tenantId) : localEngine;
       // Hosted uploads come from remote clients, so they are refused unless a scanner clears them.
-      if (hosted) tenantEngine.requireScanning?.();
+      // An engine that cannot be told to require a scanner is refused rather than trusted.
+      if (hosted) requireScanning(tenantEngine);
       if (extension && url.pathname.startsWith('/api/x/')) {
         const result = await extension({req, res, url, user, csrf, canWrite, engine: tenantEngine});
         if (res.headersSent) return undefined;
@@ -131,7 +137,7 @@ export const createApiServer = (config, {engine, modules = defaultModules(), uiD
       }
       await handleApi({
         req, res, url, user, csrf, canWrite, modules, limits, env: config.env, mode: config.mode, hosted: !!hosted,
-        engine: tenantEngine, entitlements: hosted?.entitlements, startWorkers: hosted?.startWorkers !== false,
+        engine: tenantEngine, costsHidden: !costAdmin, credits: hosted?.credits, entitlements: hosted?.entitlements, startWorkers: hosted?.startWorkers !== false,
         recordDownload: hosted?.recordDownload, billingFor: hosted?.billingFor,
         plan: hosted?.plan && ((projectId, request, options) => hosted.plan(user.tenantId, projectId, request, options)),
       });

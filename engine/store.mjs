@@ -11,7 +11,7 @@ import {approvalBinding, approvalMatches} from './contracts.mjs';
 import {outputSettings} from './output.mjs';
 import {assertValid, emptyDocument, EngineError, FORMATS, ID, SCHEMA_VERSION} from './schema.mjs';
 import {applyOps, diffDocuments} from './ops.mjs';
-import {normalizeRights} from './assets/rights.mjs';
+import {normalizeRights, tightenRights} from './assets/rights.mjs';
 
 const now = () => new Date().toISOString();
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'));
@@ -223,7 +223,7 @@ export const openStore = (dir) => {
      * Copies a file into the project as an immutable source. The original is only read.
      * `inspect` returns media facts and rejects broken or unsupported files (engine/media).
      */
-    async importAsset(id, file, {rights, inspect, scan, origin = 'supplied', maxBytes = 4 * 1024 ** 3, requireScanner = false, name = path.basename(path.resolve(file))} = {}) {
+    async importAsset(id, file, {rights, inspect, scan, origin = 'supplied', maxBytes = 4 * 1024 ** 3, requireScanner = false, admit, name = path.basename(path.resolve(file))} = {}) {
       const source = path.resolve(file);
       const stat = existsSync(source) ? lstatSync(source) : null;
       if (!stat?.isFile()) throw new EngineError('BAD_SOURCE', 'the source must be a regular file (not a link or folder)');
@@ -242,13 +242,29 @@ export const openStore = (dir) => {
       const digest = cleaned ? createHash('sha256').update(cleaned).digest('hex') : await hashFile(source);
       const current = revision(id);
       const known = current.doc.assets.find((a) => a.sha256 === digest);
-      if (known) return {asset: known, project: store.get(id), reused: true};
+      if (known) {
+        // The same bytes declared again with stricter terms must not inherit the looser record. Nothing is relaxed.
+        const tightened = tightenRights(known.rights, rights === undefined ? undefined : normalizeRights(rights));
+        if (!tightened) return {asset: known, project: store.get(id), reused: true};
+        const doc = structuredClone(current.doc);
+        const asset = doc.assets.find((a) => a.id === known.id);
+        asset.rights = tightened;
+        commit(id, doc, {baseRevision: current.revision, summary: `Recorded stricter rights of ${asset.name ?? asset.id}`});
+        return {asset, project: store.get(id), reused: true};
+      }
+      admit?.(cleaned?.length ?? stat.size);
       const relative = `sources/${digest.slice(0, 16)}${extension}`;
       const target = path.join(folder(id), relative);
       mkdirSync(path.dirname(target), {recursive: true});
       if (!existsSync(target)) {
-        if (cleaned) writeFileSync(target, cleaned, {flag: 'wx'});
-        else copyFileSync(source, target, constants.COPYFILE_EXCL);
+        try {
+          if (cleaned) writeFileSync(target, cleaned, {flag: 'wx'});
+          else copyFileSync(source, target, constants.COPYFILE_EXCL);
+        } catch (error) {
+          // Half a file would count against the quota and be taken for the whole one by the next try.
+          if (error.code !== 'EEXIST') rmSync(target, {force: true});
+          throw error;
+        }
       }
       let facts;
       try {

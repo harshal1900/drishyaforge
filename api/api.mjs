@@ -1,16 +1,17 @@
 // The typed JSON API. Every route goes through the engine; nothing here keeps its own project state.
 import {existsSync} from 'node:fs';
-import {mkdtemp, rm} from 'node:fs/promises';
+import {mkdtemp, readFile, rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {creditsText} from '../engine/assets/rights.mjs';
 import {editorContext} from '../engine/brain/editor.mjs';
+import {creditConsumption, redactCosts} from '../engine/costs.mjs';
 import {canvasSize, outputSettings} from '../engine/output.mjs';
 import {emptyDocument, EngineError, FORMATS, validateDocument} from '../engine/schema.mjs';
 import {captionCues, toSrt, toTranscriptText, toVtt} from '../engine/timing.mjs';
 import {editorialRoutes} from './editorial.mjs';
 import {confined, fail, MIME, readJsonBody, sendFile, sendJson, sendText, streamToFile, uploadName} from './http.mjs';
-import {providerRoutes} from './providers.mjs';
+import {providerRoutes, renderConsent} from './providers.mjs';
 
 const RIGHTS = ['owned', 'licensed', 'public-domain', 'unverified'];
 const ACTIVE = (job) => !['done', 'failed', 'cancelled'].includes(job.state) && !job.stale;
@@ -157,6 +158,10 @@ export const ROUTES = [
       limits: {maxUploadBytes: ctx.limits.maxUploadBytes, maxActiveJobs: ctx.limits.maxActiveJobs, extensions: Object.keys(MIME)},
     };
   }),
+  route('GET', 'credits', (ctx) => {
+    if (!ctx.hosted) fail('NOT_FOUND', 'credits belong to a hosted service');
+    return creditConsumption(ctx.credits, ctx.user.tenantId);
+  }),
   route('GET', 'templates', async (ctx) => {
     const module = await ctx.modules.templates();
     return module?.listTemplates ? {available: true, templates: await module.listTemplates()} : {available: false, templates: []};
@@ -301,22 +306,24 @@ export const ROUTES = [
   }),
   route('GET', `projects/${P}/jobs`, (ctx, id) => ctx.engine.listJobs(id).map(publicJob)),
   route('POST', `projects/${P}/jobs`, async (ctx, id) => {
-    const {formats, quality, revision, confirm, mediaConsent, maxMediaUsd} = await body(ctx, {formats: 'array', quality: 'string', revision: 'integer', 'confirm?': 'boolean', 'mediaConsent?': 'boolean', 'maxMediaUsd?': 'number'});
+    const {formats, quality, revision, confirm, mediaConsent, maxMediaUsd, maxMediaCredits} = await body(ctx, {formats: 'array', quality: 'string', revision: 'integer', 'confirm?': 'boolean', 'mediaConsent?': 'boolean', 'maxMediaUsd?': 'number', 'maxMediaCredits?': 'number'});
     if (!formats.length || !formats.every((f) => FORMATS.includes(f))) fail('BAD_REQUEST', `choose formats from: ${FORMATS.join(', ')}`);
     if (!['preview', 'final'].includes(quality)) fail('BAD_REQUEST', 'quality must be preview or final');
     if (quality === 'final' && confirm !== true) fail('BAD_REQUEST', 'confirm the final render');
     checkBase(ctx, id, revision);
-    return startRender(ctx, id, {formats, quality, revision, media: mediaConsent === true ? {consent: true, maxUsd: maxMediaUsd ?? 0} : undefined});
+    const media = await renderConsent(ctx, id, {mediaConsent, maxMediaUsd, maxMediaCredits});
+    return startRender(ctx, id, {formats, quality, revision, media});
   }),
   route('POST', `projects/${P}/jobs/${P}/cancel`, async (ctx, id, jobId) => {
     await body(ctx, {});
     return publicJob(ctx.engine.cancelJob(id, jobId));
   }),
   route('POST', `projects/${P}/jobs/${P}/retry`, async (ctx, id, jobId) => {
-    const {mediaConsent, maxMediaUsd} = await body(ctx, {'mediaConsent?': 'boolean', 'maxMediaUsd?': 'number'});
+    const {mediaConsent, maxMediaUsd, maxMediaCredits} = await body(ctx, {'mediaConsent?': 'boolean', 'maxMediaUsd?': 'number', 'maxMediaCredits?': 'number'});
     const job = ctx.engine.getJob(id, jobId);
     if (ACTIVE(job) || job.state === 'done') fail('BAD_REQUEST', 'only a failed, cancelled or stopped render can be retried');
-    return startRender(ctx, id, {formats: job.formats, quality: job.quality, revision: job.revision, resume: jobId, media: mediaConsent === true ? {consent: true, maxUsd: maxMediaUsd ?? 0} : undefined});
+    const media = await renderConsent(ctx, id, {mediaConsent, maxMediaUsd, maxMediaCredits});
+    return startRender(ctx, id, {formats: job.formats, quality: job.quality, revision: job.revision, resume: jobId, media});
   }),
   route('GET', `projects/${P}/jobs/${P}/qa`, (ctx, id, jobId) => ctx.engine.getJobQa(id, jobId)),
   route('GET', `projects/${P}/jobs/${P}/files/${P}`, async (ctx, id, jobId, name) => {
@@ -324,6 +331,10 @@ export const ROUTES = [
     const target = confined(ctx.engine.projectDir(id), file);
     // For metering. The size is of the whole file, even when only a range of it is requested.
     await ctx.recordDownload?.(ctx.user, {projectId: id, jobId, name, bytes: target.size, range: ctx.req.headers.range ?? null});
+    // A render's JSON reports carry provider usage; a file that cannot be read as JSON is not passed on unfiltered.
+    if (ctx.costsHidden && name.endsWith('.json')) {
+      return sendText(ctx.res, 'application/json', JSON.stringify(redactCosts(JSON.parse(await readFile(target.file, 'utf8'))), null, 2) + '\n', name);
+    }
     await sendFile(ctx.req, ctx.res, target, {download: ctx.url.searchParams.get('download') === '1'});
   }),
   route('POST', `projects/${P}/approvals`, async (ctx, id) => {

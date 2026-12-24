@@ -1,13 +1,12 @@
 // The local catalog: items already obtained, with their rights, searched before anything new is looked for.
 // One JSON file in a folder the caller chooses; duplicates are recognised by content hash or provider item id,
-// their tags are merged, and the rights recorded first are kept. Each tenant has a separate file, so one can never
+// their tags are merged, and their rights are combined to the most restrictive. Each tenant has a separate file, so one can never
 // read another's items. Items may expire, and a person can delete them.
 import {existsSync, readFileSync, rmSync} from 'node:fs';
 import path from 'node:path';
 import {EngineError} from '../schema.mjs';
 import {writeJson} from '../store.mjs';
-import {checkRights} from './rights.mjs';
-import {needsConsent} from './voice.mjs';
+import {checkRights, restrictRights} from './rights.mjs';
 
 const tagList = (tags) => [...new Set((tags ?? []).map((t) => String(t).trim().toLowerCase().slice(0, 60)).filter(Boolean))].slice(0, 50);
 
@@ -44,16 +43,11 @@ export const openCatalog = (dir, {tenant, now = () => Date.now()} = {}) => {
       const known = items.find((x) => same(x, item));
       if (known) {
         const tags = tagList([...(known.tags ?? []), ...(item.tags ?? [])]);
-        // A later copy may add what the first lacked: tags, the content hash once it was downloaded, a file, or rights
-        // where none were recorded.
-        const better = known.rights?.status === 'unverified' && item.rights.status !== 'unverified';
-        let rights = better ? item.rights : known.rights;
-        // A later copy that says this is a person's or cloned voice is never dropped: it brings the need for consent.
-        if (needsConsent(item.rights) && !needsConsent(rights)) {
-          const {voiceType, provider, voice} = item.rights;
-          rights = {...rights, voiceType, ...(provider && voice ? {provider, voice} : {})};
-        }
-        const merged = {...known, rights, ...(better && item.expiresAt ? {expiresAt: item.expiresAt} : {}), ...(known.file || !item.file ? {} : {file: item.file}), ...(tags.length ? {tags} : {}), ...(known.sha256 || !item.sha256 ? {} : {sha256: item.sha256})};
+        // A later copy may add what the first lacked (tags, hash, file, rights where none were recorded), but the same
+        // bytes are never offered again on looser terms than any copy of them came with.
+        const rights = restrictRights(known.rights, item.rights);
+        const expiresAt = [known.expiresAt, item.expiresAt].filter((v) => v !== undefined).sort((x, y) => Date.parse(x) - Date.parse(y))[0];
+        const merged = {...known, rights, ...(expiresAt === undefined ? {} : {expiresAt}), ...(known.file || !item.file ? {} : {file: item.file}), ...(tags.length ? {tags} : {}), ...(known.sha256 || !item.sha256 ? {} : {sha256: item.sha256})};
         if (JSON.stringify(merged) !== JSON.stringify(known)) save(items.map((x) => (x === known ? merged : x)));
         return {item: merged, reused: true};
       }

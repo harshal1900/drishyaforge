@@ -1,5 +1,5 @@
 // Runs one queued render job. Usage: node engine/worker.mjs <projectDir> <jobId>
-import {existsSync, readFileSync} from 'node:fs';
+import {existsSync, readFileSync, rmSync} from 'node:fs';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {readJob, updateJob} from './jobs.mjs';
@@ -25,6 +25,9 @@ export const runJob = async (projectDir, id, {render, env = process.env} = {}) =
   const controller = new AbortController();
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => controller.abort());
   let release;
+  // What a failed or cancelled render had written can never be downloaded, so it must not stay on the quota.
+  const discard = () => rmSync(path.join(projectDir, 'exports', id), {recursive: true, force: true});
+  const stopped = () => { discard(); return updateJob(projectDir, id, {state: 'cancelled'}); };
   try {
     // Waits as a queued job while every place is taken; cancelling ends the wait.
     release = await renderSlot({count: Number(env.DRISHYAFORGE_MAX_RENDERS) || job.maxRenders, dir: env.DRISHYAFORGE_SLOTS_DIR || undefined,
@@ -47,10 +50,14 @@ export const runJob = async (projectDir, id, {render, env = process.env} = {}) =
     // The job is done when the files are made; what the technical checks found travels with it.
     const report = path.join(outDir, 'qa.json');
     const qa = existsSync(report) ? JSON.parse(readFileSync(report, 'utf8')).status : undefined;
-    return updateJob(projectDir, id, controller.signal.aborted ? {state: 'cancelled'} : {state: 'done', artifacts, ...(qa ? {qa} : {})});
+    if (controller.signal.aborted) return stopped();
+    const done = updateJob(projectDir, id, {state: 'done', artifacts, ...(qa ? {qa} : {})});
+    if (done.state !== 'done') discard(); // cancelled while the last files were written
+    return done;
   } catch (error) {
-    return updateJob(projectDir, id, controller.signal.aborted ? {state: 'cancelled'}
-      : {state: 'failed', problems: [{code: error.code ?? 'RENDER_FAILED', message: redact(String(error.message)).slice(0, 2000)}]});
+    if (controller.signal.aborted) return stopped();
+    discard();
+    return updateJob(projectDir, id, {state: 'failed', problems: [{code: error.code ?? 'RENDER_FAILED', message: redact(String(error.message)).slice(0, 2000)}]});
   } finally {
     release?.();
   }
