@@ -50,6 +50,8 @@ POST projects/:/sound
 GET catalog
 POST projects/:/catalog
 GET projects/:/quarantine
+GET projects/:/quarantine/:
+POST projects/:/quarantine/purge
 GET projects/:/deliverable
 POST projects/:/assets/:/confirmations
 GET projects/:/voice-consents
