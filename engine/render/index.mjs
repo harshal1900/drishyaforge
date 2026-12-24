@@ -8,6 +8,7 @@ import {creditsText} from '../assets/rights.mjs';
 import {consentFor} from '../assets/voice.mjs';
 import {detectFilters} from '../audio/ffmpeg-mix.mjs';
 import {mixTool} from '../audio/mix-tool.mjs';
+import {BUNDLED_FILTERS, processingChain} from '../audio/filters.mjs';
 import {runMix} from '../audio/ffmpeg-command.mjs';
 import {planRenderAudio} from '../audio/render-plan.mjs';
 import {chapterManifest} from '../chapters.mjs';
@@ -210,6 +211,12 @@ export const render = async (options, deps = {}) => {
       files: Object.fromEntries(Object.entries(files).map(([id, file]) => [id, path.join(stageDir, file)])),
       hashes: staged, outputDir: workDir, filters: sounding.filters,
     });
+    // A preview says what was left out; a finished video is not made without clean-up that was asked for.
+    if (quality === 'final') {
+      const asked = planned.plan.processing ?? {};
+      const left = [...new Set(planned.plan.tracks.flatMap((t) => processingChain(asked[t.id] ?? asked[t.kind], {filters: sounding.filters ?? BUNDLED_FILTERS}).skipped))];
+      if (left.length) throw new EngineError('UNSUPPORTED', `the sound processing needs the ffmpeg filter "${left.join(', ')}", which the bundled build lacks; point DRISHYAFORGE_FFMPEG at a full ffmpeg you installed, or remove that processing`);
+    }
     // The mix key covers the whole filter graph, so a change to the mixing rules is not answered with an old mix.
     const audioKey = cacheKey({doc: timed, files, staged, engine, mix: planned.mix.key});
     warnings = [...warnings, ...planned.warnings.map((w) => (typeof w === 'string' ? {code: 'AUDIO_MIX', message: w} : w))];

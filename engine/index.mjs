@@ -16,6 +16,7 @@ import {autoRecovery, recover} from './recovery.mjs';
 import {CLIENT_OPERATIONS} from './ops.mjs';
 import {ANIMATIONS, DELIVERIES, EngineError, FORMATS, GENRES, LAYER_TYPES, NARRATION_MODES, SCHEMA_VERSION, SHOT_ROLES, STYLES, TRANSITIONS} from './schema.mjs';
 import {editingCapabilities} from './editing.mjs';
+import {BUNDLED_FILTERS, PROCESSING_STEPS} from './audio/filters.mjs';
 import {alignTake, findBeats, speechCapabilities, storedBeats, transcribeAsset} from './audio/analyse.mjs';
 import {voiceLanguages} from './audio/language.mjs';
 import {CAPABILITY_GROUPS, CONTRACT_VERSION, migrateDocument} from './contracts.mjs';
@@ -190,6 +191,8 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       contractVersion: CONTRACT_VERSION, capabilityGroups: CAPABILITY_GROUPS,
       motionIntents: Object.keys(MOTION_INTENTS),
       voiceLanguages: languages(), speech: speechCapabilities(deps.env ?? process.env),
+      // Steps the bundled FFmpeg lacks need the person's own; final renders refuse rather than leave them out.
+      audioProcessing: {steps: PROCESSING_STEPS, needsFullFfmpeg: Object.keys(PROCESSING_STEPS).filter((k) => !BUNDLED_FILTERS.includes(PROCESSING_STEPS[k])), fullFfmpegSet: !!(deps.env ?? process.env).DRISHYAFORGE_FFMPEG},
     }),
     createProject: (input) => store.create(migrateDocument(input)),
     listProjects: (options) => store.list(options),

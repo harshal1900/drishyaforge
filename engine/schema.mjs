@@ -3,6 +3,7 @@
 // Field reference: docs/ARCHITECTURE.md.
 
 import {CAPTION_POSITIONS, EASINGS, FONT_IDS, FONT_WEIGHTS, FRAME_RATES, isColor, RESOLUTION_IDS, TEXT_ALIGNS, TEXT_SIZE} from './style.mjs';
+import {processingChain} from './audio/filters.mjs';
 import {castProblems} from './rig.mjs';
 import {sceneryProblems} from './rig-stage.mjs';
 import {legacyProblems} from './legacy-layer.mjs';
@@ -348,6 +349,15 @@ export const validateDocument = (doc) => {
     optionalNum(t?.duration, `${p}.duration`, 0, 86400);
     for (const key of ['fadeIn', 'fadeOut']) optionalNum(t?.[key], `${p}.${key}`, 0, maxFade);
   };
+  const processing = doc.audio.mix?.processing;
+  if (processing !== undefined && need(isObject(processing), 'audio.mix.processing', 'maps a sound kind or track id to its clean-up steps')) {
+    for (const [target, steps] of Object.entries(processing)) {
+      // The same checks as the mixer's, so a setting is refused when it is made rather than at render.
+      try { need(isObject(steps), `audio.mix.processing.${target}`, 'lists clean-up steps') && processingChain(steps, {filters: []}); } catch (error) {
+        need(false, `audio.mix.processing.${target}`, error.code ? error.message : 'is not a valid clean-up setting');
+      }
+    }
+  }
   for (const kind of ['music', 'sfx']) for (const [i, t] of list(doc.audio[kind], `audio.${kind}`).entries()) {
     const p = `audio.${kind}.${i}`;
     unique(t?.id, `${p}.id`);

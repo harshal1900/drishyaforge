@@ -12,6 +12,7 @@ export const FFMPEG_FEATURES = {
   'loudness correction': {filters: ['loudnorm']},
   'noise reduction': {filters: ['afftdn']},
   'high-pass, equaliser and compressor': {filters: ['highpass', 'equalizer', 'acompressor']},
+  'low-pass, noise gate, de-esser and limiter': {filters: ['lowpass', 'agate', 'deesser', 'alimiter']},
   '3D LUT grading': {filters: ['lut3d'], encoders: ['libx264']},
   '1D LUT grading': {filters: ['lut1d'], encoders: ['libx264']},
   'LUT grading at part strength': {filters: ['lut3d', 'split', 'blend', 'format'], encoders: ['libx264']},
