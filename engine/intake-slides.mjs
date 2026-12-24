@@ -1,11 +1,13 @@
 // Presentation intake. A document is untrusted data: only its words are read, in memory, within fixed limits.
 // Nothing in it is run, followed or treated as an instruction, and no page is rendered to a picture here.
 //
-// Supported: .pptx (slide text and speaker notes), .pdf (text drawn with ordinary single-byte fonts), and a
-// manual .txt/.md outline. Not supported: .ppt, .key, .odp, encrypted or scanned PDFs, and PDFs with composite
-// (two-byte) fonts: export those to PPTX, paste an outline, or pass an `extractPdf` adapter. Pictures of slides
-// are imported by the person as image assets (one per slide) and matched by order.
-import {readFileSync, statSync} from 'node:fs';
+// Read here: .pptx and its variants (slide text and speaker notes), .pdf, and a manual .txt/.md outline. A PDF is read
+// with the "pdf" add-on (media/pdfjs.mjs) where installed; without it only text drawn with ordinary single-byte fonts
+// can be read, and composite (two-byte) fonts, as used for many scripts, are refused. .ppt, .pps, .odp and .key are
+// first converted by the person's LibreOffice (media/office.mjs). Encrypted and scanned documents are not supported.
+// Pictures of slides are image assets (one per slide), matched by order.
+import {mkdtempSync, readFileSync, rmSync, statSync} from 'node:fs';
+import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {inflateRawSync, inflateSync} from 'node:zlib';
 import {applyOps} from './ops.mjs';
@@ -13,6 +15,7 @@ import {EngineError} from './schema.mjs';
 
 export const INTAKE_LIMITS = {bytes: 50 * 1024 ** 2, part: 4 * 1024 ** 2, total: 32 * 1024 ** 2, entries: 3000, slides: 100, objects: 20_000, chars: 3000};
 const MANUAL = 'Paste an outline instead (one "# Title" per slide, points under it, "Notes:" for what to say), or export the deck to PPTX.';
+const OOXML = ['.pptx', '.pptm', '.ppsx', '.potx'];
 const refuse = (why) => { throw new EngineError('BAD_SOURCE', `${why} ${MANUAL}`); };
 
 const clean = (s) => String(s).replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 500);
@@ -148,7 +151,7 @@ const parsePdf = (buf) => {
       objects.set(index[i], {dict: body.slice(first + index[i + 1], i + 3 < index.length ? first + index[i + 3] : undefined)});
     }
   }
-  if ([...objects.values()].some((o) => /\/Subtype\s*\/Type0\b/.test(o.dict))) refuse('This PDF uses composite fonts, whose text cannot be read reliably here.');
+  if ([...objects.values()].some((o) => /\/Subtype\s*\/Type0\b/.test(o.dict))) refuse('This PDF uses composite fonts, which only the PDF add-on can read (npm run setup -- --pdf).');
   // Numbers are bounded and lists stop at the next bracket, so a crafted file cannot make the search quadratic.
   const numbers = (text) => (text.match(/\b\d{1,10}(?=\s{1,9}\d{1,5}\s{1,9}R)/g) ?? []).map(Number);
   const refs = (dict, key) => {
@@ -199,17 +202,43 @@ const EXTRACTED = (value) => {
   return value.map((p) => slide(p?.title, Array.isArray(p?.points) ? p.points : [], p?.notes));
 };
 
-/** {format, slides: [{title, points, notes}]} from a file the person chose. `extractPdf(buffer)` replaces the built-in reader. */
-export const readPresentation = async (file, {extractPdf} = {}) => {
+/** Words of a PDF through the add-on, which reads composite fonts and so many more scripts than the reader above. */
+const withAddon = async (file, {env, pdfjsRun, signal}) => {
+  const {readWithPdfjs} = await import('./media/pdfjs.mjs');
+  const {pages} = await readWithPdfjs(path.resolve(file), 'text', {maxPages: INTAKE_LIMITS.slides, env, run: pdfjsRun, signal});
+  const slides = pages.map(([first = '', ...rest]) => slide(first, rest, ''));
+  if (slides.every((s) => !s.title && !s.points.length)) refuse('No text was found; the pages may be scanned pictures.');
+  return slides;
+};
+
+/**
+ * {format, slides: [{title, points, notes}], warnings?} from a file the person chose. `extractPdf(buffer)` replaces the
+ * PDF readers. `office: false` refuses formats that need LibreOffice, for callers who may not run it.
+ */
+export const readPresentation = async (file, {extractPdf, env = process.env, office = true, officeRun, pdfjsRun, signal} = {}) => {
   const extension = path.extname(file).toLowerCase();
-  if (!['.pptx', '.pdf', '.txt', '.md'].includes(extension)) refuse(`${extension || 'This file type'} is not supported.`);
+  const {NEEDS_OFFICE, convertOffice} = await import('./media/office.mjs');
+  if (![...OOXML, ...NEEDS_OFFICE, '.pdf', '.txt', '.md'].includes(extension)) refuse(`${extension || 'This file type'} is not supported.`);
   const stat = statSync(file, {throwIfNoEntry: false});
   if (!stat?.isFile() || !stat.size || stat.size > INTAKE_LIMITS.bytes) refuse(`Give a file of at most ${INTAKE_LIMITS.bytes / 1024 ** 2} MB.`);
+  if (NEEDS_OFFICE.includes(extension)) {
+    if (!office) refuse(`${extension} files are not converted on this service.`);
+    const work = mkdtempSync(path.join(tmpdir(), 'df-office-'));
+    try {
+      const converted = await convertOffice(file, work, {to: 'pptx', env, run: officeRun, signal});
+      return {format: extension.slice(1), slides: parsePptx(readFileSync(converted)),
+        warnings: [`converted from ${extension} by LibreOffice; check that no text or note was lost${extension === '.key' ? ' (its Keynote support is partial)' : ''}`]};
+    } finally {
+      rmSync(work, {recursive: true, force: true});
+    }
+  }
   const buf = readFileSync(file);
-  if (extension === '.pptx') return {format: 'pptx', slides: parsePptx(buf)};
+  if (OOXML.includes(extension)) return {format: 'pptx', slides: parsePptx(buf)};
   if (extension === '.pdf') {
     if (buf.toString('latin1', 0, 5) !== '%PDF-') refuse('This is not a PDF.');
-    return {format: 'pdf', slides: extractPdf ? EXTRACTED(await extractPdf(buf)) : parsePdf(buf)};
+    if (extractPdf) return {format: 'pdf', slides: EXTRACTED(await extractPdf(buf))};
+    const {pdfAddon} = await import('./media/pdfjs.mjs');
+    return {format: 'pdf', slides: pdfjsRun || pdfAddon(env) ? await withAddon(file, {env, pdfjsRun, signal}) : parsePdf(buf)};
   }
   return {format: 'outline', slides: parseOutline(buf.toString('utf8'))};
 };

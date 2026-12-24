@@ -146,11 +146,11 @@ export const editorialRoutes = ({route, body, P, shape, proposal}) => {
       if (!file) return shown(ctx, id, await ctx.engine.planSlides(id, {outline, slides, images}));
       if (outline !== undefined || slides) fail('BAD_REQUEST', 'give one of: a file, an outline or slides');
       shape(file, {name: 'string', data: 'string'});
-      const extension = file.name.toLowerCase().match(/\.(pptx|pdf|txt|md)$/)?.[0];
-      if (!extension) fail('BAD_SOURCE', 'send a .pptx, .pdf, .txt or .md file');
+      const extension = file.name.toLowerCase().match(/\.(pptx|pptm|ppsx|potx|ppt|pps|odp|key|pdf|txt|md)$/)?.[0];
+      if (!extension) fail('BAD_SOURCE', 'send a .pptx, .ppt, .odp, .key, .pdf, .txt or .md file');
       const folder = await mkdtemp(tempPrefix('slides'));
       try {
-        const target = path.join(folder, extension === '.pptx' ? 'deck.pptx' : uploadName(file.name));
+        const target = path.join(folder, ['.pdf', '.txt', '.md'].includes(extension) ? uploadName(file.name) : `deck${extension}`);
         await writeFile(target, Buffer.from(file.data, 'base64'), {flag: 'wx', mode: 0o600});
         return shown(ctx, id, await ctx.engine.planSlides(id, {file: target, images}));
       } finally {

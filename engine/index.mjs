@@ -67,6 +67,8 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
 
   /** An engine that serves remote clients never spends the operator's money or network on their behalf. */
   const localOnly = (what) => { if (strict || localVoiceOnly) throw new EngineError('NOT_ENTITLED', `${what} is not offered on this service`); };
+  // Converting with LibreOffice runs a program on the operator's machine, so only local callers may cause it.
+  const slideReading = () => ({env: deps.env, office: !(strict || localVoiceOnly), officeRun: deps.officeRun, pdfjsRun: deps.pdfjsRun});
 
   const connected = async (id, request) => {
     localOnly('looking at samples with a model');
@@ -379,21 +381,23 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
     planSlides: (id, {file, outline, slides, images} = {}) => onHead(id, async (doc) => {
       const intake = await import('./intake-slides.mjs');
       if ([file, outline, slides].filter((v) => v !== undefined).length !== 1) throw new EngineError('BAD_REQUEST', 'give one of: a file, an outline or slides');
-      const read = file !== undefined ? await intake.readPresentation(file)
+      const read = file !== undefined ? await intake.readPresentation(file, slideReading())
         : {format: 'outline', slides: outline !== undefined ? intake.parseOutline(outline) : intake.parseOutline(outlineOf(slides))};
-      return {format: read.format, ...intake.planSlides(doc, {slides: read.slides, images})};
+      const plan = intake.planSlides(doc, {slides: read.slides, images});
+      return {format: read.format, ...plan, warnings: [...(read.warnings ?? []), ...plan.warnings]};
     }),
-    readPresentation: async (file) => (await import('./intake-slides.mjs')).readPresentation(file),
-    /** Imports a picture of each page of a local PDF, in order, for `planSlides({images})`. Needs the person's pdftoppm. */
+    readPresentation: async (file) => (await import('./intake-slides.mjs')).readPresentation(file, slideReading()),
+    /** Imports a picture of each page of a local presentation, in order, for `planSlides({images})` (media/slide-pages.mjs). */
     async importSlidePages(id, file, {signal} = {}) {
       localOnly('rendering presentation pages');
       store.get(id);
-      const {renderPdfPages} = await import('./media/slide-pages.mjs');
+      const {renderPresentationPages} = await import('./media/slide-pages.mjs');
       const dir = mkdtempSync(tempPrefix('pages'));
       try {
-        const assetIds = [];
-        for (const page of await renderPdfPages(file, dir, {env: deps.env, run: deps.pdfRun, signal})) assetIds.push((await take(id, page, {})).asset.id);
-        return {assetIds, revision: store.get(id).revision};
+        const assetIds = [], warnings = [];
+        const pages = await renderPresentationPages(file, dir, {env: deps.env, run: deps.pdfRun, pdfjsRun: deps.pdfjsRun, officeRun: deps.officeRun, signal, onWarning: (w) => warnings.push(w)});
+        for (const page of pages) assetIds.push((await take(id, page, {})).asset.id);
+        return {assetIds, revision: store.get(id).revision, ...(warnings.length ? {warnings} : {})};
       } finally {
         rmSync(dir, {recursive: true, force: true});
       }

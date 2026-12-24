@@ -46,8 +46,8 @@ df variant <project> <input.json>        {"variant": "music-led|voice-led|captio
 df review <project> [jobId]              local checks of the current revision
 df footage <project> <assetId>           what is recorded about a picture or clip
      review and footage take --analyse --consent --max-usd <amount> [--audio] to have the configured model look
-df slides <project> <file.pptx|pdf|txt|md> [assetId...]
-df slidePages <project> <file.pdf>       import a picture of each page (needs DRISHYAFORGE_PDFTOPPM)
+df slides <project> <file.pptx|pdf|ppt|odp|key|txt|md> [assetId...]
+df slidePages <project> <file.pdf|pptx|ppt|odp|key>   import a picture of each page (the pdf add-on or pdftoppm; other formats also LibreOffice)
 df capture <input.json>                  plan a tutorial capture; nothing is run
 df captureScenes <project> <input.json>  {"manifest": ..., "assets": ...}
 df assets <project> <needs.json>         [{"id", "query", "kind"}] from held material

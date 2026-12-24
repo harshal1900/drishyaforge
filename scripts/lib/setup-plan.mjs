@@ -4,6 +4,7 @@ export const SETUP_FLAGS = {
   '--no-voice': 'captions-only videos: skip the local voice add-on',
   '--mcp': 'also the MCP server dependencies',
   '--capture': 'also the optional browser capture (downloads a Chromium)',
+  '--pdf': 'also the optional PDF page renderer (pdf.js and a canvas library, about 70 MB)',
   '--dry-run': 'print the commands and run nothing',
   '--help': 'show this list',
 };
@@ -26,6 +27,8 @@ export const planSetup = (flags = [], {installed = false, remotionCli} = {}) => 
     ...(light || wants('--no-voice') ? [] : ['npm ci --prefix tts']),
     ...(wants('--mcp') ? ['npm ci --ignore-scripts --prefix mcp'] : []),
     ...(wants('--capture') ? ['npm ci --prefix capture', 'npm exec --prefix capture -- playwright install chromium'] : []),
+    // Installed into the workspace from a committed lockfile; scripts/addon.mjs does the copying.
+    ...(wants('--pdf') ? ['node scripts/addon.mjs pdf'] : []),
     ...(light ? [] : [installed ? `node "${remotionCli}" browser ensure` : 'npx remotion browser ensure']),
   ];
 };
