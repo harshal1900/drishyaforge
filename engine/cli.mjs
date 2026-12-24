@@ -17,7 +17,7 @@ const HELP = `df capabilities
 drishyaforge setup [--help] | doctor      (the drishyaforge command only)
 df list | get <project> [revision] | revisions <project>
 df create "<name>" [brief.json]
-df rename <project> "<name>" | duplicate <project> | archive <project>
+df rename <project> "<name>" | duplicate <project> [name] | archive <project>
 df import <project> <file> [rights.json]
 df propose <project> <ops.json>          show what would change
 df apply <project> <ops.json> [baseRevision]
@@ -137,7 +137,7 @@ export const run = async (argv, engine = createEngine()) => {
     revisions: () => engine.listRevisions(a),
     create: () => engine.createProject({name: a, brief: json(b)}),
     rename: () => engine.renameProject(a, b),
-    duplicate: () => engine.duplicateProject(a),
+    duplicate: () => engine.duplicateProject(a, b),
     archive: () => engine.archiveProject(a),
     import: () => engine.importAsset(a, b, {rights: json(rest[0])}),
     propose: () => engine.proposeEdit(a, opsFrom(b)),
@@ -146,7 +146,7 @@ export const run = async (argv, engine = createEngine()) => {
     approve: () => {
       person('approval');
       const {revision, hash} = engine.getProject(a);
-      if (!engine.listJobs(a).some((j) => j.state === 'done' && j.quality === b && j.hash === hash)) throw Object.assign(new Error(`render a ${b} of this revision and watch it first`), {code: 'NOTHING_TO_APPROVE'});
+      if (!engine.listJobs(a).some((j) => j.state === 'done' && j.quality === (b === 'publish' ? 'final' : b) && j.hash === hash)) throw Object.assign(new Error(`render a ${b === 'publish' ? 'final' : b} of this revision and watch it first`), {code: 'NOTHING_TO_APPROVE'});
       return engine.approve(a, {revision, kind: b, by: rest.join(' ')});
     },
     render: () => engine.requestRender(a, {quality: b, formats: rest.length ? rest : undefined}),

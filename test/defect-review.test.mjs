@@ -4,6 +4,7 @@ import {mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import {run} from '../engine/cli.mjs';
 import {readPresentation} from '../engine/intake-slides.mjs';
 import {applyOps} from '../engine/ops.mjs';
 import {cameraAt, carriedState, persistentState, sceneActions} from '../engine/rig-pose.mjs';
@@ -71,4 +72,21 @@ test('a PDF whose page and content lists are separate objects is read', async (t
     `6 0 obj << /Length ${content.length} >>\nstream\n${content}\nendstream endobj`, ''].join('\n'));
   const {slides} = await readPresentation(path.join(dir, 'a.pdf'));
   assert.equal(slides[0].title, 'Quarterly plan');
+});
+
+test('the command line duplicates under a given name and can record a publish approval', async (t) => {
+  const tty = process.stdin.isTTY;
+  process.stdin.isTTY = true; // stands in for a person's terminal; only a fake engine is behind it
+  t.after(() => { process.stdin.isTTY = tty; });
+  const calls = [];
+  const engine = {
+    duplicateProject: (...args) => calls.push(args),
+    getProject: () => ({revision: 3, hash: 'h'}),
+    listJobs: () => [{state: 'done', quality: 'final', hash: 'h'}],
+    approve: (id, input) => input.kind,
+  };
+  await run(['duplicate', 'p1', 'Second cut'], engine);
+  assert.deepEqual(calls, [['p1', 'Second cut']]);
+  assert.equal(await run(['approve', 'p1', 'publish', 'A', 'Person'], engine), 'publish');
+  await assert.rejects(run(['approve', 'p1', 'preview', 'A'], engine), {code: 'NOTHING_TO_APPROVE'});
 });
