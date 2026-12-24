@@ -1,5 +1,6 @@
 // Timeline arithmetic shared by the renderer, caption export and clients. Times are in seconds.
 import {isRamped, sourceSeconds, timeAtSource} from './ramp.mjs';
+import {joinText} from './text-break.mjs';
 
 const round = (t) => Math.round(t * 1000) / 1000;
 
@@ -76,7 +77,7 @@ export const captionCues = (doc) => {
         const from = Math.max(span.from, words?.length ? words[0].start : segment.start);
         const to = Math.min(span.to, words?.length ? words.at(-1).end : segment.end);
         if (words ? !words.length : to - from <= 0 || (from + to) / 2 !== Math.min(Math.max((from + to) / 2, span.from), span.to)) continue;
-        const text = words ? words.map((w) => w.text).join(' ') : segment.text;
+        const text = words ? joinText(words.map((w) => w.text)) : segment.text;
         cues.push({start: round(editedAt(span, from)), end: round(editedAt(span, to)), text});
       }
     }

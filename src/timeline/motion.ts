@@ -1,4 +1,5 @@
 // Animation as pure functions of time. Everything is relative to a scene, so a scene renders the same on its own.
+import {hasUnspaced, textUnits} from '../../engine/text-break.mjs';
 import type {Anim, Layer, ZoomKey} from './types.ts';
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
@@ -72,16 +73,28 @@ export const zoomAt = (keys: ZoomKey[] | undefined, t: number) => {
 };
 
 const bare = (word: string) => word.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-/** The words of a text, each flagged if it belongs to a highlighted word or phrase. */
+/**
+ * The words of a text, each flagged if it belongs to a highlighted word or phrase, and `space` if one follows it.
+ * Chinese and Japanese are divided into words with their punctuation attached.
+ */
 export const words = (text: string, highlight: string[] = []) => {
-  const list = text.split(/\s+/).filter(Boolean);
+  const units = textUnits(text, {words: true});
   const marked = new Set<number>();
-  const keys = list.map(bare);
+  const keys = units.map((u) => bare(u.text));
+  // Which unit each letter of the text belongs to, for phrases that are not divided by spaces.
+  const owner = keys.flatMap((key, i) => Array<number>(key.length).fill(i));
+  const all = keys.join('');
   for (const phrase of Array.isArray(highlight) ? highlight : []) {
+    if (hasUnspaced(phrase)) {
+      const wanted = String(phrase).split(/\s+/).map(bare).join('');
+      for (let at = wanted ? all.indexOf(wanted) : -1; at >= 0; at = all.indexOf(wanted, at + 1)) owner.slice(at, at + wanted.length).forEach((i) => marked.add(i));
+      continue;
+    }
     const parts = String(phrase).split(/\s+/).map(bare).filter(Boolean);
     for (let i = 0; parts.length && i + parts.length <= keys.length; i++) if (parts.every((p, j) => keys[i + j] === p)) parts.forEach((_, j) => marked.add(i + j));
   }
-  return list.map((word, i) => ({word, highlighted: marked.has(i)}));
+  const spaced = !hasUnspaced(text);
+  return units.map((u, i) => ({word: u.text, highlighted: marked.has(i), space: units[i + 1]?.space ?? spaced}));
 };
 
 /** Kinetic type: each word's arrival, spread over the first part of the slot. */

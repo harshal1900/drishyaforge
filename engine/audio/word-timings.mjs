@@ -1,16 +1,17 @@
 // Word timings from a file the person supplies (JSON, SRT or VTT) lined up with a line's own words, and mouth
 // cues worked out from them. Nothing here listens to audio: every guessed time is marked approximate.
 import {EngineError} from '../schema.mjs';
+import {joinText, textUnits} from '../text-break.mjs';
 
 const round = (t) => Math.round(t * 1000) / 1000;
 const bare = (text) => text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}']/gu, '');
+const wordsIn = (text) => textUnits(text, {words: true}).map((u) => u.text);
 const fail = (message) => { throw new EngineError('BAD_REQUEST', message); };
 
 const clock = (stamp) => stamp.replace(',', '.').split(':').reduce((t, part) => t * 60 + Number(part), 0);
 
 /** Each word of a cue gets its share of the time by length, which is a guess. */
-const spread = (text, start, end, extra) => {
-  const words = text.split(/\s+/).filter(Boolean);
+const spread = (words, start, end, extra) => {
   const total = words.reduce((n, w) => n + w.length + 1, 0);
   let at = start;
   return words.map((word) => {
@@ -25,9 +26,10 @@ const cueWords = (content) => content.replace(/\r/g, '').split(/\n\n+/).flatMap(
   const i = lines.findIndex((l) => l.includes('-->'));
   if (i < 0) return [];
   const [start, end] = lines[i].split('-->').map((s) => clock(s.trim().split(/\s+/)[0]));
-  const text = lines.slice(i + 1).join(' ').replace(/<[^>]*>/g, '').trim();
-  const single = !/\s/.test(text);
-  return text ? spread(text, start, end, {confidence: null, approximate: !single}) : [];
+  const text = joinText(lines.slice(i + 1).map((l) => l.replace(/<[^>]*>/g, '').trim()).filter(Boolean));
+  const words = wordsIn(text);
+  const single = words.length === 1;
+  return text ? spread(words, start, end, {confidence: null, approximate: !single}) : [];
 });
 
 const jsonWords = (data) => {
@@ -39,7 +41,7 @@ const jsonWords = (data) => {
     const confidence = item.confidence ?? item.probability ?? item.score;
     const extra = {confidence: Number.isFinite(confidence) ? confidence : null};
     if (!text) return [];
-    return /\s/.test(text) ? spread(text, item.start, item.end, {...extra, approximate: true})
+    return wordsIn(text).length > 1 ? spread(wordsIn(text), item.start, item.end, {...extra, approximate: true})
       : [{text, start: item.start, end: item.end, ...extra, approximate: !!item.approximate}];
   });
 };
@@ -67,7 +69,7 @@ export const parseTimings = (content) => {
  * and one the file does not have is placed between its neighbours and marked approximate.
  */
 export const alignWords = (text, timings, {seconds, minConfidence = 0.5} = {}) => {
-  const words = text.split(/\s+/).filter(Boolean);
+  const words = wordsIn(text);
   const a = words.map(bare), b = timings.map((t) => bare(t.text));
   // Longest common subsequence, so inserted or missing words do not throw off the rest.
   const score = Array.from({length: a.length + 1}, () => new Int32Array(b.length + 1));
@@ -91,7 +93,7 @@ export const alignWords = (text, timings, {seconds, minConfidence = 0.5} = {}) =
     while (j < words.length && !match[j]) j++;
     const from = out.at(-1)?.end ?? 0;
     const to = Math.max(from, match[j]?.start ?? limit);
-    out.push(...spread(words.slice(i, j).join(' '), from, to, {confidence: null, approximate: true}));
+    out.push(...spread(words.slice(i, j), from, to, {confidence: null, approximate: true}));
     i = j;
   }
   const matched = match.filter(Boolean).length;

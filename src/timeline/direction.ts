@@ -17,17 +17,14 @@ export const flexSide = (align: Align, direction: Direction) =>
   (align === 'center' ? 'center' : (align === 'left') === (direction === 'ltr') ? 'flex-start' : 'flex-end');
 
 const MARK = /[\p{Mn}\p{Me}\p{Cf}]/u;
-const WIDE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Extended_Pictographic}]/u;
-/** A word's width in average Latin glyphs: vowel points and direction marks take none, ideographs about two. */
-export const textWidth = (word: string) => {
-  let width = 0;
-  for (const char of word) if (!MARK.test(char)) width += WIDE.test(char) && !/[©®™]/.test(char) ? 1.8 : 1;
-  return width;
-};
+const graphemes = new Intl.Segmenter(undefined, {granularity: 'grapheme'});
+export {textWidth} from '../../engine/text-break.mjs';
 
-/** Cuts a word after about `count` UTF-16 units without separating a letter from its marks or halving a pair. */
+/** Cuts a word after about `count` UTF-16 units without dividing a grapheme (marks, pairs, jamo, joined emoji). */
 export const cutWord = (word: string, count: number): [string, string] => {
   let at = Math.max(0, Math.min(word.length, count));
-  while (at > 0 && at < word.length && (/[\udc00-\udfff]/.test(word[at]) || MARK.test(word[at]))) at++;
+  const cluster = at > 0 && at < word.length ? graphemes.segment(word).containing(at) : undefined;
+  if (cluster && cluster.index < at) at = cluster.index + cluster.segment.length;
+  while (at > 0 && at < word.length && MARK.test(word[at])) at++;
   return [word.slice(0, at), word.slice(at)];
 };

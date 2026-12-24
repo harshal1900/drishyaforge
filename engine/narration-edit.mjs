@@ -2,20 +2,24 @@
 // worked out before the edit. Text not yet recorded is divided at a word; a recording cannot be divided here.
 import {narrationLayout} from './narration-layout.mjs';
 import {EngineError} from './schema.mjs';
+import {textUnits} from './text-break.mjs';
 
 const round = (t) => Math.round(t * 1000) / 1000;
 const fail = (message, details) => { throw new EngineError('OP_INVALID', message, details); };
 const isRecorded = (line) => !!line.assetId || line.seconds !== undefined;
 
+// Words as the line spelled them: a space only where it had one.
+const join = (words) => words.map((w, i) => (i && w.space ? ' ' : '') + w.text).join('');
+
 /** Words of an unrecorded line with estimated scene times, each taking its share of the characters. */
 const estimatedWords = ({line, start, seconds}) => {
-  const words = line.text.split(/\s+/).filter(Boolean);
-  const total = words.reduce((n, w) => n + w.length + 1, 0) || 1;
+  const words = textUnits(line.text, {words: true});
+  const total = words.reduce((n, w) => n + w.text.length + 1, 0) || 1;
   let at = start;
-  return words.map((text) => {
+  return words.map(({text, space}) => {
     const from = at;
     at += (seconds * (text.length + 1)) / total;
-    return {text, mid: (from + at) / 2};
+    return {text, space, mid: (from + at) / 2};
   });
 };
 
@@ -35,12 +39,12 @@ export const splitNarration = (lines = [], whole, at, {newId = (id) => `${id}-b`
       fail(`splitting at ${at} s would cut the recording of line "${line.id}" (${start} to ${end} s); split at ${end} s or at ${start} s instead`, [{path: line.id, message: `safe split points: ${start}, ${end}`}]);
     }
     const words = estimatedWords(item);
-    const head = words.filter((w) => w.mid < at).map((w) => w.text), tail = words.slice(head.length).map((w) => w.text);
+    const head = words.filter((w) => w.mid < at), tail = words.slice(head.length);
     if (!head.length) { later(); continue; }
     if (!tail.length) { first.push({...line}); continue; }
     const {pauseAfter, ...rest} = line;
-    first.push({...rest, text: head.join(' ')});
-    second.push({...line, id: newId(line.id), text: tail.join(' '), at: 0});
+    first.push({...rest, text: join(head)});
+    second.push({...line, id: newId(line.id), text: join(tail), at: 0});
     warnings.push(`line "${line.id}" was divided at an estimated word boundary; check the wording of both halves`);
   }
   return {first, second, warnings};
@@ -61,8 +65,8 @@ export const trimNarration = (lines = [], whole, from, to, {allowRemoval = false
     const words = estimatedWords(item);
     const inside = words.filter((w) => w.mid >= from && w.mid < to);
     const lost = words.filter((w) => !inside.includes(w));
-    if (lost.length) removed.push({lineId: line.id, text: lost.map((w) => w.text).join(' ')});
-    if (inside.length) place({text: inside.map((w) => w.text).join(' ')});
+    if (lost.length) removed.push({lineId: line.id, text: join(lost)});
+    if (inside.length) place({text: join(inside)});
   }
   if (removed.length && !allowRemoval) fail(`this trim would remove narration (set allowRemoval to accept): ${removed.map((r) => `"${r.text}"`).join(', ')}`, removed.map((r) => ({path: r.lineId, message: r.text})));
   return {lines: kept, removed};
