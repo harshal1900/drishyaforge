@@ -142,3 +142,8 @@ test('a recording of unknown length is not cut', () => {
   const unmeasured = [{...assets[0], duration: undefined}];
   assert.throws(() => splitNarration([short], 4, 0.7, {assets: unmeasured, transcripts}), code);
 });
+
+test('a part cannot be made longer than its offsets', () => {
+  const doc = halves();
+  assert.throws(() => applyOps(doc, [{op: 'updateNarration', sceneId: 's', lineId: 'a', changes: {seconds: 3}}]), {code: 'VALIDATION_FAILED'});
+});
