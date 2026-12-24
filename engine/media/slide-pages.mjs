@@ -8,10 +8,13 @@ import {INTAKE_LIMITS} from '../intake-slides.mjs';
 import {EngineError} from '../schema.mjs';
 
 const runTool = (bin, args, {signal, timeoutMs = 600_000} = {}) => new Promise((resolve, reject) => {
-  const child = spawn(bin, args, {stdio: ['ignore', 'ignore', 'pipe'], signal, timeout: timeoutMs});
+  const child = spawn(bin, args, {stdio: ['ignore', 'ignore', 'pipe'], signal});
+  // Timed here: spawn's own timer is not cleared when the program fails to start, and would hold the process open.
+  const timer = setTimeout(() => child.kill(), timeoutMs);
+  child.on('error', () => clearTimeout(timer)).on('close', () => clearTimeout(timer));
   let log = '';
   child.stderr.on('data', (d) => { log = (log + d).slice(-500); });
-  child.on('error', reject);
+  child.on('error', (error) => reject(signal?.aborted ? error : new EngineError('TOOL_FAILED', `pdftoppm could not be started (${error.code})`)));
   child.on('close', (code) => (code === 0 ? resolve() : reject(new EngineError('TOOL_FAILED', `pdftoppm stopped: ${log.trim() || code}`))));
 });
 

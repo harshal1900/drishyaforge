@@ -36,7 +36,8 @@ export const searchAssets = async (query, {catalog, providers = [], kind, intent
   }
   const results = [], rejected = [], seen = new Set();
   for (const item of found) {
-    const key = item.rights.itemId ? `${item.rights.provider}:${item.rights.itemId}` : item.sha256;
+    // An item with nothing to identify it by is never taken for a repeat of another.
+    const key = item.rights.itemId ? `${item.rights.provider}:${item.rights.itemId}` : item.sha256 ?? item.ref ?? item.id ?? item;
     if (seen.has(key)) continue;
     seen.add(key);
     const check = checkRights(item.rights, intent);

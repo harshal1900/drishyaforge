@@ -12,11 +12,14 @@ import {DELIVERIES, EngineError} from '../schema.mjs';
 import {readWav} from './files.mjs';
 
 const runPiper = (bin, args, {input, signal, timeoutMs = 300_000}) => new Promise((resolve, reject) => {
-  const child = spawn(bin, args, {stdio: ['pipe', 'ignore', 'pipe'], signal, timeout: timeoutMs});
+  const child = spawn(bin, args, {stdio: ['pipe', 'ignore', 'pipe'], signal});
+  // Timed here: spawn's own timer is not cleared when the program fails to start, and would hold the process open.
+  const timer = setTimeout(() => child.kill(), timeoutMs);
+  child.on('error', () => clearTimeout(timer)).on('close', () => clearTimeout(timer));
   let log = '';
   child.stderr.on('data', (d) => { log = (log + d).slice(-500); });
   child.stdin.on('error', () => {});
-  child.on('error', reject);
+  child.on('error', (error) => reject(signal?.aborted ? error : Object.assign(new EngineError('PROVIDER_CONFIG', `piper could not be started (${error.code}); check DRISHYAFORGE_PIPER_BIN`), {billable: false})));
   child.on('close', (code) => (code === 0 ? resolve() : reject(new EngineError('PROVIDER_FAILED', `piper stopped: ${log.trim() || code}`))));
   child.stdin.end(input);
 });

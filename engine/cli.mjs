@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Command line over the engine API. Output is JSON. Usage: npm run df -- <command> [args]
-import {readFileSync} from 'node:fs';
+import {readFileSync, realpathSync} from 'node:fs';
+import {pathToFileURL} from 'node:url';
 import {createEngine} from './index.mjs';
 import {PROVIDER_HELP, providerCommands} from './providers/cli.mjs';
 
@@ -17,7 +18,7 @@ const HELP = `df capabilities
 drishyaforge setup [--help] | doctor      (the drishyaforge command only)
 df list | get <project> [revision] | revisions <project>
 df create "<name>" [brief.json]
-df rename <project> "<name>" | duplicate <project> | archive <project>
+df rename <project> "<name>" | duplicate <project> [name] | archive <project>
 df import <project> <file> [rights.json]
 df propose <project> <ops.json>          show what would change
 df apply <project> <ops.json> [baseRevision]
@@ -128,7 +129,20 @@ const models = async (args) => {
   return {changes, warnings, written: write};
 };
 
+// Where each command's required file or folder sits among its words.
+const NEEDS_FILE = {import: 2, propose: 2, apply: 2, storyboardPlan: 2, episode: 1, variant: 2, slides: 2, slidePages: 2, capture: 1, captureScenes: 2, assets: 2,
+  transcript: 3, rig: 2, mouth: 2, align: 3, cueMusic: 2, frame: 2, rights: 3, confirmRights: 3, clearedImport: 3, estimate: 2, generate: 2};
+
+const requireFileArgument = (argv) => {
+  const words = argv.filter((w, i) => w !== '--consent' && w !== '--max-usd' && argv[i - 1] !== '--max-usd');
+  const [command] = words;
+  if (!Object.hasOwn(NEEDS_FILE, command) || words[NEEDS_FILE[command]]) return;
+  const line = HELP.split('\n').find((l) => l.startsWith(`df ${command} `));
+  throw Object.assign(new Error(`usage: ${line.replace(/\s{2,}.*$/, '')}`), {code: 'BAD_REQUEST'});
+};
+
 export const run = async (argv, engine = createEngine()) => {
+  requireFileArgument(argv);
   const [command, a, b, ...rest] = argv;
   const author = process.stdin.isTTY ? 'human' : 'agent'; // a piped shell is most likely an agent
   const commands = {
@@ -138,7 +152,7 @@ export const run = async (argv, engine = createEngine()) => {
     revisions: () => engine.listRevisions(a),
     create: () => engine.createProject({name: a, brief: json(b)}),
     rename: () => engine.renameProject(a, b),
-    duplicate: () => engine.duplicateProject(a),
+    duplicate: () => engine.duplicateProject(a, b),
     archive: () => engine.archiveProject(a),
     import: () => engine.importAsset(a, b, {rights: json(rest[0])}),
     propose: () => engine.proposeEdit(a, opsFrom(b)),
@@ -147,7 +161,7 @@ export const run = async (argv, engine = createEngine()) => {
     approve: () => {
       person('approval');
       const {revision, hash} = engine.getProject(a);
-      if (!engine.listJobs(a).some((j) => j.state === 'done' && j.quality === b && j.hash === hash)) throw Object.assign(new Error(`render a ${b} of this revision and watch it first`), {code: 'NOTHING_TO_APPROVE'});
+      if (!engine.listJobs(a).some((j) => j.state === 'done' && j.quality === (b === 'publish' ? 'final' : b) && j.hash === hash)) throw Object.assign(new Error(`render a ${b === 'publish' ? 'final' : b} of this revision and watch it first`), {code: 'NOTHING_TO_APPROVE'});
       return engine.approve(a, {revision, kind: b, by: rest.join(' ')});
     },
     render: () => engine.requestRender(a, {quality: b, formats: rest.length ? rest : undefined}),
@@ -276,7 +290,7 @@ export const run = async (argv, engine = createEngine()) => {
   return commands[command]();
 };
 
-if (process.argv[1]?.endsWith('cli.mjs')) {
+if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   try {
     const result = await run(process.argv.slice(2));
     console.log(typeof result === 'string' ? result : JSON.stringify(result ?? {ok: true}, null, 2));

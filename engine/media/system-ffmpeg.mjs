@@ -6,11 +6,14 @@ import {detectFilters} from '../audio/ffmpeg-mix.mjs';
 import {EngineError} from '../schema.mjs';
 
 const runBinary = (bin, args, {signal, timeoutMs = 1_800_000} = {}) => new Promise((resolve, reject) => {
-  const child = spawn(bin, args, {stdio: ['ignore', 'pipe', 'pipe'], signal, timeout: timeoutMs});
+  const child = spawn(bin, args, {stdio: ['ignore', 'pipe', 'pipe'], signal});
+  // Timed here: spawn's own timer is not cleared when the program fails to start, and would hold the process open.
+  const timer = setTimeout(() => child.kill(), timeoutMs);
+  child.on('error', () => clearTimeout(timer)).on('close', () => clearTimeout(timer));
   let stdout = '', log = '';
   child.stdout.on('data', (d) => { if (stdout.length < 1_000_000) stdout += d; });
   child.stderr.on('data', (d) => { log = (log + d).slice(-500); });
-  child.on('error', reject);
+  child.on('error', (error) => reject(signal?.aborted ? error : new EngineError('TOOL_FAILED', `ffmpeg could not be started (${error.code})`)));
   child.on('close', (code) => (code === 0 ? resolve({stdout}) : reject(new EngineError('TOOL_FAILED', `ffmpeg stopped: ${log.trim() || code}`))));
 });
 

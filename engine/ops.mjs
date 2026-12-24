@@ -2,6 +2,7 @@
 // applied, and a person, an agent and an application edit in exactly the same way. Source files are never touched.
 import {cutNarration, freshenTake, splitNarration, trimNarration} from './narration-edit.mjs';
 import {isRamped, shiftRamp, sourceSeconds} from './ramp.mjs';
+import {sliceActions, sliceCamera, stretchTimes, trimMotion} from './retime.mjs';
 import {assertValid, EngineError, FORMATS} from './schema.mjs';
 import {STYLED_LAYER_TYPES} from './style.mjs';
 import {sourceRange} from './timing.mjs';
@@ -67,6 +68,7 @@ const sliceLayers = (layers, sceneSeconds, lo, hi) => (layers ?? []).flatMap((la
   if (from > start) {
     if (layer.type === 'video' && layer.freezeAt === undefined) out.in = round((layer.in ?? 0) + sourceSeconds(layer, from - start));
     if (layer.ramp) out.ramp = shiftRamp(layer.ramp, from - start);
+    trimMotion(out, from - start);
     if (layer.zoom) out.zoom = layer.zoom.map((k) => ({...k, t: round(k.t - (from - start))}));
     delete out.enter;
     delete out.fadeIn;
@@ -82,6 +84,12 @@ const sliceLayers = (layers, sceneSeconds, lo, hi) => (layers ?? []).flatMap((la
 const sliceMouth = (scene, lo, hi) => {
   if (!scene.mouthCues) return;
   scene.mouthCues = scene.mouthCues.map((c) => ({...c, start: round(Math.max(c.start, lo) - lo), end: round(Math.min(c.end, hi) - lo)})).filter((c) => c.end > c.start);
+};
+
+/** Retimes a scene's actions and camera for the stretch from `lo` to `hi` of its `whole` seconds. */
+const sliceDirection = (scene, lo, hi, whole) => {
+  if (scene.actions) scene.actions = sliceActions(scene.actions, lo, hi, whole);
+  if (scene.camera) scene.camera = sliceCamera(scene.camera, lo);
 };
 
 /** A legacy layer's timing counts lines from the start of its scene, so its scene keeps its start. */
@@ -103,6 +111,8 @@ const split = (doc, sceneId, at, newId) => {
   const lines = splitNarration(scene.narration, whole, at, {newId: (id) => `${id}-${second.id}`.slice(0, 64), assets: doc.assets, transcripts: doc.transcripts});
   sliceMouth(second, at, whole);
   sliceMouth(scene, 0, at);
+  sliceDirection(second, at, whole, whole);
+  sliceDirection(scene, 0, at, whole);
   scene.narration = lines.first;
   second.narration = lines.second;
   doc.timeline.scenes.splice(index + 1, 0, second);
@@ -123,6 +133,7 @@ const speedRamp = (doc, {sceneId, from = 1, to, steps}) => {
   if (steps === undefined) {
     // The speed averages (from + to) / 2 over the ease, so this length plays exactly the source the scene played.
     const whole = scene.duration, duration = round((whole * base * 2) / (from + to));
+    stretchTimes(scene, duration / whole);
     for (const layer of scene.layers ?? []) {
       for (const key of ['at', 'duration']) if (layer[key] !== undefined) layer[key] = round(layer[key] * (duration / whole));
       if (layer.type !== 'video') continue;
@@ -145,6 +156,7 @@ const speedRamp = (doc, {sceneId, from = 1, to, steps}) => {
     const speed = round(from + ((to - from) * i) / (steps - 1));
     const stretch = base / speed;
     part.duration = round(part.duration * stretch);
+    stretchTimes(part, stretch);
     for (const layer of part.layers ?? []) {
       if (layer.type === 'video') layer.speed = speed;
       for (const key of ['at', 'duration']) if (layer[key] !== undefined) layer[key] = round(layer[key] * stretch);
@@ -161,6 +173,7 @@ const trim = (doc, {sceneId, from = 0, to, allowRemoval = false}) => {
   if (from > 0) keepsStart(scene);
   scene.narration = trimNarration(scene.narration, whole, from, end, {allowRemoval: allowRemoval === true, assets: doc.assets, transcripts: doc.transcripts}).lines;
   sliceMouth(scene, from, end);
+  sliceDirection(scene, from, end, whole);
   scene.layers = sliceLayers(scene.layers, whole, from, end);
   scene.duration = round(end - from);
 };
@@ -195,6 +208,9 @@ const cutRanges = (doc, {sceneId, layerId, ranges}) => {
       delete piece.transitionIn;
     }
     piece.duration = duration;
+    // Actions and the camera follow the picture they were placed over.
+    const lo = round((layer.at ?? 0) + (a - from) / speed);
+    sliceDirection(piece, lo, lo + duration, scene.duration);
     piece.layers = piece.layers.map((l) => {
       const out = {...l, ...(i ? {id: `${l.id}-c${i}`.slice(0, 64)} : {})};
       if (l.id === layerId) { out.in = round(a); out.at = 0; delete out.duration; return out; }
@@ -245,7 +261,11 @@ export const OPERATIONS = {
   },
   updateScene: (doc, {sceneId, changes}) => {
     if (changes?.layers || changes?.narration) fail('change layers and narration with their own operations');
-    patch(sceneAt(doc, sceneId).scene, changes);
+    const {scene} = sceneAt(doc, sceneId);
+    const before = scene.duration;
+    patch(scene, changes);
+    // A shorter scene loses the actions that would start after its end, as trimming it does.
+    if (scene.duration < before && !changes?.actions && scene.actions) scene.actions = sliceActions(scene.actions, 0, scene.duration, before);
   },
   splitScene: (doc, {sceneId, at, newId}) => split(doc, sceneId, at, newId),
   trimScene: trim,

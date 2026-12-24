@@ -14,7 +14,7 @@ import {writeJson} from '../store.mjs';
 import {isInside} from '../limits.mjs';
 import {TAG} from '../owner.mjs';
 import {recordUsage} from '../usage.mjs';
-import {acquire} from '../render/lock.mjs';
+import {acquire, acquireSync} from '../render/lock.mjs';
 import {close, hold, ledgerDirFromEnv, limitsFromEnv, MEDIA_CONSENT, openLedger, requireConsent, spend} from './budget.mjs';
 import {save} from './files.mjs';
 import {GENERATOR_KINDS, generatorFromEnv} from './generators.mjs';
@@ -142,7 +142,11 @@ export const createMediaService = ({env = process.env, dir, billing, fetch, asse
   });
 
   const jobs = () => read(jobsFile, {jobs: {}}).jobs;
-  const saveJob = (job) => writeJson(jobsFile, {jobs: {...jobs(), [job.id]: job}});
+  // All jobs share one file, so two processes saving different jobs take turns or one record would be lost.
+  const saveJob = (job) => {
+    const release = acquireSync(dir, 'jobs');
+    try { writeJson(jobsFile, {jobs: {...jobs(), [job.id]: job}}); } finally { release(); }
+  };
   const publicJob = ({remoteId, held, ...job}) => job;
 
   return {

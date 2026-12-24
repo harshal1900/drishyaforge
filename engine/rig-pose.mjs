@@ -23,7 +23,7 @@ export const blinkAt = (t, seed) => ((t + (seed % 997) / 997 * 4) % (3.4 + (seed
 export const breathAt = (t, seed) => Math.sin((t + (seed % 101) / 17) * Math.PI * 2 / 3.8);
 
 /** Seconds each action takes when it does not say. */
-const DURATIONS = {enter: 1.2, exit: 1.2, walk: 1.5, sit: 0.8, stand: 0.8, reach: 0.6, point: 0.5, gesture: 1.2, headTurn: 0.4, eyeDirection: 0.2, expression: 0.3, hold: 0.3, place: 0.5, give: 0.8, type: 2, touch: 0.8, look: 1.5, anchor: 0.5};
+export const DURATIONS = {enter: 1.2, exit: 1.2, walk: 1.5, sit: 0.8, stand: 0.8, reach: 0.6, point: 0.5, gesture: 1.2, headTurn: 0.4, eyeDirection: 0.2, expression: 0.3, hold: 0.3, place: 0.5, give: 0.8, type: 2, touch: 0.8, look: 1.5, anchor: 0.5};
 /** How long a reach or point takes to go out and come back; it stays out until `duration` ends. */
 const BLEND = 0.35;
 
