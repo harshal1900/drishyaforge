@@ -4,6 +4,7 @@
 
 Written 2026-12-23. Parts have pure or mocked unit tests; no real video has been rendered ([status](docs/STATUS.md)):
 
+- An installed package keeps the voice model and the render browser outside itself, so upgrading keeps them; hosted response filtering covers every form of `writeHead` and no longer leaves a failed answer open.
 - Storage quotas are reservations shared by every process of a tenant, and stop writes that outgrow them; engines serving remote clients are limited by default. Killed renders and derivations are cleaned up (`df recover`). Refused files can be inspected, purged and, by the local owner after a fresh scan, released; hosted access needs a named quarantine administrator.
 - Package bins (`drishyaforge`, `drishyaforge-api`, `drishyaforge-mcp`), a file allowlist and a REST client (`drishyaforge/client`).
 - Manual acceptance workflow moved where GitHub can start it, with scenario and format inputs; heavy steps are opt-in. Colab and Kaggle notebooks check the Node version and keep every render behind a flag.

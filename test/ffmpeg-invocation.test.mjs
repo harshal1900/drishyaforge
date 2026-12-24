@@ -25,7 +25,8 @@ test('the doctor finds the bundled FFmpeg and reads its abilities', {skip, timeo
   assert.equal(found('FFmpeg (bundled)')?.state, 'ok');
   assert.match(found('FFmpeg (bundled)').detail, /^ffmpeg version /);
   assert.equal(found('FFmpeg encoders')?.state, 'ok');
-  assert.doesNotMatch(found('FFmpeg filters').detail, /amix|loudnorm/);
+  // What is listed differs by system: either all are named as offered, or the missing ones, never the basic two.
+  assert.doesNotMatch(found('FFmpeg filters').detail, /not offered by this build:.*(amix|loudnorm)/);
 });
 
 test("the renderer's FFmpeg and ffprobe runners call those programs", {skip, timeout: 120_000}, async () => {

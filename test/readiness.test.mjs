@@ -56,6 +56,9 @@ test('it reports FFmpeg abilities, old voice libraries and configured services w
   assert.equal(found(result, 'FFmpeg encoders').state, 'ok');
   assert.equal(found(result, 'voice add-on advisories').state, 'missing');
   assert.match(found(result, 'voice add-on advisories').detail, /sharp 0\.34\.5/);
+  assert.match(found(result, 'voice services').detail, /kokoro/);
+  const without = await readiness({repo: install(t), env: env(), freeBytes: 9e9});
+  assert.doesNotMatch(found(without, 'voice services').detail, /kokoro/);
   assert.equal(found(result, 'local transcription').state, 'ok');
   assert.match(found(result, 'paid and remote use').detail, /nothing is sent/);
   assert.equal(result.ready, false);

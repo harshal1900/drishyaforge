@@ -202,6 +202,37 @@ test('what an extension or webhook writes itself is filtered for a customer, and
   assert.ok((await call('operator', 'GET', '/api/x/csv')).text.includes(SECRET));
 });
 
+test('every way of writing headers is filtered, and a broken answer ends instead of waiting', async (t) => {
+  t.mock.method(console, 'error', () => {});
+  const csv = `provider,cost\nx,${SECRET}\n`;
+  const ways = {
+    flat: (res) => { res.writeHead(200, ['Content-Type', 'text/csv']); res.end(csv); },
+    pairs: (res) => { res.writeHead(200, 'OK', [['Content-Type', 'text/csv']]); res.end(csv); },
+    noReason: (res) => { res.writeHead(200, null, {'Content-Type': 'text/csv'}); res.end(csv); },
+    badHeader: (res) => { res.setHeader('ETag', undefined); res.end('a'); },
+    badStatus: (res) => { res.statusCode = 7; res.end('a'); },
+    failedSource: (res) => { res.setHeader('Content-Type', 'text/plain'); return pipeline(Readable.from((async function* () { yield 'a'; throw new Error('gone'); })()), res).catch(() => {}); },
+    twice: (res) => { res.setHeader('Content-Type', 'text/plain'); res.end('first'); res.end('second'); res.write('third'); },
+    more: (res) => { res.appendHeader('Set-Cookie', 'a=1'); res.appendHeader('Set-Cookie', 'b=2'); res.flushHeaders(); res.end(); },
+  };
+  const {call} = await hostedServer(t, {extension: ({res, url}) => ways[url.pathname.split('/').at(-1)](res)});
+  for (const name of ['flat', 'pairs', 'noReason', 'badStatus']) {
+    const found = await call('customer', 'GET', `/api/x/${name}`);
+    assert.equal(found.status, 500, name);
+    assert.ok(!found.text.includes(SECRET), name);
+  }
+  // Refused where the real response refuses it, so the server answers with its own error.
+  assert.equal((await call('customer', 'GET', '/api/x/badHeader')).status, 500);
+  await assert.rejects(call('customer', 'GET', '/api/x/failedSource'));
+  assert.equal((await call('customer', 'GET', '/api/x/twice')).text, 'first');
+  assert.deepEqual((await call('customer', 'GET', '/api/x/more')).headers['set-cookie'], ['a=1', 'b=2']);
+});
+
+test('a customer still sees their own credit consumption', async (t) => {
+  const {call} = await hostedServer(t);
+  assert.equal(JSON.parse((await call('customer', 'GET', '/api/v1/credits')).text).used, 1);
+});
+
 test('local mode is unchanged: an extension writes what it likes', async (t) => {
   const config = await configure({DF_PORT: '0'});
   const port = await listen(t, createApiServer(config, {engine: {}, extension: ({res}) => writes.csv(res)}));

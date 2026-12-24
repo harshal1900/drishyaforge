@@ -9,8 +9,8 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
-// The real path: on macOS the temporary folder is reached through a link. The space catches unquoted paths.
-const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'df install ')));
+// The real path: on macOS the temporary folder is reached through a link, and on Windows by a short 8.3 name. The space catches unquoted paths.
+const dir = realpathSync.native(mkdtempSync(path.join(tmpdir(), 'df install ')));
 const project = path.join(dir, 'project');
 const env = {...process.env};
 for (const key of Object.keys(env)) if (key.startsWith('DRISHYAFORGE_')) delete env[key];
@@ -118,5 +118,6 @@ await bundleCompositions({publicDir: ${JSON.stringify(path.join(project, 'episod
   assert.ok(existsSync(path.join(dir, 'bundle', 'index.html')));
   console.log('the installed package works');
 } finally {
-  rmSync(dir, {recursive: true, force: true, maxRetries: 3});
+  // Windows lets go of a stopped program's files a moment late.
+  rmSync(dir, {recursive: true, force: true, maxRetries: 10, retryDelay: 200});
 }

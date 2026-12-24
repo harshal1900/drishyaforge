@@ -1,6 +1,7 @@
 // What an embedding application writes to a response itself is filtered like everything else, by default. JSON loses
 // provider costs and usage, text loses amounts, pictures, sound, video and fonts pass through, and anything else is
 // not sent. The handler gets this stand-in instead of the real response, so there is no unfiltered way out of it.
+import {validateHeaderName, validateHeaderValue} from 'node:http';
 import {Writable} from 'node:stream';
 import {redactCosts, redactText} from '../engine/costs.mjs';
 
@@ -60,24 +61,36 @@ export const guardResponse = (res) => {
     final(done) {
       if (refused) return done();
       if (mode === 'pass') { res.end(); return done(); }
-      if (!size) {
-        // Nothing was written: a redirect, a HEAD answer or an empty one. A length of filtered text is not repeated.
-        if (!MEDIA.test(type())) headers.delete('content-length');
-        sendHead(this.statusCode);
-        res.end();
-        return done();
-      }
-      let body;
-      try { body = filtered(Buffer.concat(chunks)); } catch (error) { refuse(error.message); return done(); }
-      headers.set('content-length', Buffer.byteLength(body));
-      sendHead(this.statusCode);
-      res.end(body);
+      // A status or header the real response will not take must not leave the caller waiting.
+      try { finish(); } catch (error) { if (res.headersSent) res.destroy(); else refuse(error.message); }
       return done();
     },
   });
+  const finish = () => {
+    if (!size) {
+      // Nothing was written: a redirect, a HEAD answer or an empty one. A length of filtered text is not repeated.
+      if (!MEDIA.test(type())) headers.delete('content-length');
+      sendHead(guard.statusCode);
+      res.end();
+      return;
+    }
+    const body = filtered(Buffer.concat(chunks));
+    headers.set('content-length', Buffer.byteLength(body));
+    sendHead(guard.statusCode);
+    res.end(body);
+  };
   guard.statusCode = 200;
   guard.started = false;
-  guard.setHeader = (name, value) => { headers.set(String(name).toLowerCase(), value); return guard; };
+  // Refused at the call, as the real response does.
+  guard.setHeader = (name, value) => { validateHeaderName(name); validateHeaderValue(name, value); headers.set(String(name).toLowerCase(), value); return guard; };
+  guard.appendHeader = (name, value) => {
+    const before = guard.getHeader(name);
+    return guard.setHeader(name, before === undefined ? value : [before, value].flat());
+  };
+  guard.setHeaders = (given) => { for (const [name, value] of given) guard.setHeader(name, value); return guard; };
+  guard.getHeaderNames = () => [...headers.keys()];
+  // Nothing leaves before the whole answer has been read, so this only counts as having answered.
+  guard.flushHeaders = () => { guard.started = true; };
   guard.getHeader = (name) => headers.get(String(name).toLowerCase());
   guard.hasHeader = (name) => headers.has(String(name).toLowerCase());
   guard.removeHeader = (name) => { headers.delete(String(name).toLowerCase()); };
@@ -85,15 +98,31 @@ export const guardResponse = (res) => {
   guard.writeHead = (status, reason, given) => {
     guard.statusCode = status;
     guard.started = true;
-    for (const [name, value] of Object.entries((typeof reason === 'object' ? reason : given) ?? {})) guard.setHeader(name, value);
+    // The forms Node takes: an object, a flat [name, value, …] list or a list of pairs, with or without a reason.
+    const found = (typeof reason === 'string' ? given : given ?? reason) ?? {};
+    if (!Array.isArray(found)) for (const [name, value] of Object.entries(found)) guard.setHeader(name, value);
+    else {
+      const list = found.flat();
+      for (let i = 0; i < list.length; i += 2) guard.removeHeader(list[i]);
+      for (let i = 0; i < list.length; i += 2) guard.appendHeader(list[i], list[i + 1]);
+    }
     return guard;
   };
   for (const name of ['write', 'end']) {
     const own = guard[name].bind(guard);
-    guard[name] = (...args) => { guard.started = true; return own(...args); };
+    guard[name] = (...args) => {
+      guard.started = true;
+      // A second end() leaves a real response whole; here it would destroy the answer still being written.
+      if (!guard.writableEnded) return own(...args);
+      const done = args.at(-1);
+      if (typeof done === 'function') process.nextTick(done, new Error('write after end'));
+      return name === 'write' ? false : guard;
+    };
   }
   Object.defineProperty(guard, 'headersSent', {get: () => guard.started});
   guard.on('error', () => {});
+  // A source that failed, or an application that gave up, ends the connection instead of leaving it open.
+  guard.once('close', () => { if (!guard.writableEnded && !res.writableEnded) res.destroy(); });
   res.once('close', () => { if (!guard.writableFinished) guard.destroy(); });
   return guard;
 };

@@ -5,7 +5,8 @@ import {readdirSync, readFileSync} from 'node:fs';
 import path from 'node:path';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
-import {planSetup} from '../scripts/lib/setup-plan.mjs';
+import {commandFolder, planSetup} from '../scripts/lib/setup-plan.mjs';
+import {voiceModelDir} from '../scripts/lib/workspace.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const imports = (file) => [...readFileSync(file, 'utf8').matchAll(/^(?:import|export)\b[^;]*?from\s*'(\.[^']*)'|^import\s*'(\.[^']*)'/gm)]
@@ -26,4 +27,15 @@ test('no module imports TypeScript statically, directly or through another', () 
 test('an installed package sets up its add-ons without reinstalling itself', () => {
   const commands = planSetup(['--mcp'], {installed: true, remotionCli: '/x y/remotion-cli.js'});
   assert.deepEqual(commands, ['npm ci --prefix tts', 'npm ci --ignore-scripts --prefix mcp', 'node "/x y/remotion-cli.js" browser ensure']);
+});
+
+test('an installed package keeps the browser and the voice model outside itself', () => {
+  const places = {installed: true, root: '/p/node_modules/drishyaforge', project: '/p'};
+  assert.equal(commandFolder('node "/x/remotion-cli.js" browser ensure', places), '/p');
+  assert.equal(commandFolder('npm ci --prefix tts', places), places.root);
+  assert.equal(commandFolder('npx remotion browser ensure', {...places, installed: false}), places.root);
+  const env = {DRISHYAFORGE_WORKSPACE: path.resolve(root, '..', 'df-work')};
+  assert.equal(voiceModelDir(env, {isInstalled: true}), path.join(env.DRISHYAFORGE_WORKSPACE, 'models'));
+  assert.equal(voiceModelDir({}, {isInstalled: false, engine: root}), path.join(root, 'tts', 'models'));
+  assert.equal(voiceModelDir({DRISHYAFORGE_MODELS: 'kept'}), path.resolve('kept'));
 });
