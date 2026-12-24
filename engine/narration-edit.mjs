@@ -31,9 +31,10 @@ export const playedWords = (transcript, line) => (transcript?.segments ?? []).fl
  * Where the recording of a laid-out line can be cut. `points` are scene times of the word gaps; `at(t)` gives
  * {head, tail, headText, tailText} for a cut at scene time `t`, or null when no measured word boundary is there.
  */
-const recordingCuts = ({line, start, seconds}, transcripts) => {
+const recordingCuts = ({line, start, seconds, measured}, transcripts) => {
   const from = line.in ?? 0, to = line.out ?? round(from + seconds);
-  const heard = line.assetId ? playedWords(transcripts?.[line.assetId], line) : [];
+  // Without the recording's length, the second part would end at a length guessed from the text.
+  const heard = line.assetId && measured !== false ? playedWords(transcripts?.[line.assetId], line) : [];
   const units = textUnits(line.text, {words: true});
   const timed = heard.length ? alignWords(line.text, heard).words : [];
   const words = [];

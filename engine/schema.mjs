@@ -317,6 +317,8 @@ export const validateDocument = (doc) => {
         optionalNum(n.in, `${p}.in`, 0, 86400);
         optionalNum(n.out, `${p}.out`, 0, 86400);
         need(n.out === undefined || n.out > (n.in ?? 0), `${p}.out`, 'must be after in');
+        // A longer length would play past the cut, into the words of the next part.
+        need(n.out === undefined || !(n.seconds > n.out - (n.in ?? 0) + 0.002), `${p}.seconds`, 'must not be longer than the part from in to out');
         need(!!n.assetId && Number.isFinite(n.seconds) && n.seconds > 0, `${p}.seconds`, 'a line that plays part of a recording needs its assetId and seconds');
       }
     }

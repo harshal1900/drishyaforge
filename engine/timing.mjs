@@ -100,7 +100,7 @@ export const captionCues = (doc) => {
   }
   const speakers = new Map(doc.brief?.captions?.speakerNames ? (doc.cast ?? []).map((c) => [c.id, c]) : []);
   /** Who to name in front of a narration cue, when captions ask for names. */
-  const named = (member) => (member?.name ? {speaker: member.name, ...(member.captionColor ? {speakerColor: member.captionColor} : {})} : {});
+  const named = (member) => (member?.name ? {speaker: [...member.name.replace(/\s+/g, ' ').trim()].slice(0, 60).join(''), ...(member.captionColor ? {speakerColor: member.captionColor} : {})} : {});
   for (const {scene, start, end} of sceneTimes(doc)) {
     const lines = scene.narration ?? [];
     let next = start;
@@ -124,7 +124,8 @@ const stamp = (t, separator) => {
 };
 
 /** A cue as written in a text file, with its speaker's name when it carries one. */
-const written = (c) => (c.speaker ? `${c.speaker}: ${c.text}` : c.text);
+// A blank line ends a cue and "-->" starts its timing line, so neither may come from a name or a line of text.
+const written = (c) => (c.speaker ? `${c.speaker}: ${c.text}` : c.text).split(/[\r\n]+/).filter((line) => line.trim()).join('\n').replaceAll('-->', '->');
 export const toSrt = (cues) => cues.map((c, i) => `${i + 1}\n${stamp(c.start, ',')} --> ${stamp(c.end, ',')}\n${written(c)}\n`).join('\n');
 export const toVtt = (cues) => `WEBVTT\n\n${cues.map((c) => `${stamp(c.start, '.')} --> ${stamp(c.end, '.')}\n${written(c)}\n`).join('\n')}`;
 export const toTranscriptText = (cues) => cues.map(written).join('\n') + '\n';
