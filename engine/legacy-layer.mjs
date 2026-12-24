@@ -1,10 +1,15 @@
 // The `legacy` layer: one scene of a legacy episode, drawn by the legacy React templates (src/templates, src/story)
 // inside the timeline. This holds what both sides need to know about it: where its pictures are named, what a valid
 // one looks like and how its stored line timing follows the narration. No files or React here.
-import {sceneTypes} from '../src/registry.ts';
-import {expressions, poses} from '../src/studio/dialogue.ts';
 import {isColor} from './style.mjs';
 
+// Copies of the names in src/registry.ts and src/studio/dialogue.ts: Node cannot load TypeScript from an installed
+// package, so the engine keeps its own. test/legacy.test.mjs fails when they drift apart.
+export const LEGACY_TEMPLATES = ['story', 'hook', 'exchange', 'compare', 'code', 'architecture', 'appdemo', 'recording', 'finale', 'closing', 'dialogue'];
+export const EXPRESSIONS = ['neutral', 'happy', 'sad', 'surprised', 'worried'];
+export const POSES = ['rest', 'wave', 'point', 'think', 'cheer'];
+/** The shapes a template fits: every one for dialogue, the wide ones for the rest. */
+export const templateFormats = (template) => (template === 'dialogue' ? ['landscape', 'portrait', 'vertical', 'square'] : ['landscape', 'portrait']);
 export const ASSET_REF = 'asset:';
 export const STORY_VIEWS = ['app', 'media', 'code', 'map', 'compare', 'tree', 'headline', 'transform', 'video'];
 const BACKGROUNDS = ['garden', 'night', 'room', 'plain'];
@@ -45,9 +50,8 @@ export const legacyProblems = (layer, formats, assets) => {
   if (!need(isObject(spec) && isObject(spec.props), 'needs {template, props, takes}')) return problems;
   need(!layer.at, 'starts with its scene');
   need(!layer.box && !layer.crop && !layer.formats, 'fills the frame, so it takes no box, crop or per-shape placement');
-  const known = sceneTypes[spec.template];
-  if (!need(Object.hasOwn(sceneTypes, spec.template) && known, `template must be one of: ${Object.keys(sceneTypes).join(', ')}`)) return problems;
-  for (const f of list(formats)) need(known.formats.includes(f), `template "${spec.template}" does not support the ${f} shape`);
+  if (!need(LEGACY_TEMPLATES.includes(spec.template), `template must be one of: ${LEGACY_TEMPLATES.join(', ')}`)) return problems;
+  for (const f of list(formats)) need(templateFormats(spec.template).includes(f), `template "${spec.template}" does not support the ${f} shape`);
   need(JSON.stringify(spec).length <= 200000, 'is too large');
   for (const slot of pictureSlots(spec.template, spec.props)) {
     // Only an imported asset may be drawn: a path or address here would be fetched by the renderer.
@@ -64,7 +68,7 @@ export const legacyProblems = (layer, formats, assets) => {
     for (const c of Object.values(cast)) need(['kid', 'robot'].includes(c?.body) && ['main', 'accent', 'skin', 'hair'].every((k) => isColor(c.colors?.[k])), 'each figure needs a body (kid or robot) and colours');
     const order = list(spec.props.order ?? Object.keys(cast));
     need(order.length >= 1 && order.length <= 3 && order.every((id) => Object.hasOwn(cast, id)), 'order lists 1 to 3 figures of the cast');
-    need(list(spec.dialogue).length && spec.dialogue.every((l) => order.includes(l?.who) && (!l.expression || expressions.includes(l.expression)) && (!l.pose || poses.includes(l.pose))), 'dialogue lines need a figure on stage and known expressions and poses');
+    need(list(spec.dialogue).length && spec.dialogue.every((l) => order.includes(l?.who) && (!l.expression || EXPRESSIONS.includes(l.expression)) && (!l.pose || POSES.includes(l.pose))), 'dialogue lines need a figure on stage and known expressions and poses');
   }
   return problems;
 };

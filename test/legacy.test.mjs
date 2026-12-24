@@ -244,3 +244,13 @@ test('a recording keeps its clip, and a scene with a missing picture falls back 
   assert.ok(made.unmapped.some((m) => /scene "b".*plain layers/.test(m)));
   await assert.rejects(engine.importEpisode(folder, {look: 'other'}), {code: 'BAD_REQUEST'});
 });
+
+test('the engine\'s copies of the legacy template, expression and pose names match the TypeScript source', async () => {
+  const layer = await import('../engine/legacy-layer.mjs');
+  const {sceneTypes} = await import('../src/registry.ts');
+  const dialogue = await import('../src/studio/dialogue.ts');
+  assert.deepEqual(layer.LEGACY_TEMPLATES, Object.keys(sceneTypes));
+  for (const [name, {formats}] of Object.entries(sceneTypes)) assert.deepEqual(layer.templateFormats(name), formats, name);
+  assert.deepEqual(layer.EXPRESSIONS, [...dialogue.expressions]);
+  assert.deepEqual(layer.POSES, [...dialogue.poses]);
+});
