@@ -9,7 +9,7 @@ import {mockProvider, ProviderError} from '../engine/brain/providers.mjs';
 import {fileState, spentToday} from '../engine/brain/state.mjs';
 import {createJob, readJob, resumeJob, updateJob} from '../engine/jobs.mjs';
 import {limitsFromEnv, openLedger, spend} from '../engine/providers/budget.mjs';
-import {projectMedia} from '../engine/providers/index.mjs';
+import {createMediaService, projectMedia} from '../engine/providers/index.mjs';
 import {createSpeaker} from '../engine/providers/speak.mjs';
 import {connectReview} from '../engine/review-service.mjs';
 import {emptyDocument, EngineError} from '../engine/schema.mjs';
@@ -116,4 +116,12 @@ test('planning is held against the project cap, retries included, across restart
   assert.equal(await ask(), 0); // nor does a new process: the failed call is still counted
   const [entry] = openLedger(ledgerDir).entries();
   assert.deepEqual([entry.pool, entry.project, openLedger(ledgerDir).spent()], ['model', 'p1', 0]);
+});
+
+test('the media service keeps the same record as renders when the record\'s folder is set', (t) => {
+  const ledgerDir = temp(t), own = temp(t), env = {DRISHYAFORGE_MEDIA_LEDGER_DIR: ledgerDir};
+  openLedger(ledgerDir).reserve({provider: 'p', kind: 'voice', usd: 0.25}, {maxRequestUsd: 1, budgetUsd: 1});
+  assert.equal(createMediaService({env}).status().spentUsd, 0.25);
+  // A folder named by the caller, one per hosted customer, is kept apart.
+  assert.equal(createMediaService({env, dir: own}).status().spentUsd, 0);
 });

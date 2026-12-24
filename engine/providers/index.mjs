@@ -12,7 +12,7 @@ import {EngineError} from '../schema.mjs';
 import {writeJson} from '../store.mjs';
 import {isInside} from '../limits.mjs';
 import {recordUsage} from '../usage.mjs';
-import {close, hold, limitsFromEnv, MEDIA_CONSENT, openLedger, requireConsent, spend} from './budget.mjs';
+import {close, hold, ledgerDirFromEnv, limitsFromEnv, MEDIA_CONSENT, openLedger, requireConsent, spend} from './budget.mjs';
 import {save} from './files.mjs';
 import {GENERATOR_KINDS, generatorFromEnv} from './generators.mjs';
 import {generatedRights, termsFrom} from './rights.mjs';
@@ -43,10 +43,14 @@ const read = (file, fallback) => (existsSync(file) ? JSON.parse(readFileSync(fil
  * `dir` holds the spending record, search results and pending jobs; a hosted service passes one per customer,
  * together with a `billing` hook bound to that customer (see budget.mjs). `deps` are for tests.
  */
-export const createMediaService = ({env = process.env, dir = ws('providers'), billing, fetch, assetFetch, lookup, sleep, now = () => new Date().toISOString()} = {}) => {
+export const createMediaService = ({env = process.env, dir, billing, fetch, assetFetch, lookup, sleep, now = () => new Date().toISOString()} = {}) => {
+  // One spending record with renders, reviews and planning, or a cap over all of them would be counted in two
+  // halves. A caller that names a folder (one per hosted customer) keeps its record there.
+  const ledgerDir = dir ?? ledgerDirFromEnv(env);
+  dir ??= ws('providers');
   const limits = limitsFromEnv(env);
   const deps = {fetch, sleep, timeoutMs: limits.timeoutMs};
-  const account = () => ({ledger: openLedger(dir, {now}), limits, billing, env});
+  const account = () => ({ledger: openLedger(ledgerDir, {now}), limits, billing, env});
   const staging = path.join(dir, 'staging');
   const searchFile = path.join(dir, 'search.json');
   const jobsFile = path.join(dir, 'jobs.json');
@@ -78,7 +82,7 @@ export const createMediaService = ({env = process.env, dir = ws('providers'), bi
     if (kind === 'voice') {
       const chain = voice(provider);
       const line = {text: prompt, voice: name, delivery, speed};
-      const {provider: first, usd} = createSpeaker({env, chain, cacheDir: path.join(dir, 'voice'), ledgerDir: dir}).estimate(line);
+      const {provider: first, usd} = createSpeaker({env, chain, cacheDir: path.join(dir, 'voice'), ledgerDir}).estimate(line);
       // Only the estimated service is used here: a fallback could charge more than the amount accepted.
       const only = chain.filter((p) => p.id === first);
       return {kind, provider: first, model: only[0]?.model, line, chain: only, usd: usd ?? NaN, remote: only.some((p) => p.remote)};
@@ -113,13 +117,13 @@ export const createMediaService = ({env = process.env, dir = ws('providers'), bi
 
   return {
     // For estimates of a render's narration: a render has its own cache, so takes made here do not lower its price.
-    speaker: () => createSpeaker({env, billing, fetch, sleep, ledgerDir: dir, now}),
+    speaker: () => createSpeaker({env, billing, fetch, sleep, ledgerDir, now}),
 
     status() {
       const price = (adapter, params) => { const usd = adapter.cost(params); return Number.isFinite(usd) ? usd : null; };
       return {
         consent: env.DRISHYAFORGE_MEDIA_CONSENT === MEDIA_CONSENT,
-        limits: {maxRequestUsd: limits.maxRequestUsd, budgetUsd: limits.budgetUsd, period: limits.period}, spentUsd: openLedger(dir, {now}).spent(limits.period),
+        limits: {maxRequestUsd: limits.maxRequestUsd, budgetUsd: limits.budgetUsd, period: limits.period}, spentUsd: openLedger(ledgerDir, {now}).spent(limits.period),
         screening: screeningFromEnv(env).report,
         stock: STOCK_IDS.map((id) => { const found = stockFromEnv(id, env, {}); return {id, configured: !!found, kinds: found?.kinds ?? [], paid: false}; }),
         voice: [...VOICE_IDS.map((id) => {
@@ -212,7 +216,7 @@ export const createMediaService = ({env = process.env, dir = ws('providers'), bi
       allowed(consent, 'your description', plan.remote);
       accept(plan, maxUsd);
       if (plan.kind === 'voice') {
-        const speaker = createSpeaker({env, chain: plan.chain, billing, fetch, sleep, signal, cacheDir: path.join(dir, 'voice'), ledgerDir: dir, now, scope: {project: projectId}});
+        const speaker = createSpeaker({env, chain: plan.chain, billing, fetch, sleep, signal, cacheDir: path.join(dir, 'voice'), ledgerDir, now, scope: {project: projectId}});
         const {take, warnings, error} = await speaker.speak(plan.line);
         if (!take) throw error ?? new EngineError('PROVIDER_FAILED', warnings.at(-1)?.message ?? 'no voice service could read this');
         const copy = save(staging, readFileSync(take.file), {prefix: 'ai-voice', extension: '.wav'});
