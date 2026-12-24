@@ -21,7 +21,7 @@ const ordered = (env, configured, enabled) => {
 };
 
 export const createSpeaker = (options = {}) => {
-  const {env = process.env, cacheDir, ledgerDir, chain, billing, fetch, sleep, signal, permit, scope, now = () => new Date().toISOString()} = options;
+  const {env = process.env, cacheDir, ledgerDir, chain, billing, fetch, sleep, signal, permit, scope, onFailedCharge, now = () => new Date().toISOString()} = options;
   const limits = limitsFromEnv(env);
   // Voices a person enabled in this process (engine/audio/voice.mjs) come after the configured services, unless
   // DRISHYAFORGE_VOICE_PROVIDERS names one, which then keeps its place in the order.
@@ -64,8 +64,13 @@ export const createSpeaker = (options = {}) => {
     if (provider.remote) requireConsent(env, 'the narration text');
     const {text, voice, delivery, speed, language} = take;
     const account = {ledger: openLedger(ledgerDir ?? ledgerDirFromEnv(env)), limits, billing, env};
-    const sound = await spend(account, {provider: provider.id, kind: 'voice', usd: provider.cost(text), ...scope},
-      () => provider.synthesize({text, voice, delivery, speed, language, signal}));
+    const usd = provider.cost(text);
+    const sound = await spend(account, {provider: provider.id, kind: 'voice', usd, ...scope},
+      () => provider.synthesize({text, voice, delivery, speed, language, signal}).catch((error) => {
+        // A request the service may have billed is part of the usage record even though no take came of it.
+        if (error.billable !== false) onFailedCharge?.({provider: provider.id, estimatedUsd: usd});
+        throw error;
+      }));
     const {file} = save(cacheDir, sound.data, {prefix: 'ai-voice', extension: '.wav'});
     const terms = TERMS[provider.id];
     const rights = generatedRights({provider: provider.id, model: provider.model, input: text, type: 'audio', terms: termsFrom(env[terms?.env]), termsUrl: terms?.url, now: now()});

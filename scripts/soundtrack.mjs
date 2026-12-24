@@ -11,7 +11,11 @@ const spec = readJson(specFile);
 const narration = readJson(path.join(publicDir(), 'episodes', spec.episode, spec.take, 'narration.json'));
 const {scenes, frames} = buildTimeline(spec, narration, config().output.fps, {...config().animation, ...spec.video?.pacing});
 const sound = `${video}.sound.wav`, joined = `${video}.partial.mp4`;
-mix(spec, scenes, frames, sound);
-remotion(['ffmpeg', '-v', 'error', '-y', '-i', video, '-i', sound, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '320k', '-movflags', '+faststart', joined]);
-renameSync(joined, video);
-rmSync(sound, {force: true});
+try {
+  mix(spec, scenes, frames, sound);
+  remotion(['ffmpeg', '-v', 'error', '-y', '-i', video, '-i', sound, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '320k', '-movflags', '+faststart', joined]);
+  renameSync(joined, video);
+} finally {
+  rmSync(sound, {force: true});
+  rmSync(joined, {force: true});
+}

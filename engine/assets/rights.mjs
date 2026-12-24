@@ -64,14 +64,18 @@ const earlier = (a, b) => (a === undefined ? b : b === undefined ? a : !(Date.pa
 
 /**
  * Two records of the same bytes as one that allows only what both allow. A record that says nothing is filled by one
- * that does; with `fill: false` only a record with restrictions replaces it, so nothing unrecorded becomes cleared.
+ * that does; with `fill: false` it stays unrecorded and only notes a restriction, so nothing becomes cleared.
  * Licences that cannot be ordered become custom terms naming both. Consent, limits and end dates are never dropped.
  */
 export const restrictRights = (known, other, {fill = true} = {}) => {
   if (!other) return known;
   const a = restrictions(known), b = restrictions(other);
   let base = known, rest = other;
-  if (b && !a) { if (fill || b.size) [base, rest] = [other, known]; }
+  if (b && !a) {
+    if (fill) [base, rest] = [other, known];
+    // An unrecorded licence already refuses every use, so the other record may only add what it forbids, as a note.
+    else if (b.size) base = {...known, status: 'unverified', limitations: [...(known.limitations ?? []), `also declared as "${other.license ?? other.status}"`]};
+  }
   else if (a && b && !covers(a, b)) {
     if (covers(b, a)) [base, rest] = [other, known];
     else if (!a.has('unknown')) {

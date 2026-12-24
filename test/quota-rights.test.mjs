@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {after, test} from 'node:test';
 import {openCatalog} from '../engine/assets/catalog.mjs';
-import {checkRights, restrictRights} from '../engine/assets/rights.mjs';
+import {checkRights, restrictRights, rightsDetail, tightenRights} from '../engine/assets/rights.mjs';
 import {createEngine} from '../engine/index.mjs';
 import {importResult} from '../engine/providers/index.mjs';
 import {runJob} from '../engine/worker.mjs';
@@ -69,4 +69,11 @@ test('a second import of the same bytes tightens the project and the catalogue, 
   assert.equal(relaxed.asset.rights.license, 'CC-BY-NC');
   assert.equal(relaxed.project.revision, again.project.revision);
   assert.equal(held().license, 'CC-BY-NC');
+});
+
+test('declaring a licence again for bytes with unrecorded rights never clears them', () => {
+  const tightened = tightenRights({status: 'unverified'}, {status: 'licensed', license: 'CC-BY-NC', version: '4.0', creator: 'x', evidence: {note: 'n'}});
+  assert.equal(tightened.status, 'unverified');
+  assert.match(tightened.limitations[0], /CC-BY-NC/);
+  assert.ok(rightsDetail(tightened, {commercial: false, modify: false, redistribute: false}).problems.some((p) => p.code === 'unknown'));
 });

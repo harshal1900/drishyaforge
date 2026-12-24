@@ -23,8 +23,10 @@ const INSTRUCTIONS = `DrishyaForge makes and edits videos. Call capabilities fir
 /**
  * `engineFor(tenant)` may be supplied by an embedding application, for example to run renders on workers.
  * Give it `localVoiceOnly` too, unless it meters outside voice services itself.
+ * `creditTenant(identity)` names the tenant to the credit ledger. A token is otherwise known by a hash of its claim,
+ * which differs from the tenant id a REST sign-in gives: map both to one account here.
  */
-export const createHttpApp = (config, {load = loadModule, engineFor, audit = createAudit(), credits, ...options} = {}) => {
+export const createHttpApp = (config, {load = loadModule, engineFor, audit = createAudit(), credits, creditTenant = (identity) => identity.tenant, ...options} = {}) => {
   const tools = fromZodTools(TOOLS, z);
   if (config.mode === 'local') {
     const engine = engineFor?.('local') ?? createEngine();
@@ -42,7 +44,7 @@ export const createHttpApp = (config, {load = loadModule, engineFor, audit = cre
   const creditTools = credits ? fromZodTools([{
     name: 'credits_get', description: `The credits your own organisation has used. ${DATA_NOTE}`, input: z.strictObject({}),
     annotations: {readOnlyHint: true, destructiveHint: false, openWorldHint: false},
-    run: (_, {identity}) => creditConsumption(credits, identity.tenant),
+    run: (_, {identity}) => creditConsumption(credits, creditTenant(identity)),
   }], z) : [];
   return createMcpHttpServer(config, {
     tools: remoteTools(tools, {maxActiveJobs: config.limits.activeJobs, extra: [...links, ...creditTools]}),

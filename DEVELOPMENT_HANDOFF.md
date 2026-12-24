@@ -4,10 +4,9 @@ Public engine: `https://github.com/harshal1900/drishyaforge`. Primary checkout: 
 
 ## Current state
 
-- Public main `b232d0004345b17250fc8ae04223a7d1cf47da88` verified against GitHub; ordinary `git push origin main` succeeded.
-- Phase 1 integration (`fba55be`, `b232d00`) delivered six plugin/extension packages, versioned parity registry, deterministic packaging tooling, cloud acceptance scaffolding, installation/submission docs and lightweight CI. `.github/workflows/ci.yml` now runs lightweight checks on push/PR; heavy media acceptance is `workflow_dispatch` with `run_media_acceptance`.
-- Wave 0 shared contracts (`engine/contracts.mjs` `1.1.0`) and additive schema 1 validation are committed on main; `npm run typecheck` and `npm test` (242 tests, 1 skipped MCP SDK test) pass.
-- `docs/ENGINE_COMPLETION_MATRIX.md` is the authoritative per-ID status table. All runtime media/provider checks remain NOT RUN; acceptance has not started.
+- Resume from "Milestone log, gap round" and its "Exact next steps" at the end of this file; the sections between are history.
+- `docs/ENGINE_COMPLETION_MATRIX.md` is the status table: 45 complete, 10 partial, 0 missing. Runtime media and provider checks remain NOT RUN; acceptance has not started.
+- `.github/workflows/ci.yml` runs lightweight checks on push and pull request; media acceptance is the manual `acceptance.yml`.
 
 ## Claude Code session, 2026-12-23 (after 512075b)
 
@@ -87,10 +86,24 @@ Six workers run in the reused worktrees: core/continuity/approvals (`editorial`)
 - Running: gap workers (visual review loop, research fetch, RTL, provider counts in `editorial`; legacy adapter and parity in `render`).
 - `43661fe` gap work and its review merged. 44 requirements complete, 11 partial, 0 missing. 371 tests in 84 affected files, tsc, package validation and package tests pass on macOS.
 
+## Milestone log, 2026-12-23 (gap round, after 6cbfcb8)
+
+CI run 51507641551 on `6cbfcb8` passed on Windows, Ubuntu and macOS (macOS on a re-run; GitHub had not assigned a runner).
+
+- Legacy conversion: scenes are drawn by their own templates through a `legacy` layer; progress bar, speaker names and pronunciations carry over.
+- One FFmpeg mixer for every render; long filter graphs go in a file and many inputs are batched (Windows command length).
+- Chinese, Japanese and Korean line breaking; child CPU and memory sampled on Linux, macOS and Windows; per-render usage.
+- Quota counts derived files once; hosted surfaces require upload scanning; rights only tighten.
+- Owner decision applied: hosted provider costs go to cost administrators only (default: nobody). Customers see their own credit consumption. No pricing logic is in this repository; the embedder supplies the ledger.
+- Provider budgets cover review, planning, voice, generation and transcription.
+- Recorded narration divides at measured word gaps.
+- Independent review fixes merged.
+
+Behaviour changes: model reviews above 0.05 USD need `DRISHYAFORGE_BRAIN_MAX_COST_USD` raised; hosted non-admins send `maxCredits`, not `maxUsd`; server-run hosted renders use the built-in voice unless the embedder runs a hooked worker (docs/PROVIDERS.md); timeline projects without tracks now need the FFmpeg mix.
+
 ### Exact next steps (start here)
 
-1. The owner publishes local `main` to GitHub (the repo guard stops agents). This is the first CI run for everything after `9a58c25`; `test/creative.test.mjs` has not been run locally in this round, and Windows and Ubuntu are untested. Fix whatever fails. Do not dispatch the acceptance workflow.
-2. After `git ls-remote` shows the same SHA, the six worktrees under `../drishyaforge-worktrees/` (branches `wave1/*`, all merged) may be removed. Keep `opencode-integrations`.
-3. Partial rows that can still be developed: more legacy visuals in the adapter; one mixer for projects without tracks (needs media to verify); CJK wrapping; child CPU/RSS outside Linux; count derived files once against quota; apply `DRISHYAFORGE_BRAIN_MAX_*` caps to model frame review.
-4. The rest of the partial rows need real runs, user-installed tools or network installs.
-5. Owner decisions: whether hosted manifests may show provider USD totals.
+1. The owner publishes local `main` to GitHub (the repo guard stops agents). Watch CI and fix whatever fails. Do not dispatch the acceptance workflow.
+2. After `git ls-remote` shows the same SHA, the worktrees under `../drishyaforge-worktrees/` on `wave1/*`, `wave2/*` and `wave3/*` branches may be removed. Keep `opencode-integrations`.
+3. The partial rows that are left need real runs, user-installed tools, network installs or a video provider; see the matrix.
+4. Open minor points: quotas are not atomic; quarantined files have no hosted purge; a killed derive leaves cache files; an embedder extension that writes the response itself bypasses cost filtering; captions of converted episodes show whole lines, not the legacy recorded phrases.

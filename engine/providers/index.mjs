@@ -12,6 +12,7 @@ import {EngineError} from '../schema.mjs';
 import {writeJson} from '../store.mjs';
 import {isInside} from '../limits.mjs';
 import {recordUsage} from '../usage.mjs';
+import {acquire} from '../render/lock.mjs';
 import {close, hold, ledgerDirFromEnv, limitsFromEnv, MEDIA_CONSENT, openLedger, requireConsent, spend} from './budget.mjs';
 import {save} from './files.mjs';
 import {GENERATOR_KINDS, generatorFromEnv} from './generators.mjs';
@@ -244,7 +245,13 @@ export const createMediaService = ({env = process.env, dir, billing, fetch, asse
      * Looks at a pending video once; the caller decides when to ask again. Polls and age are capped.
      * `deliver(result)` runs when the file arrives and its return value is kept on the job.
      */
-    async jobStatus(jobId, {consent, signal, deliver, projectId} = {}) {
+    async jobStatus(jobId, options = {}) {
+      // One look at a job at a time: two at once would settle its charge and import its file twice.
+      const release = Object.hasOwn(jobs(), jobId) ? await acquire(dir, `job-${jobId}`, {signal: options.signal}) : () => {};
+      try { return await this.lookAtJob(jobId, options); } finally { release(); }
+    },
+
+    async lookAtJob(jobId, {consent, signal, deliver, projectId} = {}) {
       const job = Object.hasOwn(jobs(), jobId) ? jobs()[jobId] : null;
       // A job started for one project is only visible to that project.
       if (!job || (projectId && job.projectId !== projectId)) throw new EngineError('NOT_FOUND', 'no such generation job');

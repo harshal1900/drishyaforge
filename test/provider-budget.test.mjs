@@ -125,3 +125,30 @@ test('the media service keeps the same record as renders when the record\'s fold
   // A folder named by the caller, one per hosted customer, is kept apart.
   assert.equal(createMediaService({env, dir: own}).status().spentUsd, 0);
 });
+
+test('a failed voice request that may be billed is reported for the usage record', async (t) => {
+  const charged = [];
+  const chain = [{id: 'fake', origin: 'x', model: 'm', remote: false, deliveries: ['conversational'], speed: {min: 1, max: 1}, voiceFor: () => 'v', cost: () => 0.1,
+    synthesize: async () => { throw new EngineError('PROVIDER_FAILED', 'no'); }}];
+  await createSpeaker({env: {DRISHYAFORGE_MEDIA_LEDGER_DIR: temp(t)}, chain, cacheDir: temp(t), onFailedCharge: (c) => charged.push(c)}).speak({text: 'hello'});
+  assert.deepEqual(charged, [{provider: 'fake', estimatedUsd: 0.1}]);
+});
+
+test('two looks at a finished video at once settle and deliver it once', async (t) => {
+  const reply = (body, type = 'application/json', status = 200) => new Response(type === 'application/json' ? JSON.stringify(body) : body, {status, headers: {'content-type': type}});
+  const fetch = async (url) => {
+    if (String(url).endsWith('/videos')) return reply({id: 'job-1', status: 'pending'}, 'application/json', 202);
+    if (String(url).includes('/content')) return reply(Buffer.from('\0\0\0\x18ftypisom\0\0\0\0isommp42', 'latin1'), 'video/mp4');
+    return reply({id: 'job-1', status: 'completed', unsigned_urls: ['https://openrouter.ai/api/v1/videos/job-1/content?index=0'], usage: {cost: 0.4}});
+  };
+  const settled = [];
+  const billing = {reserve: async () => ({allowed: true, reservationId: 'r'}), reconcile: async (x) => { settled.push(x); }, release: async () => {}};
+  const env = {DRISHYAFORGE_MEDIA_CONSENT: 'send-media-requests', DRISHYAFORGE_IMAGE_BASE_URL: 'https://openrouter.ai/api/v1', OPENROUTER_API_KEY: 'fake',
+    DRISHYAFORGE_VIDEO_MODEL: 'some/video', DRISHYAFORGE_VIDEO_USD_PER_SECOND: '0.1'};
+  const service = createMediaService({env, dir: temp(t), fetch, billing});
+  const {jobId} = await service.generate({kind: 'video', prompt: 'waves', seconds: 5}, {consent: true, maxUsd: 0.5});
+  let delivered = 0;
+  const look = () => service.jobStatus(jobId, {consent: true, deliver: async () => { delivered++; return {assetId: 'a1'}; }});
+  assert.deepEqual((await Promise.all([look(), look()])).map((j) => j.state), ['done', 'done']);
+  assert.deepEqual([delivered, settled.length], [1, 1]);
+});
