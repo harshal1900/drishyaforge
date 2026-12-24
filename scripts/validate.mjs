@@ -42,7 +42,7 @@ export const validate = (folder, {publish = false} = {}) => {
   if (target && /^en/.test(project.language)) need(Math.abs(estimate - target) <= target * 0.25, `script is about ${estimate} s (${spoken} words) but the target is ${target} s`);
 
   const file = path.join(dir, 'sources.json');
-  const sources = existsSync(file) ? readJson(file).sources : [];
+  const sources = existsSync(file) ? readJson(file).sources ?? [] : [];
   // Invented stories have no facts to source.
   need(sources.length || resolved.video?.fiction, 'sources.json: no sources listed');
   for (const s of sources) {

@@ -128,7 +128,20 @@ const models = async (args) => {
   return {changes, warnings, written: write};
 };
 
+// Where each command's required file or folder sits among its words.
+const NEEDS_FILE = {import: 2, propose: 2, apply: 2, storyboardPlan: 2, episode: 1, variant: 2, slides: 2, slidePages: 2, capture: 1, captureScenes: 2, assets: 2,
+  transcript: 3, rig: 2, mouth: 2, align: 3, cueMusic: 2, frame: 2, rights: 3, confirmRights: 3, clearedImport: 3, estimate: 2, generate: 2};
+
+const requireFileArgument = (argv) => {
+  const words = argv.filter((w, i) => w !== '--consent' && w !== '--max-usd' && argv[i - 1] !== '--max-usd');
+  const [command] = words;
+  if (!Object.hasOwn(NEEDS_FILE, command) || words[NEEDS_FILE[command]]) return;
+  const line = HELP.split('\n').find((l) => l.startsWith(`df ${command} `));
+  throw Object.assign(new Error(`usage: ${line.replace(/\s{2,}.*$/, '')}`), {code: 'BAD_REQUEST'});
+};
+
 export const run = async (argv, engine = createEngine()) => {
+  requireFileArgument(argv);
   const [command, a, b, ...rest] = argv;
   const author = process.stdin.isTTY ? 'human' : 'agent'; // a piped shell is most likely an agent
   const commands = {

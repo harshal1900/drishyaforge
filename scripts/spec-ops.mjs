@@ -14,5 +14,6 @@ export const specOps = (spec) => [
 ];
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  if (!process.argv[2]) throw new Error('Usage: node scripts/spec-ops.mjs <spec.json>');
   console.log(JSON.stringify({ops: specOps(JSON.parse(readFileSync(process.argv[2], 'utf8')))}, null, 1));
 }

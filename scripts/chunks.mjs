@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 import {existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import path from 'node:path';
-import {mediaByScene} from '../engine/render/cache.mjs';
+import {EPISODE_SOURCES, mediaByScene} from '../engine/render/cache.mjs';
 import {mix} from './lib/mix.mjs';
 import {options, prepare} from './lib/prepare.mjs';
 import {at, config, node, outputDir, publicDir, readJson, remotion} from './lib/studio.mjs';
@@ -27,11 +27,9 @@ const hashOf = (paths, extra, from = at('.')) => {
   for (const f of paths.flatMap(files)) h.update(path.relative(from, f)).update(readFileSync(f));
   return h.digest('hex').slice(0, 16);
 };
-// Anything that can change every picture: the episode engine, its settings and versions. src/timeline draws
-// project documents, never episodes, so it is left out.
+// Anything that can change every picture: the episode engine, the engine modules it draws with, settings and versions.
 const media = ['assets', 'captures'].map((sub) => path.join(publicDir(), 'episodes', spec.episode, sub));
-const timelineOnly = at('src/timeline') + path.sep;
-const engine = hashOf([...files(at('src')).filter((f) => !f.startsWith(timelineOnly)), at('config'), at('package-lock.json')], []);
+const engine = hashOf([...EPISODE_SOURCES.map((s) => at(s)), at('config')], []);
 // Each scene also depends on the episode media it shows, and only on that.
 const relative = (f) => path.relative(publicDir(), f).split(path.sep).join('/');
 const sceneMedia = mediaByScene(input.scenes, media.flatMap(files).map(relative));
