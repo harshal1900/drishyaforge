@@ -3,28 +3,18 @@
 // server and read page messages) and the engine (engine.runCapture), which runs only the validated plan of
 // intake-capture.mjs: no server command, no script, a fresh profile, no downloads, and no network but the page's own.
 import {mkdirSync, renameSync, rmSync, writeFileSync} from 'node:fs';
-import {createRequire} from 'node:module';
 import path from 'node:path';
-import {pathToFileURL} from 'node:url';
-import {root} from '../scripts/lib/workspace.mjs';
-import {resolveAddon} from './addons.mjs';
+import {addonVersion, importAddon} from './addons.mjs';
 import {EngineError} from './schema.mjs';
 
 const INSTALL = 'install the capture add-on with "npm run setup -- --capture" (docs/MEDIA_INTAKE.md)';
 const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
 const STEP_MS = 30_000, TOTAL_MS = 600_000;
 
-/** Where Playwright is installed: the workspace add-on, or the older capture/ folder of a checkout. */
-export const playwrightEntry = (env = process.env) => {
-  const found = resolveAddon('capture', 'playwright', env);
-  if (found) return found;
-  try { return createRequire(path.join(root, 'capture', 'package.json')).resolve('playwright'); } catch { return null; }
-};
-
+/** Playwright from the capture add-on (engine/addons.mjs). */
 export const loadChromium = async (env = process.env) => {
-  const entry = playwrightEntry(env);
-  if (!entry) throw new EngineError('UNAVAILABLE', INSTALL);
-  const loaded = await import(pathToFileURL(entry).href);
+  if (!addonVersion('capture', 'playwright', env)) throw new EngineError('UNAVAILABLE', INSTALL);
+  const loaded = await importAddon('capture', 'playwright', env);
   return loaded.chromium ?? loaded.default.chromium;
 };
 

@@ -53,12 +53,22 @@ test('no step renders or installs the renderer unless it was opted in, and pushe
 
 test('devcontainer and notebooks are valid JSON with the parts they need', () => {
   const devcontainer = JSON.parse(read('.devcontainer/devcontainer.json'));
-  assert.match(devcontainer.postCreateCommand, /df-cloud-setup\.sh --check-only$/);
+  // Ready when opened: the locked dependencies, then the doctor.
+  assert.match(devcontainer.postCreateCommand, /df-cloud-setup\.sh --install && node scripts\/doctor\.mjs$/);
   assert.equal(devcontainer.remoteUser, 'dev');
-  const docker = read(path.posix.join('.devcontainer', devcontainer.build.context, devcontainer.build.dockerfile));
-  assert.match(docker, /^FROM node:(2[2-9])/m);
+  // The dockerfile is found from devcontainer.json's folder, not from the build context.
+  const docker = read(path.posix.join('.devcontainer', devcontainer.build.dockerfile));
+  assert.match(docker, /^FROM node:\d+\.\d+\.\d+-bookworm-slim@sha256:[0-9a-f]{64} AS base$/m);
+  assert.match(docker, new RegExp(`^FROM base AS engine$`, 'm'));
+  assert.equal(devcontainer.build.target, 'base');
   assert.match(docker, /^USER (?!root)\w+/m);
-  assert.doesNotMatch(docker, /npm (ci|install|run setup)/);
+  assert.equal(docker.match(/^USER /gm).length, 1);
+  // Lockfile installs only, and no renderer unless asked for.
+  assert.doesNotMatch(docker, /npm (install|i |run setup)/);
+  assert.match(docker, /^ARG WITH_BROWSER=0$/m);
+  assert.ok(Number(read('.nvmrc')) >= 22);
+  const ignored = read('.dockerignore').split('\n');
+  for (const name of ['**/node_modules', 'workspace', '**/.env*', 'drishyaforge.local.json', '.git']) assert.ok(ignored.includes(name), name);
   for (const file of NOTEBOOKS) {
     const notebook = JSON.parse(read(file));
     assert.equal(notebook.nbformat, 4, file);
@@ -75,7 +85,7 @@ test('running every notebook cell installs no renderer and renders nothing', () 
     const switches = [...source.matchAll(/^((?:RUN|INSTALL)_\w+) = (\w+)/gm)];
     assert.ok(switches.length >= 5, file);
     for (const [, name, value] of switches) assert.equal(value, 'False', `${file}: ${name}`);
-    for (const cell of cells.filter((c) => /'setup'|'render'|'apply'|'n@/.test(c))) assert.match(cell, /^if .*(RUN|INSTALL)_\w+/m, file);
+    for (const cell of cells.filter((c) => /'setup'|'render'|'apply'|'n@|'--run'|video\.mjs/.test(c))) assert.match(cell, /^if .*(RUN|INSTALL)_\w+/m, file);
     assert.match(source, /\(22, 18\)/, `${file}: Node version check`);
     assert.doesNotMatch(source, /'approve'/, `${file}: a notebook must not approve`);
     assert.doesNotMatch(source, /^\s*[!%]/m, `${file}: shell magic`);
@@ -101,5 +111,28 @@ test('no cloud file holds or asks for a secret', () => {
   const files = [...WORKFLOWS, ...SCRIPTS, ...NOTEBOOKS, '.devcontainer/devcontainer.json', 'integrations/cloud/Dockerfile'];
   for (const file of files) {
     assert.doesNotMatch(read(file), /\$\{\{\s*secrets\.|(sk|ghp|gho|hf)[-_][A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY|(API_KEY|TOKEN|SECRET|PASSWORD)\s*[=:]\s*['"]?[A-Za-z0-9_-]{8,}/, file);
+  }
+});
+
+const python = ['python3', 'python'].find((name) => spawnSync(name, ['-c', 'import ast']).status === 0);
+
+test('every notebook cell is valid Python', {skip: !python && 'no Python here'}, () => {
+  // Parsed, never run.
+  const check = 'import ast, json, sys\nfor c in json.load(open(sys.argv[1], encoding="utf-8"))["cells"]:\n    if c["cell_type"] == "code": ast.parse("".join(c["source"]))';
+  for (const file of NOTEBOOKS) {
+    const result = spawnSync(python, ['-I', '-c', check, path.join(root, file)], {encoding: 'utf8'});
+    assert.equal(result.status, 0, `${file}: ${result.stderr}`);
+  }
+});
+
+test('notebooks install from the repository, run the doctor, and name only files and commands that exist', () => {
+  const cli = read('engine/cli.mjs');
+  for (const file of NOTEBOOKS) {
+    const source = JSON.parse(read(file)).cells.filter((c) => c.cell_type === 'code').map((c) => c.source.join('')).join('\n');
+    const order = ['git', 'df-cloud-setup.sh', 'scripts/doctor.mjs', 'RUN_SCENARIOS = False', 'RUN_BENCHMARK = False'].map((s) => source.indexOf(s));
+    assert.ok(order.every((at, i) => at >= 0 && (!i || at > order[i - 1])), `${file}: ${order}`);
+    for (const [, name] of source.matchAll(/'((?:scripts|integrations|engine|examples)\/[\w./-]+\.(?:mjs|sh))'/g)) assert.ok(readFileSync(path.join(root, name)), `${file}: ${name}`);
+    for (const [, command] of source.matchAll(/\bdf\('(\w+)'/g)) assert.match(cli, new RegExp(`\\b${command}\\b`), `${file}: ${command}`);
+    for (const scenario of ['solar-system', 'slow-seed']) assert.ok(list(`examples/${scenario}`).some((f) => f.endsWith('episode.json')));
   }
 });

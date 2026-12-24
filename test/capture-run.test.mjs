@@ -1,10 +1,10 @@
 // The capture runner and its engine entry point with a stand-in browser: no browser, server or FFmpeg runs.
 import assert from 'node:assert/strict';
-import {mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {test} from 'node:test';
-import {allowedRequest, playwrightEntry, runCapture} from '../engine/capture-run.mjs';
+import {allowedRequest, loadChromium, runCapture} from '../engine/capture-run.mjs';
 import {createEngine} from '../engine/index.mjs';
 
 const temp = (t) => { const dir = mkdtempSync(path.join(os.tmpdir(), 'df-cap-test-')); t.after(() => rmSync(dir, {recursive: true, force: true})); return dir; };
@@ -82,8 +82,9 @@ test('the engine captures, imports the pictures and proposes scenes; agents need
   await assert.rejects(hosted.runCapture(id, input), {code: 'NOT_ENTITLED'});
 });
 
-test('without the add-on the runner says how to install it, and the pinned version is the one declared', (t) => {
-  const installed = playwrightEntry({DRISHYAFORGE_ADDONS: temp(t)});
-  assert.ok(installed === null || installed.includes('playwright'));
-  assert.match(readFileSync(new URL('../capture/package.json', import.meta.url), 'utf8'), /"playwright": "1\.66\.0"/);
+test('without the add-on the runner says how to install it, and the pinned version is the one declared', async (t) => {
+  const env = {DRISHYAFORGE_ADDONS: temp(t)};
+  // A checkout with the older capture/node_modules still works; otherwise the refusal names the command.
+  if (!existsSync(new URL('../capture/node_modules/playwright', import.meta.url))) await assert.rejects(loadChromium(env), {code: 'UNAVAILABLE', message: /--capture/});
+  assert.match(readFileSync(new URL('../addons/capture/package.json', import.meta.url), 'utf8'), /"playwright": "1\.66\.0"/);
 });

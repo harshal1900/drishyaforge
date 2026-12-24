@@ -13,10 +13,10 @@ const MAX_MB = 2000; // ClamAV does not scan beyond about 2 GB, so larger files 
 const runnable = (file) => { try { accessSync(file, constants.X_OK); return statSync(file).isFile(); } catch { return false; } };
 
 /** DRISHYAFORGE_CLAMSCAN (an absolute path) or the first `clamscan` on PATH; null when there is none. */
-export const findClamscan = (env = process.env) => {
+export const findClamscan = (env = process.env, {platform = process.platform} = {}) => {
   const named = env.DRISHYAFORGE_CLAMSCAN;
   if (named) return path.isAbsolute(named) && runnable(named) ? named : null;
-  return String(env.PATH ?? '').split(path.delimiter).filter((d) => path.isAbsolute(d)).map((d) => path.join(d, 'clamscan')).find(runnable) ?? null;
+  return String(env.PATH ?? '').split(path.delimiter).filter((d) => path.isAbsolute(d)).map((d) => path.join(d, platform === 'win32' ? 'clamscan.exe' : 'clamscan')).find(runnable) ?? null;
 };
 
 export const clamavScan = ({binary, run = execFile, timeoutMs = 10 * 60_000}) => async (file) => {

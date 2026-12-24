@@ -3,6 +3,7 @@ import {accessSync, constants, existsSync, readFileSync, statfsSync} from 'node:
 import os from 'node:os';
 import path from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {addonBase, addonNames, addonState, addonVersion} from '../../engine/addons.mjs';
 import {root, voiceModelDir, workspaceDir} from './workspace.mjs';
 
 /** VA-001: the first patched releases of the voice add-on's two affected libraries. */
@@ -24,7 +25,7 @@ export const atLeast = (version, floor) => {
 export const readiness = async ({repo = root, env = process.env, ffmpeg, nodeVersion = process.versions.node, totalmem = os.totalmem(), freeBytes} = {}) => {
   const checks = [];
   // An installed package has no npm scripts to run, and `npm ci` alone would reinstall the wrong folder.
-  const told = (remedy) => (repo.split(path.sep).includes('node_modules') ? remedy.replace('npm run setup', 'npx drishyaforge setup').replace(/npm ci( --ignore-scripts)? --prefix (\w+)/, (_, flag = '', folder) => `npm ci${flag} --prefix "${path.join(repo, folder)}"`) : remedy);
+  const told = (remedy) => (repo.split(path.sep).includes('node_modules') ? remedy.replace('npm run setup', 'npx drishyaforge setup').replace('setup -- ', 'setup ') : remedy);
   const add = (group, name, state, detail, remedy) => checks.push({group, name, state, detail, ...(remedy && state !== 'ok' ? {remedy: told(remedy)} : {})});
   const need = (group, name, ok, detail, remedy) => add(group, name, ok ? 'ok' : 'missing', detail, remedy);
   const optional = (group, name, ok, detail, remedy) => add(group, name, ok ? 'ok' : 'optional', detail, remedy);
@@ -72,25 +73,36 @@ export const readiness = async ({repo = root, env = process.env, ffmpeg, nodeVer
       }
     });
   }
-  optional('engine', 'MCP server', !!version('mcp/node_modules/@modelcontextprotocol/sdk'), version('mcp/node_modules/@modelcontextprotocol/sdk') ? 'installed' : 'not installed', 'npm ci --ignore-scripts --prefix mcp');
+  // Add-ons live in the workspace (engine/addons.mjs); an older install beside the engine's code is still seen.
+  const addon = (name) => { try { return addonState(name, env, repo); } catch { return {ok: false, installed: false, differs: []}; } };
+  const has = (name, pkg) => { try { return addonVersion(name, pkg, env, repo); } catch { return null; } };
+  const behind = (name, detail) => { const {installed, differs} = addon(name); return installed && differs.length ? `${detail}; out of date: ${differs.join(', ')}` : detail; };
+  const sdk = has('mcp', '@modelcontextprotocol/sdk');
+  optional('engine', 'MCP server', !!sdk && !(addon('mcp').installed && addon('mcp').differs.length), sdk ? behind('mcp', 'installed') : 'not installed', 'npm run setup -- --addon mcp');
 
-  const voice = version('tts/node_modules/kokoro-js');
-  optional('voice', 'local voice', !!voice, voice ? `kokoro-js ${voice}` : 'not installed', 'npm run setup (read docs/VA-001.md first)');
+  const voice = has('tts', 'kokoro-js');
+  optional('voice', 'local voice', !!voice, voice ? behind('tts', `kokoro-js ${voice}`) : 'not installed', 'npm run setup -- --addon tts (read docs/VA-001.md first)');
   if (voice) {
+    const at = (name) => path.join(addonBase('tts', env, repo), 'node_modules', name, 'package.json');
+    const read = (file) => { try { return JSON.parse(readFileSync(file, 'utf8')).version; } catch { return null; } };
     const old = Object.entries(VOICE_FLOORS).flatMap(([name, floor]) => {
-      const found = version(`tts/node_modules/${name}`) ?? version(`tts/node_modules/@huggingface/transformers/node_modules/${name}`);
+      const found = read(at(name)) ?? read(at(`@huggingface/transformers/node_modules/${name}`));
       return found && !atLeast(found, floor) ? [`${name} ${found}`] : [];
     });
-    need('voice', 'voice add-on advisories', !old.length, old.length ? `vulnerable versions installed: ${old.join(', ')}` : 'installed versions are patched; runtime compatibility unverified', 'npm ci --prefix tts');
+    need('voice', 'voice add-on advisories', !old.length, old.length ? `vulnerable versions installed: ${old.join(', ')}` : 'installed versions are patched; runtime compatibility unverified', 'npm run setup -- --addon tts');
   }
   await attempt('voice', 'voice model', () => {
     const models = voiceModelDir(env, {isInstalled: hoisted, engine: repo});
     optional('voice', 'voice model', existsSync(models), existsSync(models) ? 'downloaded' : 'about 330 MB, downloads on the first narrated video');
   });
+  const capture = has('capture', 'playwright');
+  optional('engine', 'browser capture', !!capture, capture ? behind('capture', 'installed') : 'not installed', 'npm run setup -- --capture');
+  // Any other add-on this engine has a manifest for.
+  for (const name of addonNames(repo).filter((n) => !['mcp', 'tts', 'capture'].includes(n))) {
+    const state = addon(name);
+    optional('add-ons', `${name} add-on`, state.ok, state.ok ? 'installed' : state.installed ? `out of date: ${state.differs.join(', ')}` : 'not installed', `npm run setup -- --addon ${name}`);
+  }
   await attempt('intake', 'optional media tools', async () => {
-    const {playwrightEntry} = await import('../../engine/capture-run.mjs');
-    const capture = !!playwrightEntry(env);
-    optional('engine', 'browser capture', capture, capture ? 'installed; its browser is not checked' : 'not installed', 'npm run setup -- --capture');
     const {userFfmpeg, offered} = await import('../../engine/media/system-ffmpeg.mjs');
     await attempt('intake', 'full FFmpeg', async () => {
       const own = await userFfmpeg({env});

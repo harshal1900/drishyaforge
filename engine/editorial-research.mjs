@@ -9,12 +9,12 @@ export const SOURCE_TRUST = {primary: 'high', official: 'high', reference: 'high
 const bad = (message) => { throw new EngineError('BAD_REQUEST', message); };
 const flat = (s) => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, ' ').trim();
 const STOP = new Set('a an the and or but of to in on at for with from by is are was were be been being it its this that these those as we you they he she our your their has have had will can could would should more most than then so if not no do does did there here about into over after before up out all any some each very just also'.split(' '));
-export const keywords = (text) => [...new Set(flat(text).match(/[\p{L}\p{N}]+/gu) ?? [])].filter((w) => w.length > 2 && !STOP.has(w));
+export const keywords = (text) => [...new Set(flat(text).match(/[\p{L}\p{M}\p{N}]+/gu) ?? [])].filter((w) => w.length > 2 && !STOP.has(w));
 const figures = (text) => (flat(text).match(/\d[\d,.]*/g) ?? []).map((n) => n.replace(/,/g, '').replace(/\.+$/, ''));
 
 const CHECKABLE = /\d|%|\b(first|only|best|fastest|largest|biggest|smallest|cheapest|most|never|always|proven|certified|guaranteed?|studies|research|according to|cures?|prevents?|doubles?|halves|tests? pass(es|ed)?|benchmark)\b/i;
 /** Sentences that state something a viewer could check. */
-export const findClaims = (text) => (String(text ?? '').match(/[^.!?\n]+(?:\.\d[^.!?\n]*)*[.!?]?/g) ?? [])
+export const findClaims = (text) => (String(text ?? '').match(/[^.!?।\n]+(?:\.\d[^.!?।\n]*)*[.!?।]?/g) ?? [])
   .map((s) => s.trim()).filter((s) => s.length > 8 && CHECKABLE.test(s)).slice(0, 100);
 
 const checkSources = (sources) => {

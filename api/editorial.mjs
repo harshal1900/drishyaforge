@@ -114,6 +114,12 @@ export const editorialRoutes = ({route, body, P, shape, proposal}) => {
       if (input.fetch && ctx.hosted) fail('NOT_ENTITLED', 'fetching sources is not offered on this service');
       return shown(ctx, id, await ctx.engine.checkResearch(id, input));
     }),
+    route('POST', `projects/${P}/research/discover`, async (ctx, id) => {
+      const input = await body(ctx, {'queries?': 'array', 'claims?': 'array', 'script?': 'string', 'sources?': 'array', 'language?': 'string', 'limit?': 'integer', 'consent?': 'boolean'});
+      text(input.script, 'script');
+      if (ctx.hosted) fail('NOT_ENTITLED', 'searching for sources is not offered on this service');
+      return ctx.engine.discoverResearch(id, input);
+    }),
     route('POST', `projects/${P}/broll`, async (ctx, id) => shown(ctx, id, await ctx.engine.planBroll(id, await body(ctx, {'intent?': 'object', 'perMoment?': 'integer'})))),
     route('POST', `projects/${P}/revise`, async (ctx, id) => {
       const {request, target, context, consent} = await body(ctx, {request: 'string', 'target?': 'object', 'context?': 'object', 'consent?': 'boolean'});
@@ -124,9 +130,14 @@ export const editorialRoutes = ({route, body, P, shape, proposal}) => {
       return shown(ctx, id, result);
     }),
     route('POST', `projects/${P}/variants`, async (ctx, id) => {
-      const input = await body(ctx, {variant: 'string', 'script?': 'string', 'assetIds?': 'array', 'template?': 'string', 'voice?': 'string', 'bpm?': 'number', 'replace?': 'boolean'});
+      const input = await body(ctx, {variant: 'string', 'script?': 'string', 'assetIds?': 'array', 'template?': 'string', 'voice?': 'string', 'bpm?': 'number', 'replace?': 'boolean', 'motion?': 'object'});
       text(input.script, 'script');
       return shown(ctx, id, await ctx.engine.planVariant(id, input));
+    }),
+    route('POST', `projects/${P}/motion`, async (ctx, id) => {
+      const input = await body(ctx, {sceneId: 'string', 'layerId?': 'string', 'intent?': 'string', 'description?': 'string', 'seconds?': 'number', 'aspect?': 'string'});
+      text(input.description, 'description', 500);
+      return shown(ctx, id, await ctx.engine.planMotion(id, input));
     }),
     route('POST', `projects/${P}/review`, async (ctx, id) => {
       const input = await body(ctx, {'jobId?': 'string', 'sceneIds?': 'array', 'round?': 'integer', ...OUTSIDE, 'audio?': 'boolean'});

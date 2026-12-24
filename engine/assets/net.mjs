@@ -18,9 +18,9 @@ export const isPublicAddress = (address) => (isIPv4(address) ? !blocked.check(ad
 
 const refuse = (message) => new EngineError('FETCH_REFUSED', message);
 
-const pinnedFetch = (url, {signal, addresses}) => new Promise((resolve, reject) => {
+const pinnedFetch = (url, {signal, addresses, headers}) => new Promise((resolve, reject) => {
   const lookup = (host, options, callback) => (options?.all ? callback(null, addresses) : callback(null, addresses[0].address, addresses[0].family));
-  const request = https.request(url, {agent: false, lookup, signal, headers: {'user-agent': 'DrishyaForge'}}, (response) =>
+  const request = https.request(url, {agent: false, lookup, signal, headers: {'user-agent': 'DrishyaForge', ...headers}}, (response) =>
     resolve({status: response.statusCode, headers: {get: (name) => response.headers[name.toLowerCase()] ?? null}, body: response}));
   request.setTimeout(30_000, () => request.destroy(new Error('timed out')));
   request.on('error', reject);
@@ -35,12 +35,12 @@ const check = async (url, allowHosts, lookup) => {
   return addresses;
 };
 
-/** Returns {data, type, url}. `fetch` and `lookup` are injectable. */
-export const safeFetch = async (address, {allowHosts, types, maxBytes, fetch = pinnedFetch, lookup = dnsLookup, signal, maxRedirects = 3}) => {
+/** Returns {data, type, url}. `fetch` and `lookup` are injectable. `headers` are for identifying the client, never secrets: they follow redirects. */
+export const safeFetch = async (address, {allowHosts, types, maxBytes, fetch = pinnedFetch, lookup = dnsLookup, signal, maxRedirects = 3, headers}) => {
   let url = new URL(address);
   for (let hop = 0; hop <= maxRedirects; hop++) {
     const addresses = await check(url, allowHosts, lookup);
-    const response = await fetch(url.href, {redirect: 'manual', signal, addresses});
+    const response = await fetch(url.href, {redirect: 'manual', signal, addresses, ...(headers ? {headers} : {})});
     const drop = () => { response.body?.destroy?.(); };
     if ([301, 302, 303, 307, 308].includes(response.status)) {
       const next = response.headers.get('location');
@@ -49,7 +49,7 @@ export const safeFetch = async (address, {allowHosts, types, maxBytes, fetch = p
       url = new URL(next, url);
       continue;
     }
-    if (response.status !== 200) { drop(); throw new EngineError('FETCH_FAILED', `the server answered ${response.status}`); }
+    if (response.status !== 200) { drop(); throw Object.assign(new EngineError('FETCH_FAILED', `the server answered ${response.status}`), {status: response.status}); }
     const type = String(response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
     if (!types.includes(type)) { drop(); throw refuse(`content type "${type}" is not expected`); }
     if (Number(response.headers.get('content-length') ?? 0) > maxBytes) { drop(); throw refuse('the file is too large'); }

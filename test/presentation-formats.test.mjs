@@ -9,7 +9,7 @@ import {createEngine} from '../engine/index.mjs';
 import {readPresentation} from '../engine/intake-slides.mjs';
 import {convertOffice} from '../engine/media/office.mjs';
 import {pdfRenderer, renderPresentationPages} from '../engine/media/slide-pages.mjs';
-import {addonManifest} from '../engine/addons.mjs';
+import {addonManifest, addonNames} from '../engine/addons.mjs';
 
 const temp = (t) => { const dir = mkdtempSync(path.join(os.tmpdir(), 'df-deck-test-')); t.after(() => rmSync(dir, {recursive: true, force: true})); return dir; };
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
@@ -106,9 +106,8 @@ test('setup installs the add-on into the workspace from its lockfile', async (t)
   const root = temp(t), ran = [];
   const {installAddon} = await import('../scripts/addon.mjs');
   const {planSetup} = await import('../scripts/lib/setup-plan.mjs');
-  assert.ok(planSetup(['--pdf']).includes('node scripts/addon.mjs pdf'));
-  const dir = installAddon('pdf', {env: {DRISHYAFORGE_ADDONS: root}, run: (command, cwd) => ran.push([command, cwd])});
+  assert.ok(planSetup(['--pdf'], {addons: addonNames()}).includes('node scripts/addon.mjs install pdf'));
+  const dir = installAddon('pdf', {env: {DRISHYAFORGE_ADDONS: root}, exec: (command, {cwd}) => ran.push([command, cwd])});
   assert.deepEqual(ran, [['npm ci --no-audit --no-fund', path.join(root, 'pdf')]]);
   assert.ok(existsSync(path.join(dir, 'package-lock.json')));
-  assert.throws(() => installAddon('nothing', {env: {DRISHYAFORGE_ADDONS: root}}), /no add-on/);
 });

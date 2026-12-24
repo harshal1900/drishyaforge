@@ -190,9 +190,9 @@ export function validate(base = root) {
   }
   const devcontainer = json('.devcontainer/devcontainer.json');
   if (devcontainer) {
-    const context = path.posix.join('.devcontainer', devcontainer.build?.context ?? '.');
+    // As the dev container specification reads it: from devcontainer.json's folder, not from the build context.
     const dockerfile = devcontainer.build?.dockerfile;
-    if (!dockerfile || !has(path.posix.join(context, dockerfile))) errors.push('devcontainer: missing Dockerfile');
+    if (!dockerfile || !has(path.posix.join('.devcontainer', dockerfile))) errors.push('devcontainer: missing Dockerfile');
     if (!has('integrations/cloud/Dockerfile')) errors.push('cloud: missing integrations/cloud/Dockerfile');
   }
   for (const notebook of ['integrations/cloud/colab/drishyaforge_acceptance.ipynb', 'integrations/cloud/kaggle/drishyaforge_acceptance.ipynb']) {

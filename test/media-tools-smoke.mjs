@@ -1,7 +1,7 @@
 // Real tools on tiny generated fixtures, for a CI runner or a cloud machine (not part of `npm test`). It writes a few
 // small files to a temporary folder and removes them.
 //   DRISHYAFORGE_FFMPEG=/usr/bin/ffmpeg node test/media-tools-smoke.mjs ffmpeg
-//   node test/media-tools-smoke.mjs pdf        (after `node scripts/addon.mjs pdf`)
+//   node test/media-tools-smoke.mjs pdf        (after `node scripts/addon.mjs install pdf`)
 import assert from 'node:assert/strict';
 import {mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';

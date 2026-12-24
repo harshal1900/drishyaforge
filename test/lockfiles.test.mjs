@@ -5,11 +5,12 @@ import {readFileSync} from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
 import {fileURLToPath} from 'node:url';
+import {addonNames} from '../engine/addons.mjs';
 import {atLeast, VOICE_FLOORS} from '../scripts/lib/readiness.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const json = (file) => JSON.parse(readFileSync(path.join(root, file), 'utf8'));
-const FOLDERS = ['.', 'mcp', 'tts', 'capture'];
+const FOLDERS = ['.', 'mcp', 'tts', 'capture', ...addonNames().map((name) => `addons/${name}`)];
 const installed = (lock) => Object.entries(lock.packages).filter(([key]) => key);
 
 test('every locked package comes from the public registry with a checksum', () => {

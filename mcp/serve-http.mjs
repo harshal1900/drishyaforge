@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// DrishyaForge over MCP Streamable HTTP. Usage: node mcp/serve-http.mjs (needs npm ci --prefix mcp, for zod).
+// DrishyaForge over MCP Streamable HTTP. Usage: node mcp/serve-http.mjs (needs the mcp add-on, for zod).
 import {mkdirSync, realpathSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
-import {z} from 'zod';
+import {z} from './deps.mjs';
 import {createAudit} from '../api/audit.mjs';
 import {createSigner} from '../api/signed.mjs';
 import {requireScanning} from '../engine/assets/screen.mjs';

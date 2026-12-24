@@ -45,5 +45,8 @@ The adapters in `engine/providers/` and `engine/assets/` contain no vendor code.
 | Pexels, Pixabay | free to use, but no resale of unaltered files; people, brands and trademarks may need separate permission; API terms ask for credit or a link |
 | Wikimedia Commons, Freesound | each item has its own licence; some forbid commercial use or changes, and the record must be checked at the source |
 | Openverse | each item has its own Creative Commons licence; some forbid commercial use or changes, and the record must be checked at the source |
+| Wikipedia, Wikidata (source search) | Wikimedia asks for a contact in the User-Agent; Wikipedia text is CC BY-SA 4.0, Wikidata CC0 |
+| SearXNG (your own instance; AGPL-3.0, not included) and the pages it finds | each page keeps its own terms and copyright; robots rules are followed |
+| ComfyUI (your own server; GPL-3.0, not included) and the video model it loads | the model's licence governs the clips: see [docs/VIDEO_GENERATION.md](docs/VIDEO_GENERATION.md). The workflow files in `config/comfyui/` were written for this project from node names in ComfyUI's official template |
 
 H.264, H.265 and AAC may carry patent licences separate from any software licence.
