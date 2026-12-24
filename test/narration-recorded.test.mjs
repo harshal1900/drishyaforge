@@ -136,3 +136,9 @@ test('a speaker name or line cannot add cues to a subtitle file', () => {
   assert.equal(srt.split('-->').length, 2);
   assert.ok(!srt.trim().includes('\n\n'));
 });
+
+test('a recording of unknown length is not cut', () => {
+  const short = {id: 'a', text: 'One two, three four.', assetId: 'take'};
+  const unmeasured = [{...assets[0], duration: undefined}];
+  assert.throws(() => splitNarration([short], 4, 0.7, {assets: unmeasured, transcripts}), code);
+});
