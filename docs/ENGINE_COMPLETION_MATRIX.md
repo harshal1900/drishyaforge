@@ -133,7 +133,7 @@ IDs (not individually mappable): SEC-06, SEC-07, SEC-10–SEC-12.
 | Audio, rights, offline planner, routing, provider consent | `test/audio-ducking.test.mjs`, `test/assets.test.mjs`, `test/brain.test.mjs`, `test/router-money.test.mjs`, `test/render-consent.test.mjs` | real audio and providers |
 | MCP, REST, CLI parity | `test/mcp.test.mjs`, `test/surfaces.test.mjs`, `test/parity.test.mjs` | real clients |
 
-Checked after the gap round: every test file that imports anything changed since `6cbfcb8` (94 files, 437 pass, 0 fail, 0 skipped), typecheck, plugin package validation and package tests, on macOS. `test/creative.test.mjs` is left to CI. Nothing rendered; no FFmpeg, speech, model or provider run. CI passed on Windows, Ubuntu and macOS for `6cbfcb8`; it has not run on anything later.
+Checked after the gap round: every test file that imports anything changed since `6cbfcb8` (94 files, 441 pass, 0 fail, 0 skipped), typecheck, plugin package validation and package tests, on macOS. `test/creative.test.mjs` is left to CI. Nothing rendered; no FFmpeg, speech, model or provider run. CI passed on Windows, Ubuntu and macOS for `6cbfcb8`; it has not run on anything later.
 
 ## Unresolved external dependencies
 

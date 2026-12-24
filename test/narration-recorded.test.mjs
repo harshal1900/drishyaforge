@@ -113,6 +113,10 @@ test('changing the words or the recording of a half drops its offsets', () => {
 
 test('offsets need a recording and a length', () => {
   const doc = project();
+  const length = doc.assets.find((a) => a.id === 'take').duration;
+  assert.ok(length > 0);
+  Object.assign(doc.timeline.scenes[0].narration[0], {in: length, out: undefined});
+  assert.ok(validateDocument(doc).some((p) => p.path.endsWith('.in')));
   Object.assign(doc.timeline.scenes[0].narration[0], {in: 2, out: 1});
   assert.ok(validateDocument(doc).some((p) => p.path.endsWith('.out')));
   delete doc.timeline.scenes[0].narration[0].assetId;
