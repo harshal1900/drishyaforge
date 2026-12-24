@@ -1,6 +1,6 @@
 // Scene mouth cues from the timings of each speaker's lines. Where an aligner supplied phone timings the shapes follow
 // the sounds; with word timings only they are guessed from spelling and marked approximate. Nothing here listens to audio.
-import {narrationTimes} from '../src/timeline/audio.ts';
+import {narrationTimes} from './speech-times.mjs';
 import {mouthCues} from './audio/word-timings.mjs';
 
 const VISEMES = {closed: 'mm', round: 'oh', wide: 'ee', open: 'aa', teeth: 'ff'};

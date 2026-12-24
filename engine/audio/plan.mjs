@@ -3,8 +3,8 @@
 //
 // Two rule sets. A project with neither extra tracks nor clean-up keeps the levels of the composition that used to
 // mix it (`composition`, src/timeline/audio.ts); tracks and clean-up were only ever mixed by the rules in `tracks`.
-import {narrationTimes, speechIntervals, ATTACK as SCREEN_ATTACK, RELEASE as SCREEN_RELEASE} from '../../src/timeline/audio.ts';
 import {isRamped, rampPieces} from '../ramp.mjs';
+import {narrationTimes, speechIntervals, ATTACK as SCREEN_ATTACK, RELEASE as SCREEN_RELEASE} from '../speech-times.mjs';
 import {curveGain} from './curves.mjs';
 import {captionCues, sceneTimes, totalSeconds} from '../timing.mjs';
 
