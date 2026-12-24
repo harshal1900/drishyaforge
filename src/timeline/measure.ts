@@ -1,7 +1,7 @@
 // Text widths from the loaded fonts themselves, through the browser's canvas, for sizing and line breaking.
 import {createContext, useContext, useMemo} from 'react';
-import {family} from './brand';
-import type {Measure} from './layout';
+import {family} from './brand.ts';
+import type {Measure} from './layout.ts';
 
 export type MeasureFor = (weight: number, familyId?: string) => Measure | undefined;
 export const MeasureContext = createContext<MeasureFor>(() => undefined);
