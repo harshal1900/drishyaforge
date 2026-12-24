@@ -3,8 +3,10 @@
 // server and read page messages) and the engine (engine.runCapture), which runs only the validated plan of
 // intake-capture.mjs: no server command, no script, a fresh profile, no downloads, and no network but the page's own.
 import {mkdirSync, renameSync, rmSync, writeFileSync} from 'node:fs';
+import {isIP} from 'node:net';
 import path from 'node:path';
 import {addonVersion, importAddon} from './addons.mjs';
+import {isPublicAddress} from './assets/net.mjs';
 import {EngineError} from './schema.mjs';
 
 const INSTALL = 'install the capture add-on with "npm run setup -- --capture" (docs/MEDIA_INTAKE.md)';
@@ -25,7 +27,14 @@ export const allowedRequest = (address, start) => {
   if (['data:', 'blob:', 'about:'].includes(url.protocol)) return true;
   if (!['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol)) return false;
   // A page on this computer stays on it; a page elsewhere must not reach into it, under any of its names.
-  return LOOPBACK.has(new URL(start).hostname) ? LOOPBACK.has(url.hostname) : !isHere(url.hostname);
+  if (LOOPBACK.has(new URL(start).hostname)) return LOOPBACK.has(url.hostname);
+  // Nor, by number, into a private or link-local network (a cloud's metadata service), unless that is the page itself.
+  return !isHere(url.hostname) && (url.hostname === new URL(start).hostname || !isPrivateNumber(url.hostname));
+};
+
+const isPrivateNumber = (host) => {
+  const address = host.replace(/^\[|\]$/g, '');
+  return isIP(address) !== 0 && !isPublicAddress(address);
 };
 
 const isHere = (host) => LOOPBACK.has(host) || /(^|\.)localhost\.?$|^127\.|^0\.0\.0\.0$|^\[::\]$|^\[::ffff:(127\.|7f)/.test(host);

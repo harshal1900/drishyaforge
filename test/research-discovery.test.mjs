@@ -93,6 +93,9 @@ test('robots rules, trust by address, and claims in other scripts', () => {
   assert.deepEqual(['https://www.nasa.gov/x', 'https://ox.ac.uk/', 'https://x.com/a', 'https://wikipedia.org.evil.com/'].map(trustKind), ['official', 'primary', 'social', 'unknown']);
   assert.ok(keywords('भारत की जनसंख्या').includes('जनसंख्या'));
   assert.equal(findClaims('भारत में 28 राज्य हैं। यह देश बड़ा है।').length, 1);
+  const started = Date.now();
+  assert.equal(robotsAllows(`User-agent: *\nDisallow: ${' '.repeat(200_000)}x\nDisallow: /a # why`, '/a/b'), false);
+  assert.ok(Date.now() - started < 2000, 'a long line of spaces does not stall');
   assert.equal(candidateEvidence('', [{id: 'a', text: 'Some long sentence that is here.'}]).length, 0);
 });
 

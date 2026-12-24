@@ -76,8 +76,10 @@ export const robotsAllows = (text, path) => {
   const groups = [];
   let group, fresh = false;
   for (const raw of String(text).slice(0, 500_000).split(/\r?\n/)) {
-    const [, field, value] = /^\s*([a-z-]+)\s*:\s*([^#]*?)\s*(#.*)?$/i.exec(raw) ?? [];
+    // Cut and trimmed by hand: a pattern for the trailing space and comment takes quadratic time on a hostile line.
+    const [, field, rest] = /^\s*([a-z-]+)\s*:(.*)$/i.exec(raw.split('#', 1)[0]) ?? [];
     if (!field) continue;
+    const value = rest.trim();
     if (field.toLowerCase() === 'user-agent') {
       if (!fresh) groups.push(group = {agents: [], rules: []});
       group.agents.push(value.toLowerCase());
