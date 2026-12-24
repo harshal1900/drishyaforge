@@ -30,4 +30,6 @@ Use the `drishyaforge` MCP tools if connected. Otherwise use `node "$DRISHYAFORG
 7. **Revise.** Change only what was asked, by scene and layer id. A new revision needs a new preview.
 8. **Export.** After they approve the preview themselves, render final and report paths, checks done and gaps.
 
+**Motion and research.** For real subject motion use `motion_propose` (`df motion`), then estimate, `media_generate`, `media_job`, and apply the returned `placement`; `media_jobs` lists and `media_job_cancel` stops jobs. If no provider can make it, say so: never offer a pan or zoom as that motion. For sources use `research_discover` (`df discover`), read them, then `research_check` with the quotes that really back each claim.
+
 Commands for each step: [workflow](references/workflow.md). Errors and resuming: [recovery](references/recovery.md).
