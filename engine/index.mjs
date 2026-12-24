@@ -26,7 +26,7 @@ export * from './contracts.mjs';
  * `deps.scan(file, {projectId, name, kind, origin})` -> {allowed, reason?} screens every imported file (see store.mjs).
  */
 /** A person's consent to outside voice services for one render, with the most they accepted to pay. */
-const consented = (media) => (media?.consent === true && media.maxUsd >= 0 && Number.isFinite(media.maxUsd) ? {consent: true, maxUsd: media.maxUsd} : undefined);
+const consented = (media) => (media?.consent === true && media.maxUsd >= 0 && Number.isFinite(media.maxUsd) ? {consent: true, maxUsd: media.maxUsd, ...(media.billed === true ? {billed: true} : {})} : undefined);
 
 /** Slides given as data go through the same outline reader as typed ones, so they meet the same limits. */
 const outlineOf = (slides) => {

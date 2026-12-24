@@ -7,6 +7,7 @@ import {after, test} from 'node:test';
 import {createEngine} from '../engine/index.mjs';
 import {addNarration} from '../engine/render/narration.mjs';
 import {resumeJob} from '../engine/jobs.mjs';
+import {setBillingHook} from '../engine/providers/budget.mjs';
 import {runJob} from '../engine/worker.mjs';
 import {tenantEngines} from '../mcp/remote-tools.mjs';
 
@@ -36,6 +37,15 @@ test('without consent, or with a price below the estimate, only the local voice 
   const accepted = await seen({consent: true, maxUsd: 0.1});
   assert.equal(accepted.local, false);
   assert.deepEqual(accepted.job.media, {consent: true, maxUsd: 0.1});
+});
+
+test('credits accepted on a hosted service are not spent by a worker that cannot charge for them', async () => {
+  const media = {consent: true, maxUsd: 1, billed: true};
+  // The server's own spawned worker has no billing hook, whether or not the operator set the variable.
+  assert.equal((await seen(media, {DRISHYAFORGE_BILLING_REQUIRED: ''})).local, true);
+  assert.equal((await seen(media)).local, true);
+  setBillingHook({reserve: async () => ({allowed: true})});
+  try { assert.equal((await seen(media)).local, false); } finally { setBillingHook(); }
 });
 
 test('a person running locally keeps their own configured services', async () => {

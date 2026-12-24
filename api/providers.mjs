@@ -38,7 +38,8 @@ const quoted = async (ctx, found) => (ctx.costsHidden ? {...found, estimatedCred
 export const renderConsent = async (ctx, id, {mediaConsent, maxMediaUsd, maxMediaCredits}) => {
   if (mediaConsent !== true) return undefined;
   const maxUsd = await accepted(ctx, {maxUsd: maxMediaUsd, maxCredits: maxMediaCredits}, () => projectMedia(serviceFor(ctx, id), ctx.engine, id).estimate({kind: 'narration'}));
-  return {consent: true, maxUsd: maxUsd ?? 0};
+  // A hosted customer's render must be charged to them: the worker refuses outside voices without their billing hook.
+  return {consent: true, maxUsd: maxUsd ?? 0, ...(ctx.hosted ? {billed: true} : {})};
 };
 
 export const providerRoutes = ({route, body, P, create = createMediaService}) => {

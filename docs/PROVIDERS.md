@@ -77,7 +77,7 @@ release({operationId, reservationId, provider, kind, estimatedUsd, reason})     
 - REST (hosted mode): pass `hosted.billingFor(user)`. Without it these routes answer `NOT_ENTITLED`. The record is kept per tenant.
 - In code: `createMediaService({billing, dir})`.
 - Render worker (one customer per process): `setBillingHook(hook)` before the job. Set `DRISHYAFORGE_BILLING_REQUIRED=yes` so that a process without a hook refuses every charged call (narration then uses the built-in voice).
-- Under `DRISHYAFORGE_BILLING_REQUIRED=yes`, a render uses outside voice services only if the render request carried consent and a ceiling at least as high as the narration estimate (`mediaConsent: true`, `maxMediaUsd` on `POST /projects/:id/jobs`; get the estimate from `generate/estimate` with `kind: "narration"`). Otherwise the built-in voice reads and the job says so. A retry does not carry the consent over.
+- Under `DRISHYAFORGE_BILLING_REQUIRED=yes`, a render uses outside voice services only if the render request carried consent and a ceiling at least as high as the narration estimate (`mediaConsent: true`, `maxMediaUsd` on `POST /projects/:id/jobs`; get the estimate from `generate/estimate` with `kind: "narration"`). Otherwise the built-in voice reads and the job says so. A retry does not carry the consent over. A render accepted through a hosted service is marked to be charged: a worker without a billing hook, including the one the API server spawns, reads it with the built-in voice, so charged voices need `startWorkers: false` and your own worker.
 
 ## Using it
 

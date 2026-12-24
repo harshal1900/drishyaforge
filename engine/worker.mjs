@@ -11,7 +11,10 @@ import {redact} from '../scripts/lib/jobs.mjs';
  * if the person accepted at least its estimated price when asking for the render. The local voice reads otherwise.
  */
 const outsideVoicesRefused = async (job, doc, env) => {
-  if (env.DRISHYAFORGE_BILLING_REQUIRED !== 'yes' || doc.brief?.narration?.mode !== 'tts') return false;
+  if (doc.brief?.narration?.mode !== 'tts') return false;
+  // Accepted in credits on a hosted service: a worker with no billing hook (one the server spawned) cannot charge.
+  if (job.media?.billed && !(await import('./providers/budget.mjs')).hasBillingHook()) return true;
+  if (env.DRISHYAFORGE_BILLING_REQUIRED !== 'yes') return false;
   if (job.media?.consent !== true) return true;
   const {narrationEstimate} = await import('./render/narration.mjs');
   const {createSpeaker} = await import('./providers/speak.mjs');
