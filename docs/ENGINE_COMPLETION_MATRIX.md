@@ -10,7 +10,7 @@ Updated 2026-12-24 (branch `engine-completion`, after the five final-completion 
 | 4. External providers | Does it need a service, server or product outside this computer's tools? | stated per row |
 | 5. Remaining limitations | What is genuinely not done or not known | stated per row |
 
-**Totals: 54 implemented in source, 1 partial, 0 missing, of 55.** Partial: headless setup/container/devcontainer (the image has not been built).
+**Totals: 55 implemented in source, 0 partial, 0 missing, of 55.** Runtime acceptance is tracked separately and is mostly not done.
 
 "Implemented" is not "complete": no media has been rendered, synthesised, mixed or sent to a provider. Acceptance will be run separately on cloud resources ([ACCEPTANCE.md](ACCEPTANCE.md)).
 
@@ -89,7 +89,7 @@ Target: Sunday 2026-12-27. The source is written as tabled below; a release is n
 
 ## Requirements by section
 
-Sections follow §3–§11 of the Final Development Master Prompt (54 rows implemented in source, 1 partial, 0 missing). The original per-ID audit text is not available, and the prompt states requirements per section, not per ID. So each section lists its IDs as **not individually mappable** and tracks them by the prompt's bullets. Unless marked as a retained regression item, a section's original audit status is red/orange (section-level only). **NOT RUN** marks what needs a real runtime, provider, browser or FFmpeg.
+Sections follow §3–§11 of the Final Development Master Prompt (55 rows implemented in source, 0 partial, 0 missing). The original per-ID audit text is not available, and the prompt states requirements per section, not per ID. So each section lists its IDs as **not individually mappable** and tracks them by the prompt's bullets. Unless marked as a retained regression item, a section's original audit status is red/orange (section-level only). **NOT RUN** marks what needs a real runtime, provider, browser or FFmpeg.
 
 Short names: `E` = `engine/index.mjs` `createEngine`, reached by `engine/cli.mjs`, `mcp/tools.mjs` and the REST API (`api/api.mjs`, `api/editorial.mjs`); `render` = `engine/render/index.mjs` `render`, run by `engine/worker.mjs`.
 
@@ -196,7 +196,7 @@ IDs (not individually mappable): CLD-02–CLD-10.
 
 | Requirement | 1. Source | 2. Dependencies | 3. Runtime acceptance | Source and entry point | Tests | 4. External providers | 5. Remaining limitations |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Headless setup, doctor, container, devcontainer | partial | Docker and a Codespace: never built here | not started | `integrations/cloud/scripts/df-cloud-setup.sh`, `integrations/cloud/scripts/df-cloud-doctor.sh`, `integrations/cloud/Dockerfile`, `.devcontainer/devcontainer.json`; `test/cloud.test.mjs`; via manual | `test/cloud.test.mjs` (reads the files); a CI `container` job builds the image and runs the doctor in it, not yet run | Docker or GitHub Codespaces | **Partial:** no test has built the image or opened the devcontainer, so the files may not work as written; it flips to implemented when the CI container job passes (Codespaces still needs a person). Debian packages are not pinned |
+| Headless setup, doctor, container, devcontainer | implemented | Docker: built in CI; a Codespace: not tried | not started | `integrations/cloud/scripts/df-cloud-setup.sh`, `integrations/cloud/scripts/df-cloud-doctor.sh`, `integrations/cloud/Dockerfile`, `.devcontainer/devcontainer.json`; `test/cloud.test.mjs`; via manual | `test/cloud.test.mjs`; the CI `container` job built the image and ran the doctor in it (run 51642443196, `d77bcd4`) | Docker or GitHub Codespaces | The devcontainer has not been opened in a Codespace; nothing has been rendered in the container |
 | Manual workflow with chosen scenario and format; cheap CI only on push | implemented | GitHub Actions; acceptance workflow never dispatched | not started | `.github/workflows/ci.yml`; `.github/workflows/acceptance.yml` (manual, media off by default); via `ci.yml` dispatch | `test/cloud.test.mjs` (triggers, inputs, gating, read from the file) | GitHub Actions | Never dispatched |
 | Colab and Kaggle notebooks; generic cloud agent workflow | implemented | Those services: not tried | not started | `integrations/cloud/colab/drishyaforge_acceptance.ipynb`, `integrations/cloud/kaggle/drishyaforge_acceptance.ipynb`; `docs/CLOUD_ACCEPTANCE.md`; `test/cloud.test.mjs`; via user-run cells | `integrations/cloud/scripts/run-notebook.py` executes every cell with rendering switched off (macOS, 2026-12-24; CI `notebooks` job); `test/cloud.test.mjs`, `test/docs.test.mjs` | Google Colab, Kaggle | Run here outside Colab and Kaggle with their helpers stubbed. Those services, the renderer install and the render cells have not been run |
 

@@ -46,7 +46,7 @@ The development requirements for the open engine, first checked at `3c3c314`; ro
 | Local subject detection, bundled script fonts, per-shape composition, layout checks | Implemented | mock | [VISUAL_COMPOSITION.md](VISUAL_COMPOSITION.md) |
 | PDF pages, presentations, page capture, local transcription, stabilisation, LUTs | Implemented | mock | [MEDIA_INTAKE.md](MEDIA_INTAKE.md) |
 | Generated motion through a video provider; source search | Implemented | mock | [VIDEO_GENERATION.md](VIDEO_GENERATION.md), [RESEARCH_DISCOVERY.md](RESEARCH_DISCOVERY.md) |
-| Container, devcontainer, Colab and Kaggle notebooks | Partial | static | Never built or executed |
+| Container, devcontainer, Colab and Kaggle notebooks | Source complete | static, CI | The container image builds and notebook cells run with rendering off in CI; Codespaces, Colab and Kaggle not tried |
 
 ## Assets, providers and the planner
 

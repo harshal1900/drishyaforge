@@ -1,6 +1,6 @@
 # Development status
 
-The requirement-by-requirement record is the [completion matrix](ENGINE_COMPLETION_MATRIX.md), which tracks source, dependencies and runtime acceptance separately now 54 rows implemented in source and 1 partial (the container, never built), and has the [release-readiness list](ENGINE_COMPLETION_MATRIX.md#release-readiness); it is the authority when another page differs. [REQUIREMENTS.md](REQUIREMENTS.md) is an earlier summary.
+The requirement-by-requirement record is the [completion matrix](ENGINE_COMPLETION_MATRIX.md), which tracks source, dependencies and runtime acceptance separately now 55 rows implemented in source, and has the [release-readiness list](ENGINE_COMPLETION_MATRIX.md#release-readiness); it is the authority when another page differs. [REQUIREMENTS.md](REQUIREMENTS.md) is an earlier summary.
 
 Two separate questions: is it written (**implementation**), and has it been shown to work (**verification**). Verification so far is at most a unit test with stand-ins, a type check or a read of the code. Nothing has been rendered, synthesised, sent to a provider or opened in a browser, and no acceptance run has started. See [ACCEPTANCE.md](ACCEPTANCE.md).
 
