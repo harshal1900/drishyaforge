@@ -1,6 +1,7 @@
 // Music, sound effect, picture and video generation. Nothing is configured by default and no model is chosen
 // for the person. Request shapes checked against the providers' API references on 2026-12-23. Never sent.
 import {EngineError} from '../schema.mjs';
+import {comfyui} from './comfyui.mjs';
 import {sniff} from './files.mjs';
 import {baseUrl, isLoopback, request, requestJson} from './http.mjs';
 
@@ -70,7 +71,7 @@ const image = (env, deps) => {
 export const VIDEO_STATES = ['pending', 'in_progress', 'completed', 'failed', 'cancelled', 'expired'];
 
 /** OpenRouter's asynchronous video API: submit, poll, then fetch the finished file with the same key. */
-const video = (env, deps) => {
+const openrouterVideo = (env, deps) => {
   const model = env.DRISHYAFORGE_VIDEO_MODEL;
   const base = baseUrl(env.DRISHYAFORGE_VIDEO_BASE_URL || OPENROUTER);
   const key = env.DRISHYAFORGE_VIDEO_API_KEY || (new URL(base).hostname === 'openrouter.ai' ? env.OPENROUTER_API_KEY : undefined);
@@ -79,10 +80,14 @@ const video = (env, deps) => {
   const sameOrigin = (value) => { try { return new URL(value, base).origin === new URL(base).origin; } catch { return false; } };
   return {
     id: 'openrouter', kind: 'video', remote: !isLoopback(base), model, async: true, seconds: {min: 1, max: 30, default: 5}, type: 'video', maxBytes: 512 * MB,
+    // Whether the chosen model takes a first frame depends on the model; the service refuses one that does not.
+    inputs: ['text', 'image'], license: env.DRISHYAFORGE_VIDEO_LICENSE || 'the terms of the chosen model and of OpenRouter',
     terms: {env: 'DRISHYAFORGE_VIDEO_TERMS', url: 'https://openrouter.ai/terms'},
     cost: ({seconds}) => times(price(env.DRISHYAFORGE_VIDEO_USD_PER_SECOND), seconds),
-    async submit({prompt, seconds, aspect = 'landscape'}, signal) {
-      const {body} = await requestJson(`${base}/videos`, {method: 'POST', signal, ...deps, headers: auth, json: {model, prompt, duration: Math.round(seconds), aspect_ratio: ASPECTS[aspect]}});
+    async submit({prompt, seconds, aspect = 'landscape', image}, signal) {
+      const first = image ? {frame_images: [{type: 'image_url', frame_type: 'first_frame',
+        image_url: {url: `data:image/${image.extension === '.jpg' ? 'jpeg' : image.extension.slice(1)};base64,${image.data.toString('base64')}`}}]} : {};
+      const {body} = await requestJson(`${base}/videos`, {method: 'POST', signal, ...deps, headers: auth, json: {model, prompt, duration: Math.round(seconds), aspect_ratio: ASPECTS[aspect], ...first}});
       if (!/^[\w.:-]{1,200}$/.test(body.id ?? '')) throw Object.assign(new EngineError('PROVIDER_FAILED', 'the video service returned no job id'), {billable: true});
       return {remoteId: body.id};
     },
@@ -100,6 +105,38 @@ const video = (env, deps) => {
   };
 };
 
+// The video adapter contract. Every adapter answers:
+//   {id, kind: 'video', model, remote, async: true, inputs: ['text', 'image'], seconds: {min, max, default}, maxBytes,
+//    license, terms: {env, url}, cost(params) -> usd (NaN: unknown, so it is refused),
+//    submit(params, signal) -> {remoteId}, status(remoteId, signal) -> {state: VIDEO_STATES, contentUrl?, costUsd?, message?},
+//    download(contentUrl, signal) -> {data (MP4), extension}, cancel?(remoteId, signal) -> {cancelled}}
+// Adapters without `cancel` cannot be stopped from here; OpenRouter documents no cancel request.
+const VIDEO = new Map([['comfyui', comfyui], ['openrouter', openrouterVideo]]);
+
+/** For an embedding application: add another video service. `make(env, deps)` answers an adapter or null. */
+export const registerVideoProvider = (id, make) => {
+  if (!/^[a-z][a-z0-9-]{1,30}$/.test(id) || typeof make !== 'function') throw new EngineError('BAD_REQUEST', 'give an id and a function');
+  VIDEO.set(id, make);
+};
+export const videoProviderIds = () => [...VIDEO.keys()];
+
+export const checkVideoAdapter = (a) => {
+  const missing = ['id', 'model', 'seconds', 'terms', 'license', 'inputs', 'maxBytes'].filter((k) => !a[k])
+    .concat(['cost', 'submit', 'status', 'download'].filter((k) => typeof a[k] !== 'function'));
+  if (a.kind !== 'video' || a.async !== true || missing.length) throw new EngineError('PROVIDER_CONFIG', `the video adapter does not meet the contract: ${missing.join(', ') || 'kind and async'}`);
+  return a;
+};
+
+/**
+ * One provider only, never a fallback: the one asked for, else DRISHYAFORGE_VIDEO_PROVIDER, else the person's own
+ * ComfyUI when its address is set, else the hosted service.
+ */
+const video = (env, deps, provider) => {
+  const id = provider || env.DRISHYAFORGE_VIDEO_PROVIDER || (env.DRISHYAFORGE_COMFYUI_URL ? 'comfyui' : 'openrouter');
+  const made = VIDEO.get(id)?.(env, deps);
+  return made ? checkVideoAdapter(made) : null;
+};
+
 const MAKERS = {music, sfx, image, video};
 export const GENERATOR_KINDS = Object.keys(MAKERS);
-export const generatorFromEnv = (kind, env = {}, deps = {}) => MAKERS[kind]?.(env, deps) ?? null;
+export const generatorFromEnv = (kind, env = {}, deps = {}, provider) => MAKERS[kind]?.(env, deps, provider) ?? null;

@@ -3,6 +3,7 @@ import {constants, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSyn
 import path from 'node:path';
 import {screeningFromEnv} from './assets/screen.mjs';
 import {assertContinuity, checkContinuity} from './continuity.mjs';
+import {assertMotion} from './motion-plan.mjs';
 import {assertStoryboardApproved} from './editorial-approval.mjs';
 import {cancelJob, createJob, listJobs, readJob, resumeJob, startWorker} from './jobs.mjs';
 import {hashFile, openStore, writeJson} from './store.mjs';
@@ -336,6 +337,16 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       const research = await import('./editorial-research.mjs');
       return sources === undefined && claims === undefined && script === undefined ? research.checkDocumentClaims(doc) : research.checkResearch({sources, claims, script});
     }),
+    /** Searches free sources for the claims (by default the project's own words). Offers quotes; decides nothing. */
+    async discoverResearch(id, {claims, script, queries, language, ...options} = {}) {
+      localOnly('searching for sources');
+      const {doc} = store.get(id);
+      const {discoverSources} = await import('./research/discovery.mjs');
+      const own = claims === undefined && script === undefined
+        ? doc.timeline.scenes.flatMap((s) => [...(s.narration ?? []).map((n) => n.text), ...(s.layers ?? []).map((l) => l.text).filter(Boolean)]).join('\n') : script;
+      return discoverSources({...options, claims, script: own, queries, language: language ?? doc.brief.language ?? 'en'},
+        {env: deps.env ?? process.env, fetch: deps.assetFetch, lookup: deps.lookup, request: deps.searchFetch});
+    },
     /** Held material only. The shared catalogue is read only when this engine was given one. */
     planBroll: (id, {intent, perMoment} = {}) => onHead(id, async (doc) => {
       const catalog = catalogDir ? (await import('./assets/catalog.mjs')).openCatalog(catalogDir).all() : [];
@@ -343,7 +354,9 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
     }),
     /** A follow-up such as "shorten the part where I say ...". May use a model the person configured (`options.provider`). */
     proposeRevision: async (id, input = {}) => (await import('./editorial-revision.mjs')).proposeRevision({onUsage: (await import('./usage.mjs')).planningUsage(projectDir(id)), ...input, project: store.get(id)}),
-    planVariant: (id, input = {}) => onHead(id, async (doc) => (await import('./editorial-variants.mjs')).planVariant(doc, input)),
+    planVariant: (id, input = {}) => onHead(id, async (doc) => (await import('./editorial-variants.mjs')).planVariant(doc, input, {env: deps.env ?? process.env})),
+    /** Asks for real subject motion from a still or from words; generation itself is the media service's. */
+    planMotion: (id, input = {}) => onHead(id, async (doc) => (await import('./motion-plan.mjs')).planMotion(doc, input, {env: deps.env ?? process.env})),
     /**
      * Local checks only, unless `analyse` asks a configured model to look (consent, accepted price and budget as for
      * any paid service; never on an engine that serves remote clients) or the embedding code passes its own
@@ -546,6 +559,7 @@ export const createEngine = ({dir, catalogDir = dir === undefined ? ws('assets')
       if (!project.doc.timeline.scenes.length) throw new EngineError('NOTHING_TO_RENDER', 'the timeline has no scenes');
       if (quality === 'final') {
         assertContinuity(project.doc);
+        assertMotion(project.doc);
         assertStoryboardApproved(projectDir(id), project.doc);
         store.assertFinalApproved(id, {revision: project.revision, formats: chosen});
       }
